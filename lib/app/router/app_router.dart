@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shotti_app/core/logging/app_logger.dart';
+import 'package:shotti_app/core/widgets/app_error_view.dart';
+import 'package:shotti_app/core/widgets/motion_primitives.dart';
+import 'package:shotti_app/features/camera/presentation/camera_screen.dart';
+import 'package:shotti_app/features/explore/presentation/explore_screen.dart';
+import 'package:shotti_app/features/friends_challenges/presentation/friends_challenges_screen.dart';
+import 'package:shotti_app/features/home/presentation/home_screen.dart';
+import 'package:shotti_app/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:shotti_app/features/profile_gallery/presentation/profile_gallery_screen.dart';
+import 'package:shotti_app/features/review/domain/photo_filter.dart';
+import 'package:shotti_app/features/review/presentation/review_screen.dart';
+import 'package:shotti_app/features/shell/presentation/app_shell.dart';
+import 'package:shotti_app/features/splash/presentation/splash_screen.dart';
+
+final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
+  debugLabel: 'root',
+);
+
+CustomTransitionPage<void> _buildAppleSheetPage({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    transitionDuration: AppMotion.transition,
+    reverseTransitionDuration: AppMotion.state,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (AppMotion.reduceMotion(context)) {
+        return FadeTransition(opacity: animation, child: child);
+      }
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: AppMotion.easeOutExpo,
+        reverseCurve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.04),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// Riverpod provider for GoRouter configuration.
+final appRouterProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    navigatorKey: _rootNavigatorKey,
+    initialLocation: '/splash',
+    debugLogDiagnostics: false,
+    routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AppShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home',
+                name: 'home',
+                builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/explore',
+                name: 'explore',
+                builder: (context, state) => const ExploreScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/friends',
+                name: 'friends',
+                builder: (context, state) => const FriendsChallengesScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                name: 'profile',
+                builder: (context, state) => const ProfileGalleryScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      GoRoute(
+        path: '/capture',
+        name: 'capture',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) =>
+            _buildAppleSheetPage(state: state, child: const CameraScreen()),
+      ),
+
+      GoRoute(
+        path: '/review',
+        name: 'review',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) {
+          final extra = state.extra;
+          String imagePath = '';
+          var initialFilter = PhotoFilterPreset.original;
+          if (extra is String) {
+            imagePath = extra;
+          } else if (extra is Map<String, Object?>) {
+            imagePath = extra['path'] as String? ?? '';
+            final maybeFilter = extra['filter'];
+            if (maybeFilter is PhotoFilterPreset) {
+              initialFilter = maybeFilter;
+            }
+          }
+          return _buildAppleSheetPage(
+            state: state,
+            child: ReviewScreen(
+              capturedImagePath: imagePath,
+              initialFilter: initialFilter,
+            ),
+          );
+        },
+      ),
+
+      GoRoute(
+        path: '/onboarding',
+        name: 'onboarding',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) =>
+            _buildAppleSheetPage(state: state, child: const OnboardingScreen()),
+      ),
+
+      GoRoute(
+        path: '/splash',
+        name: 'splash',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SplashScreen(),
+      ),
+    ],
+    errorBuilder: (context, state) {
+      AppLogger.w('Route not found: ${state.uri}', component: 'Router');
+      return AppErrorView(
+        title: 'Page Not Found',
+        message: 'The requested page could not be located.',
+        actionHint: 'Tap below to return to the home screen.',
+        retryLabel: 'Go Home',
+        onRetry: () => context.go('/home'),
+        isFullScreen: true,
+      );
+    },
+  );
+});

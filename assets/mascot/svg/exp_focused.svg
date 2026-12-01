@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 6 216 178">
+  <defs>
+    <radialGradient id="bodyGrad" cx="45%" cy="28%" r="72%" fx="40%" fy="24%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="56%" stop-color="#F1EAFF"/>
+      <stop offset="100%" stop-color="#D2C2FF"/>
+    </radialGradient>
+    <linearGradient id="armGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DDD0FF"/>
+    </linearGradient>
+    <linearGradient id="cloudGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DDD0FF"/>
+    </linearGradient>
+    <linearGradient id="heartGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FF9CC0"/>
+      <stop offset="100%" stop-color="#F0578A"/>
+    </linearGradient>
+    <linearGradient id="blanketGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#ECE2FF"/>
+      <stop offset="100%" stop-color="#BFA8FA"/>
+    </linearGradient>
+    <clipPath id="bodyClip">
+      <path d="M 128 38 C 143 38 155 40 163 44 C 176 23 191 13 201 16 C 211 19 215 44 213 76 C 225 99 223 139 194 157 C 176 169 154 174 128 174 C 102 174 80 169 62 157 C 33 139 31 99 43 76 C 41 44 45 19 55 16 C 65 13 80 23 93 44 C 101 40 113 38 128 38 Z"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(-4, -2) scale(0.95)">
+    <path d="M 128 38 C 143 38 155 40 163 44 C 176 23 191 13 201 16 C 211 19 215 44 213 76 C 225 99 223 139 194 157 C 176 169 154 174 128 174 C 102 174 80 169 62 157 C 33 139 31 99 43 76 C 41 44 45 19 55 16 C 65 13 80 23 93 44 C 101 40 113 38 128 38 Z" fill="url(#bodyGrad)"/>
+    <g clip-path="url(#headClip)">
+      <ellipse cx="140" cy="178" rx="98" ry="26" fill="#BFA8FA" opacity="0.26"/>
+      <ellipse cx="110" cy="60" rx="50" ry="20" fill="#FFFFFF" opacity="0.58"/>
+    </g>
+    <path d="M 128 38 C 143 38 155 40 163 44 C 176 23 191 13 201 16 C 211 19 215 44 213 76 C 225 99 223 139 194 157 C 176 169 154 174 128 174 C 102 174 80 169 62 157 C 33 139 31 99 43 76 C 41 44 45 19 55 16 C 65 13 80 23 93 44 C 101 40 113 38 128 38 Z" fill="none" stroke="#7B63D1" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 61 32 C 69 33 80 41 86 52 C 75 55 64 62 58 71 C 55 56 56 41 61 32 Z" fill="#F4A6B8" transform="translate(0,-6)"/>
+    <path d="M 63 39 C 69 40 76 46 79 52 C 72 54 65 58 61 63 C 60 54 60 45 63 39 Z" fill="#FAD0DA" opacity="0.65" transform="translate(0,-6)"/>
+    <path d="M 195 32 C 187 33 176 41 170 52 C 181 55 192 62 198 71 C 201 56 200 41 195 32 Z" fill="#F4A6B8" transform="translate(0,-6)"/>
+    <path d="M 193 39 C 187 40 180 46 177 52 C 184 54 191 58 195 63 C 196 54 196 45 193 39 Z" fill="#FAD0DA" opacity="0.65" transform="translate(0,-6)"/>
+    <ellipse cx="70" cy="120" rx="14.0" ry="7.8" fill="#F39AC0" opacity="0.78"/>
+    <ellipse cx="186" cy="120" rx="14.0" ry="7.8" fill="#F39AC0" opacity="0.78"/>
+    <path d="M 76.18 93 L 105.82 96 A 14.819999999999999 16.3 0 1 1 76.18 93 Z" fill="#2A1E4A"/>
+    <circle cx="87.5" cy="100" r="3.5" fill="#FFFFFF"/>
+    <path d="M 74.18 89 L 106.82 95" fill="none" stroke="#2A1E4A" stroke-width="4.2" stroke-linecap="round"/>
+    <path d="M 150.18 96 L 179.82 93 A 14.819999999999999 16.3 0 1 1 150.18 96 Z" fill="#2A1E4A"/>
+    <circle cx="161.5" cy="100" r="3.5" fill="#FFFFFF"/>
+    <path d="M 149.18 95 L 181.82 89" fill="none" stroke="#2A1E4A" stroke-width="4.2" stroke-linecap="round"/>
+    <ellipse cx="128" cy="115" rx="5.4" ry="6.9" fill="#F0749C" stroke="#2A1E4A" stroke-width="3.0"/>
+  </g>
+    <path d="M 180 156 C 175 136 194 126 206 135 C 217 144 212 165 194 166 C 186 166 182 162 180 156 Z" fill="url(#armGrad)" stroke="#7B63D1" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

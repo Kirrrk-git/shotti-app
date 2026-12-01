@@ -1,0 +1,540 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID of the user)
+// Fields:
+//   - uid: string (required, immutable, 1-128 chars) - Must match document ID and auth.uid
+//   - is_anonymous: bool (optional) - True if created as guest/anonymous user
+//   - created_at: timestamp or ISO 8601 string (required, immutable, <= 40 chars) - Account creation timestamp
+//   - email: string (optional, nullable, <= 254 chars, valid email format) - User's email address
+//   - display_name: string (optional, nullable, 1-100 chars) - Profile display name
+//   - avatar_url: string (optional, nullable, <= 2048 chars, valid image URL) - Avatar image path/URL
+//   - bio: string (optional, nullable, <= 500 chars) - Short user biography
+//   - username: string (optional, nullable, 1-50 chars) - Unique handle
+//
+// Collection: posts
+// Document ID: {postId} (Auto-generated or specified post UID)
+// Fields:
+//   - id: string (optional, nullable, <= 128 chars) - Client or Firestore document ID
+//   - owner_id: string (required, immutable, 1-128 chars) - UID of creator, must match auth.uid
+//   - owner_display_name: string (optional, nullable, <= 100 chars) - Denormalized author display name
+//   - reference_image_url: string (required, <= 2048 chars, valid image URL) - Sample/source photo URL
+//   - recreation_image_url: string (required, <= 2048 chars, valid image URL) - User capture photo URL
+//   - created_at: timestamp or ISO 8601 string (required, immutable, <= 40 chars) - Post creation timestamp
+//   - caption: string (optional, nullable, <= 1000 chars) - Text commentary/story
+//   - like_count: int (optional, nullable, >= 0) - Aggregate like counter
+//   - visibility: string (optional, nullable, allowed: 'public', 'friends', 'private') - Post sharing scope
+//
+// Subcollection: posts/{postId}/likes
+// Document ID: {userId} (Firebase Auth UID of the liker)
+// Fields:
+//   - user_id: string (optional, nullable, 1-128 chars) - Must match userId
+//   - post_id: string (optional, nullable, 1-128 chars) - Must match parent postId
+//   - created_at: timestamp or ISO 8601 string (optional, nullable, <= 40 chars)
+//
+// Subcollection: posts/{postId}/comments
+// Document ID: {commentId} (Auto-generated comment UID)
+// Fields:
+//   - id: string (optional, nullable, <= 128 chars)
+//   - post_id: string (required, immutable, 1-128 chars) - Must match parent postId
+//   - author_id: string (required, immutable, 1-128 chars) - Must match auth.uid
+//   - author_display_name: string (optional, nullable, <= 100 chars)
+//   - content: string (required, 1-500 chars) - Comment message body
+//   - created_at: timestamp or ISO 8601 string (required, immutable, <= 40 chars)
+//
+// Collection: friendships
+// Document ID: {friendshipId} (Generated relationship ID)
+// Fields:
+//   - id: string (optional, nullable, <= 128 chars)
+//   - sender_id: string (required, immutable, 1-128 chars) - UID of requester
+//   - sender_display_name: string (optional, nullable, <= 100 chars)
+//   - receiver_id: string (required, immutable, 1-128 chars) - UID of recipient
+//   - receiver_display_name: string (optional, nullable, <= 100 chars)
+//   - status: string (required, allowed: 'pending', 'accepted', 'declined', 'blocked')
+//   - created_at: timestamp or ISO 8601 string (required, immutable, <= 40 chars)
+//   - updated_at: timestamp or ISO 8601 string (required, <= 40 chars)
+//
+// Collection: reports
+// Document ID: {reportId} (Auto-generated report UID)
+// Fields:
+//   - id: string (optional, nullable, <= 128 chars)
+//   - reporter_id: string (required, immutable, 1-128 chars) - UID of reporting user
+//   - target_type: string (required, allowed: 'post', 'user')
+//   - target_id: string (required, 1-128 chars) - Target post or user UID
+//   - reason: string (required, 1-1000 chars) - Reason description
+//   - created_at: timestamp or ISO 8601 string (required, immutable, <= 40 chars)
+//
+// Collection: challenges
+// Document ID: {challengeId} (Generated challenge UID)
+// Fields:
+//   - id: string (optional, nullable, <= 128 chars)
+//   - creator_id: string (required, immutable, 1-128 chars) - UID of creator, must match auth.uid
+//   - creator_display_name: string (optional, nullable, <= 100 chars)
+//   - reference_image_url: string (required, <= 2048 chars, valid image URL) - Challenge reference photo URL
+//   - reference_title: string (required, 1-100 chars) - Challenge prompt or theme title
+//   - status: string (required, allowed: 'draft', 'invited', 'active', 'completed', 'expired', 'cancelled')
+//   - participant_ids: list (optional, nullable, <= 100 elements) - Invited or active participant UIDs
+//   - created_at: timestamp or ISO 8601 string (required, immutable, <= 40 chars)
+//   - deadline: timestamp or ISO 8601 string (optional, nullable, <= 40 chars)
+//   - description: string (optional, nullable, <= 1000 chars) - Detailed instructions or context
+//
+// Subcollection: challenges/{challengeId}/entries
+// Document ID: {entryId} (Auto-generated entry UID)
+// Fields:
+//   - id: string (optional, nullable, <= 128 chars)
+//   - challenge_id: string (required, immutable, 1-128 chars) - Must match parent challengeId
+//   - participant_id: string (required, immutable, 1-128 chars) - Must match auth.uid
+//   - participant_display_name: string (optional, nullable, <= 100 chars)
+//   - recreation_image_url: string (required, <= 2048 chars, valid image URL) - Participant submission photo URL
+//   - submitted_at: timestamp or ISO 8601 string (required, immutable, <= 40 chars)
+//   - notes: string (optional, nullable, <= 500 chars) - Submission commentary
+//   - like_count: int (optional, nullable, >= 0) - Entry peer praise counter
+//
+// Collection: streaks
+// Document ID: {userId} (Firebase Auth UID of user)
+// Fields:
+//   - user_id: string (required, immutable, 1-128 chars) - Must match document ID and auth.uid
+//   - current_streak: int (required, >= 0) - Active streak count
+//   - longest_streak: int (required, >= 0) - Historical peak streak
+//   - last_active_date: timestamp or ISO 8601 string (optional, nullable, <= 40 chars)
+//   - is_weekly_prompt_enabled: bool (optional, nullable) - Weekly notification reminder flag
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all reads and writes across unmapped paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if request.auth.uid matches the specified user ID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if required fields exist in request resource data
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Check if request resource contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Ensure immutable fields are not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$');
+    }
+
+    // Validate image URL or path format
+    function isValidImageUrl(url) {
+      return url is string &&
+        url.size() >= 1 &&
+        url.size() <= 2048 &&
+        (url.matches('^https?://.*') || url.matches('^gs://.*') || url.matches('^assets/.*') || url.matches('^/.*'));
+    }
+
+    // Validate ISO 8601 date string format (YYYY-MM-DDTHH:MM:SS...) or native timestamp
+    function isValidTimestampOrDate(val) {
+      return val is timestamp ||
+        (val is string &&
+         val.size() >= 10 &&
+         val.size() <= 40 &&
+         val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.*'));
+    }
+
+    // Validate atomic like_count increment (+1) or decrement (-1)
+    function isValidLikeCountUpdate() {
+      return isAuthenticated() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['like_count']) &&
+        request.resource.data.like_count is int &&
+        request.resource.data.like_count >= 0 &&
+        (
+          (('like_count' in resource.data) && resource.data.like_count != null &&
+           (request.resource.data.like_count == resource.data.like_count + 1 ||
+            request.resource.data.like_count == resource.data.like_count - 1)) ||
+          (!('like_count' in resource.data) || resource.data.like_count == null &&
+           request.resource.data.like_count == 1)
+        );
+    }
+
+    // Check if the current user is a participant of a friendship
+    function isFriendshipParticipant() {
+      return isAuthenticated() && (
+        (('sender_id' in resource.data) && request.auth.uid == resource.data.sender_id) ||
+        (('receiver_id' in resource.data) && request.auth.uid == resource.data.receiver_id)
+      );
+    }
+
+    // Validate participant IDs list size
+    function isValidParticipantList(listVal) {
+      return listVal is list && listVal.size() <= 100;
+    }
+
+    // ===============================================================
+    // Domain Validators (Validator Function Pattern)
+    // ===============================================================
+
+    // Validates a user profile document
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'created_at']) &&
+        hasOnlyAllowedFields(['uid', 'is_anonymous', 'created_at', 'email', 'display_name', 'avatar_url', 'bio', 'username']) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        isValidTimestampOrDate(data.created_at) &&
+        (!('is_anonymous' in data) || data.is_anonymous == null || data.is_anonymous is bool) &&
+        (!('email' in data) || data.email == null || isValidEmail(data.email)) &&
+        (!('display_name' in data) || data.display_name == null || (data.display_name is string && data.display_name.size() <= 100)) &&
+        (!('avatar_url' in data) || data.avatar_url == null || isValidImageUrl(data.avatar_url)) &&
+        (!('bio' in data) || data.bio == null || (data.bio is string && data.bio.size() <= 500)) &&
+        (!('username' in data) || data.username == null || (data.username is string && data.username.size() <= 50));
+    }
+
+    // Validates a post document
+    function isValidPost(data) {
+      return hasRequiredFields(['owner_id', 'reference_image_url', 'recreation_image_url', 'created_at']) &&
+        hasOnlyAllowedFields(['id', 'owner_id', 'owner_display_name', 'reference_image_url', 'recreation_image_url', 'created_at', 'caption', 'like_count', 'visibility']) &&
+        data.owner_id is string &&
+        data.owner_id.size() >= 1 &&
+        data.owner_id.size() <= 128 &&
+        isValidImageUrl(data.reference_image_url) &&
+        isValidImageUrl(data.recreation_image_url) &&
+        isValidTimestampOrDate(data.created_at) &&
+        (!('id' in data) || data.id == null || (data.id is string && data.id.size() <= 128)) &&
+        (!('owner_display_name' in data) || data.owner_display_name == null || (data.owner_display_name is string && data.owner_display_name.size() <= 100)) &&
+        (!('caption' in data) || data.caption == null || (data.caption is string && data.caption.size() <= 1000)) &&
+        (!('like_count' in data) || data.like_count == null || (data.like_count is int && data.like_count >= 0)) &&
+        (!('visibility' in data) || data.visibility == null || (data.visibility is string && data.visibility in ['public', 'friends', 'private']));
+    }
+
+    // Validates a like tracking document
+    function isValidLike(data, userId, parentPostId) {
+      return hasOnlyAllowedFields(['user_id', 'post_id', 'created_at']) &&
+        (!('user_id' in data) || data.user_id == null || (data.user_id is string && data.user_id == userId)) &&
+        (!('post_id' in data) || data.post_id == null || (data.post_id is string && data.post_id == parentPostId)) &&
+        (!('created_at' in data) || data.created_at == null || isValidTimestampOrDate(data.created_at));
+    }
+
+    // Validates a comment document
+    function isValidComment(data, parentPostId) {
+      return hasRequiredFields(['post_id', 'author_id', 'content', 'created_at']) &&
+        hasOnlyAllowedFields(['id', 'post_id', 'author_id', 'author_display_name', 'content', 'created_at']) &&
+        data.post_id is string &&
+        data.post_id == parentPostId &&
+        data.author_id is string &&
+        data.author_id.size() >= 1 &&
+        data.author_id.size() <= 128 &&
+        data.content is string &&
+        data.content.size() >= 1 &&
+        data.content.size() <= 500 &&
+        isValidTimestampOrDate(data.created_at) &&
+        (!('id' in data) || data.id == null || (data.id is string && data.id.size() <= 128)) &&
+        (!('author_display_name' in data) || data.author_display_name == null || (data.author_display_name is string && data.author_display_name.size() <= 100));
+    }
+
+    // Validates a friendship document
+    function isValidFriendship(data) {
+      return hasRequiredFields(['sender_id', 'receiver_id', 'status', 'created_at', 'updated_at']) &&
+        hasOnlyAllowedFields(['id', 'sender_id', 'sender_display_name', 'receiver_id', 'receiver_display_name', 'status', 'created_at', 'updated_at']) &&
+        data.sender_id is string &&
+        data.sender_id.size() >= 1 &&
+        data.sender_id.size() <= 128 &&
+        data.receiver_id is string &&
+        data.receiver_id.size() >= 1 &&
+        data.receiver_id.size() <= 128 &&
+        data.status is string &&
+        data.status in ['pending', 'accepted', 'declined', 'blocked'] &&
+        isValidTimestampOrDate(data.created_at) &&
+        isValidTimestampOrDate(data.updated_at) &&
+        (!('id' in data) || data.id == null || (data.id is string && data.id.size() <= 128)) &&
+        (!('sender_display_name' in data) || data.sender_display_name == null || (data.sender_display_name is string && data.sender_display_name.size() <= 100)) &&
+        (!('receiver_display_name' in data) || data.receiver_display_name == null || (data.receiver_display_name is string && data.receiver_display_name.size() <= 100));
+    }
+
+    // Validates an abuse/content report document
+    function isValidReport(data) {
+      return hasRequiredFields(['reporter_id', 'target_type', 'target_id', 'reason', 'created_at']) &&
+        hasOnlyAllowedFields(['id', 'reporter_id', 'target_type', 'target_id', 'reason', 'created_at']) &&
+        data.reporter_id is string &&
+        data.reporter_id.size() >= 1 &&
+        data.reporter_id.size() <= 128 &&
+        data.target_type is string &&
+        data.target_type in ['post', 'user'] &&
+        data.target_id is string &&
+        data.target_id.size() >= 1 &&
+        data.target_id.size() <= 128 &&
+        data.reason is string &&
+        data.reason.size() >= 1 &&
+        data.reason.size() <= 1000 &&
+        isValidTimestampOrDate(data.created_at) &&
+        (!('id' in data) || data.id == null || (data.id is string && data.id.size() <= 128));
+    }
+
+    // Validates a recreation challenge document
+    function isValidChallenge(data) {
+      return hasRequiredFields(['creator_id', 'reference_image_url', 'reference_title', 'status', 'created_at']) &&
+        hasOnlyAllowedFields(['id', 'creator_id', 'creator_display_name', 'reference_image_url', 'reference_title', 'status', 'participant_ids', 'created_at', 'deadline', 'description']) &&
+        data.creator_id is string &&
+        data.creator_id.size() >= 1 &&
+        data.creator_id.size() <= 128 &&
+        isValidImageUrl(data.reference_image_url) &&
+        data.reference_title is string &&
+        data.reference_title.size() >= 1 &&
+        data.reference_title.size() <= 100 &&
+        data.status is string &&
+        data.status in ['draft', 'invited', 'active', 'completed', 'expired', 'cancelled'] &&
+        isValidTimestampOrDate(data.created_at) &&
+        (!('id' in data) || data.id == null || (data.id is string && data.id.size() <= 128)) &&
+        (!('creator_display_name' in data) || data.creator_display_name == null || (data.creator_display_name is string && data.creator_display_name.size() <= 100)) &&
+        (!('participant_ids' in data) || data.participant_ids == null || isValidParticipantList(data.participant_ids)) &&
+        (!('deadline' in data) || data.deadline == null || isValidTimestampOrDate(data.deadline)) &&
+        (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 1000));
+    }
+
+    // Validates a challenge submission entry
+    function isValidChallengeEntry(data, parentChallengeId) {
+      return hasRequiredFields(['challenge_id', 'participant_id', 'recreation_image_url', 'submitted_at']) &&
+        hasOnlyAllowedFields(['id', 'challenge_id', 'participant_id', 'participant_display_name', 'recreation_image_url', 'submitted_at', 'notes', 'like_count']) &&
+        data.challenge_id is string &&
+        data.challenge_id == parentChallengeId &&
+        data.participant_id is string &&
+        data.participant_id.size() >= 1 &&
+        data.participant_id.size() <= 128 &&
+        isValidImageUrl(data.recreation_image_url) &&
+        isValidTimestampOrDate(data.submitted_at) &&
+        (!('id' in data) || data.id == null || (data.id is string && data.id.size() <= 128)) &&
+        (!('participant_display_name' in data) || data.participant_display_name == null || (data.participant_display_name is string && data.participant_display_name.size() <= 100)) &&
+        (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500)) &&
+        (!('like_count' in data) || data.like_count == null || (data.like_count is int && data.like_count >= 0));
+    }
+
+    // Validates a streak tracking document
+    function isValidStreak(data, docUserId) {
+      return hasRequiredFields(['user_id', 'current_streak', 'longest_streak']) &&
+        hasOnlyAllowedFields(['user_id', 'current_streak', 'longest_streak', 'last_active_date', 'is_weekly_prompt_enabled']) &&
+        data.user_id is string &&
+        data.user_id == docUserId &&
+        data.current_streak is int &&
+        data.current_streak >= 0 &&
+        data.longest_streak is int &&
+        data.longest_streak >= 0 &&
+        (!('last_active_date' in data) || data.last_active_date == null || isValidTimestampOrDate(data.last_active_date)) &&
+        (!('is_weekly_prompt_enabled' in data) || data.is_weekly_prompt_enabled == null || data.is_weekly_prompt_enabled is bool);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Collection users/{uid}
+    match /users/{uid} {
+      // Readable by any authenticated user
+      allow read: if isAuthenticated();
+
+      // Creatable by the user matching document uid with valid initial schema
+      allow create: if isOwner(uid) &&
+                       request.resource.data.uid == uid &&
+                       isValidUser(request.resource.data);
+
+      // Updatable only by the user with immutable identity fields and valid updated schema
+      allow update: if isOwner(uid) &&
+                       areImmutableFieldsUnchanged(['uid', 'created_at']) &&
+                       isValidUser(request.resource.data);
+
+      // Deletable only by the user
+      allow delete: if isOwner(uid);
+    }
+
+    // Collection posts/{postId}
+    match /posts/{postId} {
+      // Readable by authenticated users where visibility is 'public' or 'friends', or owner is reading
+      allow read: if isAuthenticated() && (
+        (('visibility' in resource.data) && resource.data.visibility in ['public', 'friends']) ||
+        (('owner_id' in resource.data) && resource.data.owner_id == request.auth.uid)
+      );
+
+      // Creatable by authenticated users where owner_id matches request auth uid
+      allow create: if isAuthenticated() &&
+                       request.resource.data.owner_id == request.auth.uid &&
+                       isValidPost(request.resource.data);
+
+      // Updatable by post owner (full edit with immutable fields) OR by authenticated user updating only like_count (+-1)
+      allow update: if isAuthenticated() && (
+        (
+          isOwner(resource.data.owner_id) &&
+          areImmutableFieldsUnchanged(['owner_id', 'created_at']) &&
+          isValidPost(request.resource.data)
+        ) ||
+        isValidLikeCountUpdate()
+      );
+
+      // Deletable only by the post owner
+      allow delete: if isAuthenticated() &&
+                       isOwner(resource.data.owner_id);
+
+      // Subcollection posts/{postId}/likes/{userId}
+      match /likes/{userId} {
+        // Readable by authenticated users
+        allow read: if isAuthenticated();
+
+        // Creatable/Updatable by the liking user matching document userId
+        allow create, update: if isAuthenticated() &&
+                                 request.auth.uid == userId &&
+                                 isValidLike(request.resource.data, userId, postId);
+
+        // Deletable only by the liking user
+        allow delete: if isAuthenticated() &&
+                         request.auth.uid == userId;
+      }
+
+      // Subcollection posts/{postId}/comments/{commentId}
+      match /comments/{commentId} {
+        // Readable by authenticated users
+        allow read: if isAuthenticated();
+
+        // Creatable by authenticated author matching auth uid
+        allow create: if isAuthenticated() &&
+                         request.resource.data.author_id == request.auth.uid &&
+                         isValidComment(request.resource.data, postId);
+
+        // Updatable only by the comment author with immutable fields
+        allow update: if isAuthenticated() &&
+                         resource.data.author_id == request.auth.uid &&
+                         areImmutableFieldsUnchanged(['author_id', 'post_id', 'created_at']) &&
+                         isValidComment(request.resource.data, postId);
+
+        // Deletable only by the comment author
+        allow delete: if isAuthenticated() &&
+                         resource.data.author_id == request.auth.uid;
+      }
+    }
+
+    // Collection friendships/{friendshipId}
+    match /friendships/{friendshipId} {
+      // Readable by either friendship participant
+      allow read: if isFriendshipParticipant();
+
+      // Creatable by sender with pending status and different receiver
+      allow create: if isAuthenticated() &&
+                       request.resource.data.sender_id == request.auth.uid &&
+                       request.resource.data.sender_id != request.resource.data.receiver_id &&
+                       request.resource.data.status == 'pending' &&
+                       isValidFriendship(request.resource.data);
+
+      // Updatable by either participant with immutable participants and creation timestamp
+      allow update: if isFriendshipParticipant() &&
+                       areImmutableFieldsUnchanged(['sender_id', 'receiver_id', 'created_at']) &&
+                       isValidFriendship(request.resource.data);
+
+      // Deletable by either participant
+      allow delete: if isFriendshipParticipant();
+    }
+
+    // Collection reports/{reportId}
+    match /reports/{reportId} {
+      // Creatable by authenticated users reporting content or accounts
+      allow create: if isAuthenticated() &&
+                       request.resource.data.reporter_id == request.auth.uid &&
+                       isValidReport(request.resource.data);
+
+      // Client read, update, and delete are strictly denied for moderation confidentiality
+      allow read, update, delete: if false;
+    }
+
+    // Collection challenges/{challengeId}
+    match /challenges/{challengeId} {
+      // Readable by authenticated users
+      allow read: if isAuthenticated();
+
+      // Creatable by authenticated creator matching auth uid
+      allow create: if isAuthenticated() &&
+                       request.resource.data.creator_id == request.auth.uid &&
+                       isValidChallenge(request.resource.data);
+
+      // Updatable only by the creator with immutable creator and creation timestamp
+      allow update: if isAuthenticated() &&
+                       resource.data.creator_id == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['creator_id', 'created_at']) &&
+                       isValidChallenge(request.resource.data);
+
+      // Deletable only by the creator
+      allow delete: if isAuthenticated() &&
+                       resource.data.creator_id == request.auth.uid;
+
+      // Subcollection challenges/{challengeId}/entries/{entryId}
+      match /entries/{entryId} {
+        // Readable by authenticated users
+        allow read: if isAuthenticated();
+
+        // Creatable by participant matching auth uid and matching challengeId
+        allow create: if isAuthenticated() &&
+                         request.resource.data.participant_id == request.auth.uid &&
+                         request.resource.data.challenge_id == challengeId &&
+                         isValidChallengeEntry(request.resource.data, challengeId);
+
+        // Updatable by participant with immutable fields OR isolated like_count (+-1) update
+        allow update: if isAuthenticated() && (
+          (
+            resource.data.participant_id == request.auth.uid &&
+            areImmutableFieldsUnchanged(['participant_id', 'challenge_id', 'submitted_at']) &&
+            isValidChallengeEntry(request.resource.data, challengeId)
+          ) ||
+          isValidLikeCountUpdate()
+        );
+
+        // Deletable only by the entry participant
+        allow delete: if isAuthenticated() &&
+                         resource.data.participant_id == request.auth.uid;
+      }
+    }
+
+    // Collection streaks/{userId}
+    match /streaks/{userId} {
+      // Readable by authenticated users
+      allow read: if isAuthenticated();
+
+      // Creatable only by the target user matching auth uid
+      allow create: if isAuthenticated() &&
+                       request.auth.uid == userId &&
+                       request.resource.data.user_id == userId &&
+                       isValidStreak(request.resource.data, userId);
+
+      // Updatable only by the target user with immutable user_id
+      allow update: if isAuthenticated() &&
+                       request.auth.uid == userId &&
+                       areImmutableFieldsUnchanged(['user_id']) &&
+                       isValidStreak(request.resource.data, userId);
+
+      // Deletable only by the target user
+      allow delete: if isAuthenticated() &&
+                       request.auth.uid == userId;
+    }
+  }
+}

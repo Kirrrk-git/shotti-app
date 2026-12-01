@@ -1,0 +1,144 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shotti_app/features/recreations/data/local_database.dart';
+import 'package:shotti_app/features/recreations/data/local_media_storage.dart';
+import 'package:shotti_app/features/recreations/data/sqlite_recreation_repository.dart';
+import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class FakeMediaStorage implements BaseLocalMediaStorage {
+  final List<String> deletedFiles = [];
+
+  @override
+  Future<String> persistMediaFile(
+    String sourcePath, {
+    required String prefix,
+  }) async {
+    return '/fake_app_storage/${prefix}_persisted.jpg';
+  }
+
+  @override
+  Future<void> deleteMediaFile(String filePath) async {
+    deletedFiles.add(filePath);
+  }
+}
+
+void main() {
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfi;
+
+  late Database db;
+  late LocalDatabase localDatabase;
+  late FakeMediaStorage fakeMediaStorage;
+  late SqliteRecreationRepository repository;
+
+  setUp(() async {
+    db = await databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, version) => LocalDatabase.createSchema(db, version),
+      ),
+    );
+
+    localDatabase = LocalDatabase(db: db);
+    fakeMediaStorage = FakeMediaStorage();
+    repository = SqliteRecreationRepository(
+      localDatabase: localDatabase,
+      mediaStorage: fakeMediaStorage,
+    );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('SqliteRecreationRepository Unit Tests', () {
+    final now = DateTime.utc(2026, 11, 2, 12, 00);
+
+    final pairA = RecreationPair(
+      id: 'rec_001',
+      referenceId: 'ref_001',
+      referenceImagePath: '/tmp/ref1.jpg',
+      recreationImagePath: '/tmp/cap1.jpg',
+      createdAt: now.subtract(const Duration(hours: 2)),
+      referenceTitle: 'First Reference',
+      overlayOpacity: 0.5,
+      overlayScale: 1.0,
+    );
+
+    final pairB = RecreationPair(
+      id: 'rec_002',
+      referenceId: 'ref_002',
+      referenceImagePath: '/tmp/ref2.jpg',
+      recreationImagePath: '/tmp/cap2.jpg',
+      createdAt: now,
+      referenceTitle: 'Second Reference',
+      overlayOpacity: 0.75,
+      overlayScale: 1.5,
+      isFlippedHorizontally: true,
+    );
+
+    test(
+      'Saves recreation pair, migrates media paths, and retrieves by ID',
+      () async {
+        await repository.saveRecreation(pairA);
+
+        final retrieved = await repository.getRecreationById('rec_001');
+        expect(retrieved, isNotNull);
+        expect(retrieved!.id, 'rec_001');
+        expect(retrieved.referenceTitle, 'First Reference');
+        expect(
+          retrieved.referenceImagePath,
+          '/fake_app_storage/ref_persisted.jpg',
+        );
+        expect(
+          retrieved.recreationImagePath,
+          '/fake_app_storage/rec_persisted.jpg',
+        );
+      },
+    );
+
+    test('Queries recent recreations sorted newest first', () async {
+      await repository.saveRecreation(pairA);
+      await repository.saveRecreation(pairB);
+
+      final list = await repository.getRecentRecreations();
+      expect(list.length, 2);
+      // pairB was created 2 hours later, so should be first
+      expect(list.first.id, 'rec_002');
+      expect(list.last.id, 'rec_001');
+    });
+
+    test('Counts saved recreations correctly', () async {
+      expect(await repository.getRecreationCount(), 0);
+
+      await repository.saveRecreation(pairA);
+      expect(await repository.getRecreationCount(), 1);
+
+      await repository.saveRecreation(pairB);
+      expect(await repository.getRecreationCount(), 2);
+    });
+
+    test(
+      'Deletes recreation pair from database and cleans up media files',
+      () async {
+        await repository.saveRecreation(pairA);
+        expect(await repository.getRecreationCount(), 1);
+
+        await repository.deleteRecreation('rec_001');
+        expect(await repository.getRecreationCount(), 0);
+        expect(await repository.getRecreationById('rec_001'), isNull);
+
+        // Verify files were requested for deletion
+        expect(
+          fakeMediaStorage.deletedFiles,
+          contains('/fake_app_storage/ref_persisted.jpg'),
+        );
+        expect(
+          fakeMediaStorage.deletedFiles,
+          contains('/fake_app_storage/rec_persisted.jpg'),
+        );
+      },
+    );
+  });
+}

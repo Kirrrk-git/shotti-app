@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 6 216 178">
+  <defs>
+    <radialGradient id="bodyGrad" cx="45%" cy="28%" r="72%" fx="40%" fy="24%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="56%" stop-color="#F1EAFF"/>
+      <stop offset="100%" stop-color="#D2C2FF"/>
+    </radialGradient>
+    <linearGradient id="armGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DDD0FF"/>
+    </linearGradient>
+    <linearGradient id="cloudGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DDD0FF"/>
+    </linearGradient>
+    <linearGradient id="heartGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FF9CC0"/>
+      <stop offset="100%" stop-color="#F0578A"/>
+    </linearGradient>
+    <linearGradient id="blanketGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#ECE2FF"/>
+      <stop offset="100%" stop-color="#BFA8FA"/>
+    </linearGradient>
+    <clipPath id="bodyClip">
+      <path d="M 128 38 C 143 38 155 40 163 44 C 176 23 191 13 201 16 C 211 19 215 44 213 76 C 225 99 223 139 194 157 C 176 169 154 174 128 174 C 102 174 80 169 62 157 C 33 139 31 99 43 76 C 41 44 45 19 55 16 C 65 13 80 23 93 44 C 101 40 113 38 128 38 Z"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(-4, 4) scale(0.96)">
+    <path d="M 128 38 C 143 38 155 40 163 44 C 176 23 191 13 201 16 C 211 19 215 44 213 76 C 225 99 223 139 194 157 C 176 169 154 174 128 174 C 102 174 80 169 62 157 C 33 139 31 99 43 76 C 41 44 45 19 55 16 C 65 13 80 23 93 44 C 101 40 113 38 128 38 Z" fill="url(#bodyGrad)"/>
+    <g clip-path="url(#headClip)">
+      <ellipse cx="140" cy="178" rx="98" ry="26" fill="#BFA8FA" opacity="0.26"/>
+      <ellipse cx="110" cy="60" rx="50" ry="20" fill="#FFFFFF" opacity="0.58"/>
+    </g>
+    <path d="M 128 38 C 143 38 155 40 163 44 C 176 23 191 13 201 16 C 211 19 215 44 213 76 C 225 99 223 139 194 157 C 176 169 154 174 128 174 C 102 174 80 169 62 157 C 33 139 31 99 43 76 C 41 44 45 19 55 16 C 65 13 80 23 93 44 C 101 40 113 38 128 38 Z" fill="none" stroke="#7B63D1" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 61 32 C 69 33 80 41 86 52 C 75 55 64 62 58 71 C 55 56 56 41 61 32 Z" fill="#F4A6B8" transform="translate(0,-6)"/>
+    <path d="M 63 39 C 69 40 76 46 79 52 C 72 54 65 58 61 63 C 60 54 60 45 63 39 Z" fill="#FAD0DA" opacity="0.65" transform="translate(0,-6)"/>
+    <path d="M 195 32 C 187 33 176 41 170 52 C 181 55 192 62 198 71 C 201 56 200 41 195 32 Z" fill="#F4A6B8" transform="translate(0,-6)"/>
+    <path d="M 193 39 C 187 40 180 46 177 52 C 184 54 191 58 195 63 C 196 54 196 45 193 39 Z" fill="#FAD0DA" opacity="0.65" transform="translate(0,-6)"/>
+    <ellipse cx="70" cy="120" rx="14.0" ry="7.8" fill="#F39AC0" opacity="0.78"/>
+    <ellipse cx="186" cy="120" rx="14.0" ry="7.8" fill="#F39AC0" opacity="0.78"/>
+    <path d="M 77.32 85.03 L 102.628 98 L 77.32 110.97" fill="none" stroke="#2A1E4A" stroke-width="5.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 178.68 85.03 L 153.372 98 L 178.68 110.97" fill="none" stroke="#2A1E4A" stroke-width="5.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 114.56 110 Q 121.28 118.28 128 111 Q 134.72 118.28 141.44 110" fill="none" stroke="#2A1E4A" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 119.03999999999999 113.8 Q 128 131.16 136.96 113.8 Q 128 117.16 119.03999999999999 113.8 Z" fill="#2A1E4A" stroke="#2A1E4A" stroke-width="2.0" stroke-linejoin="round"/>
+    <ellipse cx="128" cy="121.976" rx="5.4" ry="3.8" fill="#F0749C"/>
+  </g>
+    <path d="M 212.0 16.0 L 214.8 23.2 L 222.0 26.0 L 214.8 28.8 L 212.0 36.0 L 209.2 28.8 L 202.0 26.0 L 209.2 23.2 Z" fill="#9B80FA"/>
+    <path d="M 225.0 49.0 L 227.0 54.0 L 232.0 56.0 L 227.0 58.0 L 225.0 63.0 L 223.0 58.0 L 218.0 56.0 L 223.0 54.0 Z" fill="#F0578A"/>
+    <path d="M 32.0 24.5 L 34.1 29.9 L 39.5 32.0 L 34.1 34.1 L 32.0 39.5 L 29.9 34.1 L 24.5 32.0 L 29.9 29.9 Z" fill="#FFB25B"/>
+</svg>

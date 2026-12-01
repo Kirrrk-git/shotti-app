@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "43827522536",
+    "project_id": "shotti-app",
+    "storage_bucket": "shotti-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:43827522536:android:7183c7c63f1a8428a6925d",
+        "android_client_info": {
+          "package_name": "com.example.shotti_app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "43827522536-graoabjo6hjpcclooilha080i1h5lls7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAFl4yjtCjK9r7kBwmXPzIaMZrqyIXSBIE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "43827522536-graoabjo6hjpcclooilha080i1h5lls7.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

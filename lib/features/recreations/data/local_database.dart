@@ -1,0 +1,96 @@
+import 'dart:async';
+
+import 'package:path/path.dart' as p;
+import 'package:shotti_app/core/logging/app_logger.dart';
+import 'package:sqflite/sqflite.dart';
+
+/// Database helper managing the local SQLite schema and lifecycle.
+class LocalDatabase {
+  LocalDatabase({this.db});
+
+  static const String databaseName = 'shotti_local.db';
+  static const int databaseVersion = 1;
+  static const String tableRecreations = 'recreations';
+
+  Database? db;
+
+  Future<Database> get database async {
+    if (db != null && db!.isOpen) {
+      return db!;
+    }
+    db = await _initDatabase();
+    return db!;
+  }
+
+  Future<Database> _initDatabase() async {
+    try {
+      final dbPath = await getDatabasesPath();
+      final fullPath = p.join(dbPath, databaseName);
+
+      return await openDatabase(
+        fullPath,
+        version: databaseVersion,
+        onCreate: createSchema,
+        onUpgrade: onUpgrade,
+      );
+    } catch (error, stackTrace) {
+      AppLogger.e(
+        'Failed to initialize local SQLite database: $error',
+        component: 'LocalDatabase',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
+    }
+  }
+
+  static Future<void> createSchema(
+    Database db, [
+    int version = databaseVersion,
+  ]) async {
+    AppLogger.i(
+      'Creating SQLite tables for version $version',
+      component: 'LocalDatabase',
+    );
+    await db.execute('''
+      CREATE TABLE $tableRecreations (
+        id TEXT PRIMARY KEY,
+        reference_id TEXT NOT NULL,
+        reference_image_path TEXT NOT NULL,
+        recreation_image_path TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        reference_title TEXT,
+        overlay_opacity REAL NOT NULL DEFAULT 0.5,
+        overlay_scale REAL NOT NULL DEFAULT 1.0,
+        overlay_dx REAL NOT NULL DEFAULT 0.0,
+        overlay_dy REAL NOT NULL DEFAULT 0.0,
+        is_flipped_horizontally INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        cloud_recreation_url TEXT,
+        cloud_reference_url TEXT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_recreations_created_at ON $tableRecreations (created_at DESC)',
+    );
+  }
+
+  static Future<void> onUpgrade(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    AppLogger.i(
+      'Upgrading SQLite database from $oldVersion to $newVersion',
+      component: 'LocalDatabase',
+    );
+    // Future database schema migrations will be handled incrementally here.
+  }
+
+  Future<void> close() async {
+    if (db != null && db!.isOpen) {
+      await db!.close();
+      db = null;
+    }
+  }
+}
