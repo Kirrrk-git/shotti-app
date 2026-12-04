@@ -5,6 +5,8 @@ import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/core/widgets/app_error_view.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/camera/presentation/camera_screen.dart';
+import 'package:shotti_app/features/challenges/presentation/challenges_screen.dart';
+import 'package:shotti_app/features/explore/presentation/discover_swipe_screen.dart';
 import 'package:shotti_app/features/explore/presentation/explore_screen.dart';
 import 'package:shotti_app/features/friends_challenges/presentation/friends_challenges_screen.dart';
 import 'package:shotti_app/features/home/presentation/home_screen.dart';
@@ -58,9 +60,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: '/splash',
     debugLogDiagnostics: false,
     routes: [
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
         builder: (context, state, navigationShell) {
           return AppShell(navigationShell: navigationShell);
+        },
+        navigatorContainerBuilder: (context, navigationShell, children) {
+          return AppShellPager(
+            navigationShell: navigationShell,
+            children: children,
+          );
         },
         branches: [
           StatefulShellBranch(
@@ -77,16 +85,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/explore',
                 name: 'explore',
-                builder: (context, state) => const ExploreScreen(),
+                builder: (context, state) => const DiscoverSwipeScreen(),
               ),
             ],
           ),
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/friends',
-                name: 'friends',
-                builder: (context, state) => const FriendsChallengesScreen(),
+                path: '/challenges',
+                name: 'challenges',
+                builder: (context, state) => const ChallengesScreen(),
               ),
             ],
           ),
@@ -100,6 +108,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+
+      GoRoute(
+        path: '/search',
+        name: 'search',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) =>
+            _buildAppleSheetPage(state: state, child: const ExploreScreen()),
+      ),
+
+      GoRoute(
+        path: '/friends',
+        name: 'friends',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) => _buildAppleSheetPage(
+          state: state,
+          child: const FriendsChallengesScreen(),
+        ),
       ),
 
       GoRoute(

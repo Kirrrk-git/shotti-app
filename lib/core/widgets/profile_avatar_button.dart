@@ -30,12 +30,9 @@ class ProfileAvatarButton extends StatelessWidget {
               child: Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.25),
-                    width: 1.5,
-                  ),
+                  color: AppColors.primaryTint,
                 ),
                 child: const ShottiMascot.avatar(size: 32),
               ),

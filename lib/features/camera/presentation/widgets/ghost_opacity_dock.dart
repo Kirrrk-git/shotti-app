@@ -13,11 +13,13 @@ class GhostOpacityDock extends StatefulWidget {
     required this.transform,
     required this.onOpacityChanged,
     required this.onToggleVisibility,
+    this.onOpacityChangeEnd,
   });
 
   final OverlayTransform transform;
   final ValueChanged<double> onOpacityChanged;
   final VoidCallback onToggleVisibility;
+  final ValueChanged<double>? onOpacityChangeEnd;
 
   @override
   State<GhostOpacityDock> createState() => _GhostOpacityDockState();
@@ -191,6 +193,7 @@ class _GhostOpacityDockState extends State<GhostOpacityDock> {
                                   semanticFormatterCallback: (v) =>
                                       '${(v * 100).round()}% guide opacity',
                                   onChanged: _handleOpacityChanged,
+                                  onChangeEnd: widget.onOpacityChangeEnd,
                                 ),
                               ),
                             ),

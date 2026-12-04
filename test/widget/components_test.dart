@@ -5,6 +5,7 @@ import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/app_empty_state.dart';
 import 'package:shotti_app/core/widgets/app_error_view.dart';
 import 'package:shotti_app/core/widgets/app_icon_button.dart';
+import 'package:shotti_app/core/widgets/responsive_studio_bounds.dart';
 import 'package:shotti_app/core/widgets/section_header.dart';
 
 void main() {
@@ -162,6 +163,57 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pump();
       expect(retryTapped, isTrue);
+    });
+
+    testWidgets(
+      'AppButton scales cleanly on pointer down while firing onPressed',
+      (tester) async {
+        var tapped = false;
+
+        await tester.pumpWidget(
+          buildTestableWidget(
+            AppButton(label: 'Press feedback', onPressed: () => tapped = true),
+          ),
+        );
+
+        final animatedScaleFinder = find.descendant(
+          of: find.byType(AppButton),
+          matching: find.byType(AnimatedScale),
+        );
+        expect(tester.widget<AnimatedScale>(animatedScaleFinder).scale, 1.0);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(FilledButton)),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(tester.widget<AnimatedScale>(animatedScaleFinder).scale, 0.97);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.widget<AnimatedScale>(animatedScaleFinder).scale, 1.0);
+        expect(tapped, isTrue);
+      },
+    );
+
+    testWidgets('StudioContentFrame caps wide viewports at 840px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          const StudioContentFrame(
+            child: SizedBox(width: double.infinity, height: 100),
+          ),
+        ),
+      );
+
+      final boxSize = tester.getSize(find.byType(SizedBox).last);
+      expect(boxSize.width, StudioLayoutMetrics.maxContentWidth);
+      expect(StudioLayoutMetrics.columnsForWidth(375), 2);
+      expect(StudioLayoutMetrics.columnsForWidth(720), 3);
     });
   });
 }

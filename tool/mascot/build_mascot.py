@@ -13,19 +13,19 @@ ROOT = Path(__file__).resolve().parents[2]
 SVG_DIR = ROOT / "assets" / "mascot" / "svg"
 SILHOUETTE_DART = ROOT / "lib" / "core" / "widgets" / "mascot" / "shotti_silhouette.dart"
 
-# Shared palette constants (Kindred Glow)
-OUTLINE = "#7B63D1"
-INK = "#2A1E4A"
-BLUSH = "#F39AC0"
-INNER_EAR = "#F4A6B8"
-INNER_EAR_HI = "#FAD0DA"
-TONGUE = "#F0749C"
-ROSE = "#F0578A"
-APRICOT = "#FFB25B"
-VIOLET_SPARK = "#9B80FA"
-MINT = "#38D2BD"
-SLATE_DARK = "#4A4668"
-SLATE_BORDER = "#7872A0"
+# Shared palette constants (Heartbeat coral & warm plum studio)
+OUTLINE = "#B8204B"
+INK = "#3B0B24"
+BLUSH = "#FFA8C8"
+INNER_EAR = "#FFB6D4"
+INNER_EAR_HI = "#FFDDE9"
+TONGUE = "#FF4D79"
+ROSE = "#C92450"
+APRICOT = "#FFB046"
+CORAL_SPARK = "#FF4D79"
+MINT = "#35D6C0"
+SLATE_DARK = "#5E5256"
+SLATE_BORDER = "#8B7980"
 
 # Canonical untransformed full-body silhouette (pose_floaty contour).
 # Clockwise from top crown center in a 256x256 viewBox.
@@ -84,24 +84,24 @@ def shared_defs(grad_id: str = "bodyGrad", clip_id: str = "bodyClip", clip_path:
     return f"""  <defs>
     <radialGradient id="{grad_id}" cx="45%" cy="28%" r="72%" fx="40%" fy="24%">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="56%" stop-color="#F1EAFF"/>
-      <stop offset="100%" stop-color="#D2C2FF"/>
+      <stop offset="56%" stop-color="#FFF3F8"/>
+      <stop offset="100%" stop-color="#FFD1E2"/>
     </radialGradient>
     <linearGradient id="armGrad" x1="20%" y1="0%" x2="80%" y2="100%">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#DDD0FF"/>
+      <stop offset="100%" stop-color="#FFDCE8"/>
     </linearGradient>
     <linearGradient id="cloudGrad" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#DDD0FF"/>
+      <stop offset="100%" stop-color="#FFE5EE"/>
     </linearGradient>
     <linearGradient id="heartGrad" x1="20%" y1="0%" x2="80%" y2="100%">
-      <stop offset="0%" stop-color="#FF9CC0"/>
-      <stop offset="100%" stop-color="#F0578A"/>
+      <stop offset="0%" stop-color="#FF8BB4"/>
+      <stop offset="100%" stop-color="#C92450"/>
     </linearGradient>
     <linearGradient id="blanketGrad" x1="20%" y1="0%" x2="80%" y2="100%">
-      <stop offset="0%" stop-color="#ECE2FF"/>
-      <stop offset="100%" stop-color="#BFA8FA"/>
+      <stop offset="0%" stop-color="#FFF0F5"/>
+      <stop offset="100%" stop-color="#FFACC9"/>
     </linearGradient>
     <clipPath id="{clip_id}">
       <path d="{clip_path}"/>
@@ -132,7 +132,7 @@ def body_layer(path: str, show_chin: bool = True, clip_id: str = "bodyClip", is_
     shadow_ry = 26 if is_head_only else 44
     return f"""    <path d="{path}" fill="url(#bodyGrad)"/>
     <g clip-path="url(#{clip_id})">
-      <ellipse cx="140" cy="{shadow_y}" rx="98" ry="{shadow_ry}" fill="#BFA8FA" opacity="0.26"/>
+      <ellipse cx="140" cy="{shadow_y}" rx="98" ry="{shadow_ry}" fill="#FFACC9" opacity="0.26"/>
       <ellipse cx="110" cy="60" rx="50" ry="20" fill="#FFFFFF" opacity="0.58"/>
     </g>
 {chin}    <path d="{path}" fill="none" stroke="{OUTLINE}" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>"""
@@ -152,7 +152,7 @@ def glossy_eye(cx: float, cy: float, rx: float = 11.4, ry: float = 14.8, look_dx
     sy = cy + 4.8 + look_dy * 0.7
     return (
         f'    <ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="{INK}"/>\n'
-        f'    <ellipse cx="{cx + look_dx * 0.5}" cy="{cy + ry * 0.48}" rx="{rx * 0.58:.1f}" ry="{ry * 0.24:.1f}" fill="#4A357A" opacity="0.72"/>\n'
+        f'    <ellipse cx="{cx + look_dx * 0.5}" cy="{cy + ry * 0.48}" rx="{rx * 0.58:.1f}" ry="{ry * 0.24:.1f}" fill="#7A1C46" opacity="0.72"/>\n'
         f'    <circle cx="{hx:.1f}" cy="{hy:.1f}" r="{rx * 0.36:.1f}" fill="#FFFFFF"/>\n'
         f'    <circle cx="{sx:.1f}" cy="{sy:.1f}" r="{rx * 0.16:.1f}" fill="#FFFFFF"/>'
     )
@@ -410,7 +410,7 @@ def build_peekaboo() -> str:
     # Visible slate wall on both light and dark canvases
     wall = (
         f'  <rect x="34" y="22" width="32" height="212" rx="7" fill="{SLATE_DARK}" stroke="{SLATE_BORDER}" stroke-width="3.2"/>\n'
-        '  <line x1="59" y1="28" x2="59" y2="228" stroke="#9B96C2" stroke-width="2.0" stroke-linecap="round" opacity="0.65"/>'
+        '  <line x1="59" y1="28" x2="59" y2="228" stroke="#BBA4AC" stroke-width="2.0" stroke-linecap="round" opacity="0.65"/>'
     )
     grip_paw = arm_nub("M 79 138 C 54 134 49 154 66 159 C 78 162 86 152 85 144")
     defs_extra = (
@@ -436,7 +436,7 @@ def build_dreamer() -> str:
         'C 206 138 223 152 219 172 C 237 186 230 210 208 210 '
         'C 188 220 156 218 128 216 C 100 218 68 220 48 210 Z" '
         f'fill="url(#cloudGrad)" stroke="{OUTLINE}" stroke-width="3.6" stroke-linejoin="round"/>\n'
-        '  <path d="M 48 198 Q 128 211 208 198" fill="none" stroke="#BFA8FA" stroke-width="3.0" stroke-linecap="round" opacity="0.48"/>'
+        '  <path d="M 48 198 Q 128 211 208 198" fill="none" stroke="#FFACC9" stroke-width="3.0" stroke-linecap="round" opacity="0.48"/>'
     )
     # Cozy sleeping body tucked onto cloud with gentle tail curl on the right
     sleep_body = (
@@ -461,7 +461,7 @@ def build_dreamer() -> str:
             arm_nub("M 170 147 C 162 157 144 163 132 159 C 128 153 137 146 152 145"),
         ]
     )
-    sparkles = sparkle(216, 52, 10, VIOLET_SPARK) + "\n" + sparkle(38, 66, 8, APRICOT)
+    sparkles = sparkle(216, 52, 10, CORAL_SPARK) + "\n" + sparkle(38, 66, 8, APRICOT)
     return wrap_svg(cloud + "\n" + cat + "\n" + sparkles, clip_path=sleep_body)
 
 
@@ -518,9 +518,9 @@ def build_zoom() -> str:
         ]
     )
     speed = (
-        f'  <line x1="176" y1="88" x2="236" y2="88" stroke="{VIOLET_SPARK}" stroke-width="4.4" stroke-linecap="round"/>\n'
-        f'  <line x1="190" y1="110" x2="244" y2="110" stroke="{VIOLET_SPARK}" stroke-width="3.8" stroke-linecap="round" opacity="0.82"/>\n'
-        f'  <line x1="184" y1="132" x2="230" y2="132" stroke="{VIOLET_SPARK}" stroke-width="3.2" stroke-linecap="round" opacity="0.62"/>'
+        f'  <line x1="176" y1="88" x2="236" y2="88" stroke="{CORAL_SPARK}" stroke-width="4.4" stroke-linecap="round"/>\n'
+        f'  <line x1="190" y1="110" x2="244" y2="110" stroke="{CORAL_SPARK}" stroke-width="3.8" stroke-linecap="round" opacity="0.82"/>\n'
+        f'  <line x1="184" y1="132" x2="230" y2="132" stroke="{CORAL_SPARK}" stroke-width="3.2" stroke-linecap="round" opacity="0.62"/>'
     )
     # Tilted forward dash (~-26 deg) so Shotti genuinely zooms horizontally left
     del zoom_body
@@ -538,7 +538,7 @@ def build_cozy() -> str:
         f'fill="url(#blanketGrad)" stroke="{OUTLINE}" stroke-width="3.6" stroke-linejoin="round"/>'
     )
     hood_inner = (
-        '  <ellipse cx="128" cy="108" rx="68" ry="62" fill="#9E87EC" opacity="0.28"/>\n'
+        '  <ellipse cx="128" cy="108" rx="68" ry="62" fill="#FF6B9A" opacity="0.24"/>\n'
         f'  <ellipse cx="128" cy="105" rx="65" ry="59" fill="url(#bodyGrad)" stroke="{OUTLINE}" stroke-width="3.2"/>'
     )
     face = "\n".join(
@@ -556,7 +556,7 @@ def build_cozy() -> str:
     mug = (
         f'  <path d="M 152 174 C 169 174 169 198 152 198" fill="none" stroke="{SLATE_BORDER}" stroke-width="4.5" stroke-linecap="round"/>\n'
         f'  <rect x="102" y="164" width="52" height="46" rx="11" fill="{SLATE_DARK}" stroke="{SLATE_BORDER}" stroke-width="3.0"/>\n'
-        '  <path d="M 118 183 L 122 175 L 126 180 L 130 180 L 134 175 L 138 183 C 139 191 135 196 128 196 C 121 196 117 191 118 183 Z" fill="#F1EAFF"/>\n'
+        '  <path d="M 118 183 L 122 175 L 126 180 L 130 180 L 134 175 L 138 183 C 139 191 135 196 128 196 C 121 196 117 191 118 183 Z" fill="#FFF3F8"/>\n'
         f'  <circle cx="125" cy="187" r="1.5" fill="{INK}"/>\n'
         f'  <circle cx="131" cy="187" r="1.5" fill="{INK}"/>'
     )
@@ -596,16 +596,16 @@ def build_act_import() -> str:
     folder = (
         f'  <path d="M 96 128 L 132 128 L 143 139 L 220 139 C 226 139 231 144 231 150 L 231 218 '
         f'C 231 224 226 229 220 229 L 96 229 C 90 229 85 224 85 218 L 85 139 C 85 133 90 128 96 128 Z" '
-        f'fill="#7A769E" stroke="{SLATE_BORDER}" stroke-width="3.2" stroke-linejoin="round"/>\n'
+        f'fill="{SLATE_DARK}" stroke="{SLATE_BORDER}" stroke-width="3.2" stroke-linejoin="round"/>\n'
         '  <g transform="translate(174, 114) rotate(8)">\n'
         f'    <rect x="-20" y="0" width="44" height="36" rx="4" fill="#FFFFFF" stroke="{INK}" stroke-width="2.8"/>\n'
-        '    <rect x="-15" y="5" width="34" height="23" fill="#DDD0FF"/>\n'
-        '    <path d="M -15 28 L -4 14 L 5 22 L 11 16 L 19 28 Z" fill="#8E7EE6"/>\n'
-        '    <circle cx="9" cy="11" r="3" fill="#FFB25B"/>\n'
+        '    <rect x="-15" y="5" width="34" height="23" fill="#FFEAF0"/>\n'
+        '    <path d="M -15 28 L -4 14 L 5 22 L 11 16 L 19 28 Z" fill="#FF6B9A"/>\n'
+        '    <circle cx="9" cy="11" r="3" fill="#FFB046"/>\n'
         '  </g>\n'
         f'  <path d="M 92 150 L 226 150 C 230 150 233 153 232 157 L 224 222 C 223 226 219 229 215 229 '
         f'L 94 229 C 88 229 84 224 85 218 L 85 156 C 85 152 88 150 92 150 Z" '
-        f'fill="#8D88B3" stroke="{SLATE_BORDER}" stroke-width="3.2" stroke-linejoin="round"/>'
+        f'fill="#7A6B70" stroke="{SLATE_BORDER}" stroke-width="3.2" stroke-linejoin="round"/>'
     )
     shotti = "\n".join(
         [
@@ -633,9 +633,9 @@ def build_act_opacity() -> str:
         ]
     )
     slider = (
-        f'  <rect x="208" y="42" width="14" height="172" rx="7" fill="#DDD0FF" stroke="{OUTLINE}" stroke-width="3.0"/>\n'
-        f'  <rect x="208" y="84" width="14" height="130" rx="7" fill="#7B63D1"/>\n'
-        f'  <circle cx="215" cy="84" r="14" fill="#B49BFF" stroke="#FFFFFF" stroke-width="2.6"/>\n'
+        f'  <rect x="208" y="42" width="14" height="172" rx="7" fill="#FFE5EE" stroke="{OUTLINE}" stroke-width="3.0"/>\n'
+        f'  <rect x="208" y="84" width="14" height="130" rx="7" fill="{ROSE}"/>\n'
+        f'  <circle cx="215" cy="84" r="14" fill="#FF4D79" stroke="#FFFFFF" stroke-width="2.6"/>\n'
         f'  <circle cx="215" cy="84" r="14" fill="none" stroke="{OUTLINE}" stroke-width="2.8"/>\n'
         f'  <circle cx="211" cy="79" r="3.5" fill="#FFFFFF" opacity="0.75"/>'
     )
@@ -644,20 +644,20 @@ def build_act_opacity() -> str:
 
 def build_act_align() -> str:
     skeleton = (
-        '  <g stroke="#A492F5" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round">\n'
+        '  <g stroke="#FF6B9A" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round">\n'
         '    <ellipse cx="64" cy="56" rx="14" ry="17" fill="#FFFFFF" fill-opacity="0.16"/>\n'
         '    <line x1="64" y1="73" x2="64" y2="128"/>\n'
         '    <path d="M 38 92 L 64 82 L 90 92"/>\n'
         '    <path d="M 38 92 L 31 124 M 90 92 L 98 122"/>\n'
         '    <path d="M 48 128 L 80 128 L 64 148 Z"/>\n'
         '    <path d="M 52 136 L 47 180 L 44 214 M 76 136 L 81 180 L 84 214"/>\n'
-        '    <circle cx="64" cy="82" r="2.8" fill="#A492F5"/>\n'
-        '    <circle cx="38" cy="92" r="2.8" fill="#A492F5"/>\n'
-        '    <circle cx="90" cy="92" r="2.8" fill="#A492F5"/>\n'
-        '    <circle cx="52" cy="136" r="2.8" fill="#A492F5"/>\n'
-        '    <circle cx="76" cy="136" r="2.8" fill="#A492F5"/>\n'
-        '    <circle cx="47" cy="180" r="2.8" fill="#A492F5"/>\n'
-        '    <circle cx="81" cy="180" r="2.8" fill="#A492F5"/>\n'
+        '    <circle cx="64" cy="82" r="2.8" fill="#FF6B9A"/>\n'
+        '    <circle cx="38" cy="92" r="2.8" fill="#FF6B9A"/>\n'
+        '    <circle cx="90" cy="92" r="2.8" fill="#FF6B9A"/>\n'
+        '    <circle cx="52" cy="136" r="2.8" fill="#FF6B9A"/>\n'
+        '    <circle cx="76" cy="136" r="2.8" fill="#FF6B9A"/>\n'
+        '    <circle cx="47" cy="180" r="2.8" fill="#FF6B9A"/>\n'
+        '    <circle cx="81" cy="180" r="2.8" fill="#FF6B9A"/>\n'
         '  </g>'
     )
     shotti = "\n".join(
@@ -678,7 +678,7 @@ def build_act_capture() -> str:
     cam = (
         f'  <rect x="86" y="136" width="84" height="58" rx="13" fill="{SLATE_DARK}" stroke="{SLATE_BORDER}" stroke-width="3.2"/>\n'
         f'  <path d="M 107 136 L 114 125 L 142 125 L 149 136 Z" fill="{SLATE_DARK}" stroke="{SLATE_BORDER}" stroke-width="3.0" stroke-linejoin="round"/>\n'
-        f'  <circle cx="128" cy="165" r="20" fill="#8C82BA" stroke="{INK}" stroke-width="3.0"/>\n'
+        f'  <circle cx="128" cy="165" r="20" fill="#8B7980" stroke="{INK}" stroke-width="3.0"/>\n'
         f'  <circle cx="128" cy="165" r="12.5" fill="{INK}"/>\n'
         f'  <circle cx="123" cy="160" r="4.0" fill="#FFFFFF" opacity="0.88"/>\n'
         f'  <circle cx="133" cy="170" r="2.4" fill="{MINT}" opacity="0.95"/>\n'
@@ -707,7 +707,7 @@ def build_act_saved() -> str:
     polaroid = (
         '  <g transform="translate(170, 152) rotate(12)">\n'
         f'    <rect x="-27" y="-33" width="54" height="66" rx="5" fill="#FFFFFF" stroke="{OUTLINE}" stroke-width="3.0"/>\n'
-        '    <rect x="-20" y="-26" width="40" height="42" fill="#EFE9FF"/>\n'
+        '    <rect x="-20" y="-26" width="40" height="42" fill="#FFF0F5"/>\n'
         f'    <path d="M -9 -14 L -6 -20 L -2 -16 L 2 -16 L 6 -20 L 9 -14 C 13 -6 11 9 2 14 C -2 17 -7 12 -9 5 C -12 -3 -11 -10 -9 -14 Z" fill="{INK}"/>\n'
         '  </g>'
     )
@@ -759,7 +759,7 @@ def main() -> None:
             eye_kind="excited",
             mouth_kind="open_smile",
             head_shift="translate(-4, 4) scale(0.96)",
-            extra_after=sparkle(212, 26, 10, VIOLET_SPARK) + "\n" + sparkle(225, 56, 7, ROSE) + "\n" + sparkle(32, 32, 7.5, APRICOT),
+            extra_after=sparkle(212, 26, 10, CORAL_SPARK) + "\n" + sparkle(225, 56, 7, ROSE) + "\n" + sparkle(32, 32, 7.5, APRICOT),
         ),
         "exp_wink": build_expression(eye_kind="wink", mouth_kind="cat_w"),
         "exp_in_love": build_expression(
@@ -818,7 +818,7 @@ def main() -> None:
             arm_kind="wave_both",
             transform="translate(0, 6) scale(0.92)",
             extra_after=(
-                sparkle(42, 42, 14, VIOLET_SPARK)
+                sparkle(42, 42, 14, CORAL_SPARK)
                 + "\n"
                 + sparkle(214, 42, 14, APRICOT)
                 + "\n"

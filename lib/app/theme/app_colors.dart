@@ -1,129 +1,186 @@
 import 'package:flutter/material.dart';
 
-/// "Kindred Glow" palette for Shotti — warm, affectionate, lively, and photo-neutral.
+/// "Heartbeat" palette for Shotti — warm, affectionate, lively, and photo-neutral.
 ///
 /// Colour psychology rationale:
-/// - Violet / Lavender (#5B3FD9 / #B49BFF): Imagination, gentle magic, and
-///   Shotti's ghost-cat identity; serves as the primary brand accent.
-/// - Rose (#BE2B57 / #F0578A): Affection, warmth, and human bonding across
-///   friends, heart reactions, and shared moments.
-/// - Apricot (#FFB25B): Playful energy and liveliness for sparks, streaks, and cues.
-/// - Mint Teal (#137A6F / #38D2BD): Calm steadiness, horizon precision, and saved trust.
-/// - Warm Blush-White Canvas (#FCF8F6 / #FFFFFF): Inviting, affectionate gallery
-///   backdrop that remains neutral enough not to tint user photographs.
-/// - Matte Charcoal Obsidian (#0D0E12): Colour-neutral dark camera viewfinder
+/// - Coral-Berry / Watermelon Rose (#C92450 / #FF4D79): Affection, closeness, and
+///   shared emotional memories across couples, friends, and recreation moments.
+/// - Golden Marigold (#FFB046): Warm golden-hour joy, playful energy, and streaks.
+/// - Mint Teal (#0F7A6F / #35D6C0): Calm steadiness, horizon lock, and verified clean saves.
+/// - Sunlit Milk Cream (#FFFBF7 / #FFFFFF): Warm, inviting gallery backdrop that keeps
+///   photographs and skin tones crisp without cool or muddy color casts.
+/// - Neutral Carbon Charcoal (#0E0E11): Colour-neutral dark camera viewfinder
 ///   preserving contrast around white controls and live framing guides.
 abstract final class AppColors {
   // --- Light Studio Surfaces ---
 
-  /// Main warm blush-white editorial canvas (#FCF8F6).
-  static const Color background = Color(0xFFFCF8F6);
+  /// Main sunlit milk-cream editorial canvas (#FFFBF7).
+  static const Color background = Color(0xFFFFFBF7);
 
-  /// Primary elevated paper card and sheet surface (#FFFFFF).
+  /// Primary elevated ivory paper card and sheet surface (#FFFFFF).
   static const Color surface = Color(0xFFFFFFFF);
 
-  /// Secondary warm blush-lavender surface for chips and inset containers (#F4EEF2).
-  static const Color surfaceSoft = Color(0xFFF4EEF2);
+  /// Secondary warm peach-cream surface for chips and inset containers (#FBF0EA).
+  static const Color surfaceSoft = Color(0xFFFBF0EA);
 
-  /// Subtle lavender tint for active selections and highlighted callouts (#EFE9FF).
-  static const Color primaryTint = Color(0xFFEFE9FF);
+  /// Soft rose-blush tint for active selections and highlighted callouts (#FFEAF0).
+  static const Color primaryTint = Color(0xFFFFEAF0);
 
   /// Subtle teal tint for verified / ready status pills (#E5F5F2).
   static const Color successTint = Color(0xFFE5F5F2);
 
-  /// Subtle apricot tint for warm tips and streak indicators (#FFF0E3).
-  static const Color warningTint = Color(0xFFFFF0E3);
+  /// Subtle golden-marigold tint for warm tips and streak indicators (#FFF1DC).
+  static const Color warningTint = Color(0xFFFFF1DC);
 
-  /// Subtle rose tint for affection, bonding, and friend highlights (#FFE6EF).
-  static const Color roseTint = Color(0xFFFFE6EF);
+  /// Soft rose tint for affection, bonding, and friend highlights (#FFEAF0).
+  static const Color roseTint = Color(0xFFFFEAF0);
 
-  /// Hairline warm plum-stone boundary (#E8E0E6).
-  static const Color divider = Color(0xFFE8E0E6);
+  /// Hairline warm rose-sand boundary (#EFE0DA).
+  static const Color divider = Color(0xFFEFE0DA);
 
-  // --- Ink & Text Roles (WCAG AA Verified against #FCF8F6 & #FFFFFF) ---
+  /// Warm studio paper ground (#FAF6F0) for secondary nested shelves.
+  static const Color studioPaper = Color(0xFFFAF6F0);
 
-  /// High-emphasis plum-charcoal ink (#1C1626 — 16.69:1 on #FCF8F6, 17.62:1 on #FFFFFF).
-  static const Color textPrimary = Color(0xFF1C1626);
+  /// Crisp editorial hairline border (#E9DDD6).
+  static const Color studioBorder = Color(0xFFE9DDD6);
 
-  /// Medium-emphasis warm plum-slate (#5E566B — 6.59:1 on #FCF8F6, 6.96:1 on #FFFFFF).
-  static const Color textSecondary = Color(0xFF5E566B);
+  /// Exact warm cream backdrop matching `assets/media/shotti_splash.mp4` (#F3EFE6).
+  static const Color splashVideoBg = Color(0xFFF3EFE6);
 
-  /// Muted metadata graphite (#6A6377 — 5.43:1 on #FCF8F6, 5.73:1 on #FFFFFF).
-  static const Color textMuted = Color(0xFF6A6377);
+  // --- Ink & Text Roles (WCAG AA Verified against #FFFBF7 & #FFFFFF) ---
+
+  /// High-emphasis espresso-plum ink (#23181C — 16.73:1 on #FFFBF7).
+  static const Color textPrimary = Color(0xFF23181C);
+
+  /// Medium-emphasis warm cocoa ink (#615157 — 7.22:1 on #FFFBF7).
+  static const Color textSecondary = Color(0xFF615157);
+
+  /// Muted warm taupe ink (#736268 — 5.55:1 on #FFFBF7).
+  static const Color textMuted = Color(0xFF736268);
 
   // --- Lively Brand & Bonding Accents ---
 
-  /// Primary Brand Violet (#5B3FD9 — 6.65:1 white text, 6.30:1 on #FCF8F6, 5.63:1 on #EFE9FF).
-  static const Color primary = Color(0xFF5B3FD9);
+  /// Primary Affection Coral-Berry (#C92450 — 5.45:1 white text, 5.29:1 on #FFFBF7, 4.75:1 on #FFEAF0).
+  static const Color primary = Color(0xFFC92450);
 
-  /// Pressed and focused Brand Violet state (#4A2FC2 — 8.48:1 white text).
-  static const Color primaryPressed = Color(0xFF4A2FC2);
+  /// Deep Berry pressed / 3D tactile button lip (#A3193F — 7.59:1 white text).
+  static const Color primaryPressed = Color(0xFFA3193F);
 
-  /// Text-safe Affection Rose (#BE2B57 — 5.42:1 on #FCF8F6, 5.72:1 on #FFFFFF, 4.85:1 on #FFE6EF).
-  static const Color rose = Color(0xFFBE2B57);
+  /// Lively Watermelon Rose for gradients, active rings, and non-text highlights (#FF4D79).
+  static const Color primaryVibrant = Color(0xFFFF4D79);
 
-  /// Vibrant Rose for non-text icons, rings, and dark-surface highlights (#F0578A).
-  static const Color coralVibrant = Color(0xFFF0578A);
+  /// Text-safe Affection Rose (#C92450 — 5.29:1 on #FFFBF7).
+  static const Color rose = Color(0xFFC92450);
 
-  /// Calm Studio Teal for success, verified saves, and level confirmation (#137A6F — 4.92:1 on #FCF8F6).
-  static const Color success = Color(0xFF137A6F);
+  /// Vibrant Rose for non-text icons, rings, and dark-surface highlights (#FF4D79).
+  static const Color coralVibrant = Color(0xFFFF4D79);
 
-  /// Bright Seafoam Teal for dark camera HUD indicators (#38D2BD).
-  static const Color studioMint = Color(0xFF38D2BD);
+  /// Calm Studio Teal for success, verified saves, and level confirmation (#0F7A6F — 5.06:1 on #FFFBF7).
+  static const Color success = Color(0xFF0F7A6F);
 
-  /// Warm Ochre for warning/nudge text on light surfaces (#9A5806 — 5.27:1 on #FCF8F6).
-  static const Color warning = Color(0xFF9A5806);
+  /// Bright Seafoam Teal for dark camera HUD indicators (#35D6C0).
+  static const Color studioMint = Color(0xFF35D6C0);
 
-  /// Apricot Spark for dark HUD accents, streaks, and playful sparks (#FFB25B).
-  static const Color sunbeam = Color(0xFFFFB25B);
+  /// Warm Honey-Amber for warning/nudge text on light surfaces (#8C4D00 — 5.94:1 on #FFF1DC).
+  static const Color warning = Color(0xFF8C4D00);
 
-  /// Soft Rose Blush for mascot cheeks and heart highlights (#F39AC0).
-  static const Color blush = Color(0xFFF39AC0);
+  /// Golden Marigold for dark HUD accents, streaks, and playful sparks (#FFB046).
+  static const Color sunbeam = Color(0xFFFFB046);
 
-  /// Accessible Crimson Error (#BA2D25 — 5.70:1 on #FCF8F6).
+  /// Soft Pastel Rose Blush for mascot cheeks & shutter accents (#FFA8C8).
+  static const Color blush = Color(0xFFFFA8C8);
+
+  /// Accessible Crimson Error (#BA2D25 — 5.70:1 on #FFFBF7).
   static const Color error = Color(0xFFBA2D25);
 
   /// Bright Coral-Red Error for dark camera surfaces (#F26C63).
   static const Color errorOnDark = Color(0xFFF26C63);
 
-  // --- Mascot Lavender Tokens ---
+  // --- Mascot Clay & Blush Tokens ---
 
-  /// Soft lavender wash for mascot badges and avatar rings (#F6F1FF).
-  static const Color lavender50 = Color(0xFFF6F1FF);
+  /// Core coral-magenta clay body tone (#E81856).
+  static const Color mascotBody = Color(0xFFE81856);
 
-  /// Pale lavender border and soft ambient halo (#DCCBFF).
-  static const Color lavender200 = Color(0xFFDCCBFF);
+  /// Top clay highlight tone (#FB396D).
+  static const Color mascotHighlight = Color(0xFFFB396D);
 
-  /// Mid lavender body shading accent (#B49BFF).
-  static const Color lavender400 = Color(0xFFB49BFF);
+  /// Soft lower clay shadow tone (#C20F47).
+  static const Color mascotShadow = Color(0xFFC20F47);
 
-  /// Ambient glow color behind Shotti mascot (#A98BFF).
-  static const Color mascotGlow = Color(0xFFA98BFF);
+  /// Pale blush faceplate tone (#FFF3F8).
+  static const Color mascotFaceplate = Color(0xFFFFF3F8);
 
-  /// Deep plum ink used for Shotti's eyes and expressive outlines (#2A1E4A).
-  static const Color mascotInk = Color(0xFF2A1E4A);
+  /// Soft pastel pink shutter keycap (#FFB6D4).
+  static const Color mascotShutter = Color(0xFFFFB6D4);
 
-  // --- Neutral Matte Obsidian Camera Route Surfaces ---
+  /// Soft blush wash for mascot badges and avatar rings (#FFF3F8).
+  static const Color blushWash = Color(0xFFFFF3F8);
 
-  /// Color-neutral dark canvas for live camera and photo review (#0D0E12).
-  static const Color cameraBackground = Color(0xFF0D0E12);
+  /// Pale rose border and soft ambient halo (#FFD1E2).
+  static const Color blushBorder = Color(0xFFFFD1E2);
 
-  /// Dark camera card/sheet surface (#17191F).
-  static const Color cameraSurface = Color(0xFF17191F);
+  /// Mid rose-coral shading accent (#FF8BB4).
+  static const Color coralSoft = Color(0xFFFF8BB4);
 
-  /// Elevated camera control surface (#22252E).
-  static const Color cameraSurfaceElevated = Color(0xFF22252E);
+  /// Alias tokens preserved for existing camera controls.
+  static const Color lavender50 = blushWash;
+  static const Color lavender200 = blushBorder;
+  static const Color lavender400 = coralSoft;
 
-  /// Subtle dark boundary for camera sheets (#2F333F).
-  static const Color cameraDivider = Color(0xFF2F333F);
+  /// Warm sand/linen pill fill used in explore/home utility chips (#F3ECE6).
+  static const Color surfaceWarm = Color(0xFFF3ECE6);
 
-  /// Translucent obsidian scrim for HUD pills over live preview.
-  static const Color cameraSurfaceOverlay = Color(0xB80D0E12);
+  /// Warm sand shadow lip under onboarding cards (#E6D4CC).
+  static const Color warmLip = Color(0xFFE6D4CC);
 
-  /// Crisp off-white ghost silhouette ink for camera outlines (#F7F4EE).
-  static const Color ghostInk = Color(0xFFF7F4EE);
+  /// High-contrast plum body/search ink over warm fills (#5E5256).
+  static const Color inkMutedStrong = Color(0xFF5E5256);
 
-  // --- Compatibility Aliases (Mapped cleanly to the Kindred Glow palette) ---
+  /// Accessible navigation label & subtle chrome ink (#6B5D62, >5.2:1 on paper).
+  static const Color navInactive = Color(0xFF6B5D62);
+
+  /// Accessible warm amber accent for streaks on light surfaces (#9E5800).
+  static const Color streakAmber = Color(0xFF9E5800);
+
+  /// Accessible emerald indicator for online status (#15803D).
+  static const Color onlineIndicator = Color(0xFF15803D);
+
+  /// Ambient glow color behind Shotti mascot (#FF6B9A).
+  static const Color mascotGlow = Color(0xFFFF6B9A);
+
+  /// Deep plum-maroon ink used for Shotti's eyes and smile (#3B0B24).
+  static const Color mascotInk = Color(0xFF3B0B24);
+
+  // --- Neutral Carbon Charcoal Camera Route Surfaces ---
+
+  /// Color-neutral dark canvas for live camera and photo review (#0E0E11).
+  static const Color cameraBackground = Color(0xFF0E0E11);
+
+  /// Dark camera card/sheet surface (#18171B).
+  static const Color cameraSurface = Color(0xFF18171B);
+
+  /// Elevated camera control surface (#242228).
+  static const Color cameraSurfaceElevated = Color(0xFF242228);
+
+  /// Matte camera footer / mode backdrop (#222226).
+  static const Color cameraBackdropDark = Color(0xFF222226);
+
+  /// Semi-transparent smoke-grey circular viewfinder button fill (#7828282C).
+  static const Color cameraControlSurface = Color(0x7828282C);
+
+  /// Semi-transparent dark pill scrim for drag-remove & camera HUD chips.
+  static const Color cameraPillOverlay = Color(0x94222226);
+
+  /// Subtle dark boundary for camera sheets (#343038).
+  static const Color cameraDivider = Color(0xFF343038);
+
+  /// Translucent charcoal scrim for HUD pills over live preview.
+  static const Color cameraSurfaceOverlay = Color(0xB80E0E11);
+
+  /// Crisp off-white ghost silhouette ink for camera outlines (#FFF9F4).
+  static const Color ghostInk = Color(0xFFFFF9F4);
+
+  // --- Compatibility Aliases (Mapped cleanly to the Heartbeat palette) ---
 
   static const Color midnight = textPrimary;
   static const Color ghost = ghostInk;

@@ -40,8 +40,8 @@ class CameraModeBar extends StatefulWidget {
 }
 
 class _CameraModeBarState extends State<CameraModeBar> {
-  static const double _slotWidth = 80.0;
-  static const double _barWidth = _slotWidth * 3;
+  static const double _slotWidth = 62.0;
+  static const double _barWidth = 344.0;
 
   late double _dragOffsetPx;
   bool _isDragging = false;
@@ -176,7 +176,7 @@ class _CameraModeBarState extends State<CameraModeBar> {
                 Colors.white,
                 Colors.transparent,
               ],
-              stops: [0.0, 0.08, 0.92, 1.0],
+              stops: [0.0, 0.03, 0.97, 1.0],
             ).createShader(bounds),
             blendMode: BlendMode.dstIn,
             child: TweenAnimationBuilder<double>(

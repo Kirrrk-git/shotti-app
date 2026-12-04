@@ -88,12 +88,14 @@ class AppButton extends StatelessWidget {
           child: child,
         );
       case AppButtonVariant.secondary:
-        button = OutlinedButton(
+        button = FilledButton(
           onPressed: effectiveOnPressed,
-          style: OutlinedButton.styleFrom(
+          style: FilledButton.styleFrom(
             foregroundColor: AppColors.textPrimary,
-            backgroundColor: AppColors.surface,
-            side: const BorderSide(color: AppColors.divider, width: 1.2),
+            backgroundColor: AppColors.surfaceSoft,
+            disabledBackgroundColor: AppColors.surfaceSoft,
+            disabledForegroundColor: AppColors.textMuted,
+            elevation: 0,
             minimumSize: Size(
               isFullWidth ? double.infinity : AppTheme.minTouchTarget,
               AppTheme.minTouchTarget,
@@ -103,7 +105,7 @@ class AppButton extends StatelessWidget {
               vertical: 14,
             ),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
           child: child,
@@ -137,7 +139,11 @@ class AppButton extends StatelessWidget {
       enabled: effectiveOnPressed != null,
       label: semanticLabel ?? label,
       child: effectiveOnPressed != null
-          ? SpringPressable(pressedScale: 0.97, child: button)
+          ? SpringPressable(
+              pressedScale: 0.97,
+              observeChildGestures: true,
+              child: button,
+            )
           : button,
     );
   }

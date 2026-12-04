@@ -1,0 +1,878 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" viewModelId="0:40" styleId="0:5" width="512" height="512" name="ShottiBuddy" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+
+        <StateMachine name="MascotSM" id="0:7">
+            <StateMachineLayer name="BodyMotion" id="0:8">
+                <AnyState x="160" y="-120">
+                    <!-- Clicking mascot or firing VM snap trigger plays SnapCelebrate -->
+                    <StateTransition stateToId="0:14" duration="90" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyTrigger>
+                                    <DataBindContext sourcePathIds="0:40-0:42" propertyKey="686"/>
+                                </BindablePropertyTrigger>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueTriggerComparator/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnyState>
+                <ExitState x="820" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:12"/>
+                </EntryState>
+
+                <!-- State 0: Idle / Cheerful Wave -->
+                <AnimationState x="160" y="80" animationId="0:10" id="0:12">
+                    <StateTransition stateToId="0:14" duration="120" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="1"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:15" duration="180" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="2"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:16" duration="180" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="3"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:25" duration="220" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="4"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+
+                <!-- State 1: Snap / Celebrate Hop -->
+                <AnimationState x="420" y="80" reset="true" animationId="0:11" id="0:14">
+                    <StateTransition stateToId="0:12" duration="180" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="0"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:15" duration="180" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="2"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:16" duration="180" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="3"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+
+                <!-- State 2: Focused Framing (Both eyes attentive) -->
+                <AnimationState x="160" y="260" animationId="0:17" id="0:15">
+                    <StateTransition stateToId="0:12" duration="180" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="0"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:16" duration="180" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="3"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:25" duration="220" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="4"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+
+                <!-- State 3: Curious Peek Tilt -->
+                <AnimationState x="420" y="260" animationId="0:18" id="0:16">
+                    <StateTransition stateToId="0:12" duration="180" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="0"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:15" duration="180" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="2"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+
+                <!-- State 4: Cozy Rest (Slow gentle breath, dreamy lowered tilt) -->
+                <AnimationState x="660" y="170" animationId="0:26" id="0:25">
+                    <StateTransition stateToId="0:12" duration="220" enableEarlyExit="true">
+                        <TransitionViewModelCondition opValue="notEqual">
+                            <TransitionPropertyViewModelComparator>
+                                <BindablePropertyNumber>
+                                    <DataBindContext sourcePathIds="0:40-0:41" propertyKey="636"/>
+                                </BindablePropertyNumber>
+                            </TransitionPropertyViewModelComparator>
+                            <TransitionValueNumberComparator value="4"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+            </StateMachineLayer>
+
+            <!-- Layer 2: Natural Blink Loop -->
+            <StateMachineLayer name="BlinkLayer" id="0:9">
+                <AnyState x="160" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:19"/>
+                </EntryState>
+                <AnimationState x="160" y="80" animationId="0:20" id="0:19"/>
+            </StateMachineLayer>
+
+            <!-- Layer 3: Sparkle Twinkle -->
+            <StateMachineLayer name="SparkleLayer" id="0:21">
+                <AnyState x="160" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:22"/>
+                </EntryState>
+                <AnimationState x="160" y="80" animationId="0:23" id="0:22"/>
+            </StateMachineLayer>
+
+            <!-- Tap anywhere on mascot triggers snap reaction -->
+            <StateMachineListenerSingle targetId="0:99" listenerTypeValue="click" name="TapBuddy" id="0:24">
+                <ListenerViewModelChange>
+                    <BindablePropertyTrigger>
+                        <DataBindContext sourcePathIds="0:40-0:42" propertyKey="686" direction="true"/>
+                    </BindablePropertyTrigger>
+                </ListenerViewModelChange>
+            </StateMachineListenerSingle>
+        </StateMachine>
+
+        <!-- Invisible Touch Hit Area -->
+        <Shape x="256" y="256" name="ClickHitArea" id="0:99">
+            <Rectangle width="420" height="420" originX="0.5" originY="0.5" name="HitRect"/>
+            <Fill name="ClearFill">
+                <SolidColor colorValue="00FFFFFF" name="Clear"/>
+            </Fill>
+        </Shape>
+
+        <!-- Ambient Floating Sparkles & Motion Burst (Front Layer) -->
+        <Node x="256" y="272" name="SparklesGroup" id="0:100">
+            <!-- Large 4-Point Clay Star (Top-Left) -->
+            <Shape x="-136" y="-124" rotation="-0.14" name="StarBig" id="0:101">
+                <Star width="56" height="56" originX="0.5" originY="0.5" points="4" innerRadius="0.35" cornerRadius="6.5" name="StarPath"/>
+                <Fill fillRule="clockwise" name="StarShadow">
+                    <SolidColor colorValue="388A062E" name="SC"/>
+                    <Feather strength="6" offsetY="3" name="SF"/>
+                </Fill>
+                <Fill fillRule="clockwise" name="StarFill">
+                    <LinearGradient startX="-18" startY="-22" endX="18" endY="24" name="SG">
+                        <GradientStop colorValue="FFFF4F82" position="0"/>
+                        <GradientStop colorValue="FFE61552" position="1"/>
+                    </LinearGradient>
+                </Fill>
+                <Fill fillRule="clockwise" name="StarInnerRim">
+                    <SolidColor colorValue="66FF9BB9" name="IRC"/>
+                    <Feather inner="true" strength="6" offsetX="-4" offsetY="-5" name="IRF"/>
+                </Fill>
+            </Shape>
+
+            <!-- Small 4-Point Clay Star (Lower-Left of Big Star) -->
+            <Shape x="-182" y="-84" rotation="0.06" name="StarSmall" id="0:102">
+                <Star width="38" height="38" originX="0.5" originY="0.5" points="4" innerRadius="0.35" cornerRadius="4.5" name="StarPath"/>
+                <Fill fillRule="clockwise" name="StarShadow">
+                    <SolidColor colorValue="388A062E" name="SC"/>
+                    <Feather strength="5" offsetY="2.5" name="SF"/>
+                </Fill>
+                <Fill fillRule="clockwise" name="StarFill">
+                    <LinearGradient startX="-12" startY="-14" endX="12" endY="16" name="SG">
+                        <GradientStop colorValue="FFFF5688" position="0"/>
+                        <GradientStop colorValue="FFE61552" position="1"/>
+                    </LinearGradient>
+                </Fill>
+            </Shape>
+
+            <!-- Top-Right Motion Burst Capsule 1 -->
+            <Shape x="152" y="-100" rotation="0.48" name="Burst1" id="0:103">
+                <Rectangle width="16" height="46" originX="0.5" originY="0.5" cornerRadiusTL="8" name="Rect"/>
+                <Fill fillRule="clockwise" name="Shadow">
+                    <SolidColor colorValue="348A062E" name="C"/>
+                    <Feather strength="5" offsetY="2" name="F"/>
+                </Fill>
+                <Fill name="Fill">
+                    <LinearGradient startX="0" startY="-20" endX="0" endY="20" name="G">
+                        <GradientStop colorValue="FFFF5284" position="0"/>
+                        <GradientStop colorValue="FFE31450" position="1"/>
+                    </LinearGradient>
+                </Fill>
+            </Shape>
+
+            <!-- Top-Right Motion Burst Capsule 2 -->
+            <Shape x="174" y="-66" rotation="0.98" name="Burst2" id="0:104">
+                <Rectangle width="15" height="42" originX="0.5" originY="0.5" cornerRadiusTL="7.5" name="Rect"/>
+                <Fill fillRule="clockwise" name="Shadow">
+                    <SolidColor colorValue="348A062E" name="C"/>
+                    <Feather strength="5" offsetY="2" name="F"/>
+                </Fill>
+                <Fill name="Fill">
+                    <LinearGradient startX="0" startY="-18" endX="0" endY="18" name="G">
+                        <GradientStop colorValue="FFFF5284" position="0"/>
+                        <GradientStop colorValue="FFE31450" position="1"/>
+                    </LinearGradient>
+                </Fill>
+            </Shape>
+        </Node>
+
+        <!-- Main Character Pivot (Tilted Jauntily) -->
+        <Node x="256" y="278" rotation="-0.145" name="BuddyPivot" id="0:110">
+            <!-- Flash Halo for Camera Snap -->
+            <Shape x="66" y="-142" opacity="0" name="FlashHalo" id="0:111">
+                <Ellipse width="120" height="120" originX="0.5" originY="0.5" name="Circle"/>
+                <Fill fillRule="clockwise" name="Glow">
+                    <RadialGradient startX="0" startY="0" endX="58" endY="0" name="RG">
+                        <GradientStop colorValue="FFFFEA99" position="0"/>
+                        <GradientStop colorValue="88FFB6D4" position="0.52"/>
+                        <GradientStop colorValue="00FFB6D4" position="1"/>
+                    </RadialGradient>
+                </Fill>
+            </Shape>
+
+            <!-- Facial Expressions Layer (First = Painted on Top of Faceplate!) -->
+            <Node x="0" y="6" name="FaceGroup" id="0:120">
+                <!-- Cozy / Sleepy Eyes (Shown only when mood == 4) -->
+                <Node x="0" y="0" opacity="0" name="CozyEyes" id="0:135">
+                    <Shape x="-50" y="-10" name="CozyLeft" id="0:136">
+                        <PointsPath isClosed="false" isClockwise="true" name="CP1">
+                            <CubicDetachedVertex x="-18" y="-2" inRotation="0" inDistance="0" outRotation="1.15" outDistance="14"/>
+                            <CubicDetachedVertex x="18" y="-2" inRotation="1.99" inDistance="14" outRotation="0" outDistance="0"/>
+                        </PointsPath>
+                        <Stroke thickness="11" cap="round" join="round" name="CS1">
+                            <SolidColor colorValue="FF3B0B24" name="CC1"/>
+                        </Stroke>
+                    </Shape>
+                    <Shape x="50" y="-10" name="CozyRight" id="0:137">
+                        <PointsPath isClosed="false" isClockwise="true" name="CP2">
+                            <CubicDetachedVertex x="-18" y="-2" inRotation="0" inDistance="0" outRotation="1.15" outDistance="14"/>
+                            <CubicDetachedVertex x="18" y="-2" inRotation="1.99" inDistance="14" outRotation="0" outDistance="0"/>
+                        </PointsPath>
+                        <Stroke thickness="11" cap="round" join="round" name="CS2">
+                            <SolidColor colorValue="FF3B0B24" name="CC2"/>
+                        </Stroke>
+                    </Shape>
+                </Node>
+
+                <!-- Active Eyes Group (Hidden when CozyRest is active) -->
+                <Node x="0" y="0" name="ActiveEyes" id="0:138">
+                    <!-- Left Wink '>' -->
+                    <Shape x="-52" y="-14" name="LeftWink" id="0:121">
+                        <PointsPath isClosed="false" isClockwise="true" name="WinkPath">
+                            <StraightVertex x="-14" y="-14"/>
+                            <StraightVertex x="12" y="0" radius="4"/>
+                            <StraightVertex x="-14" y="14"/>
+                        </PointsPath>
+                        <Stroke thickness="14" cap="round" join="round" name="WinkStroke">
+                            <SolidColor colorValue="FF3B0B24" name="WC"/>
+                        </Stroke>
+                    </Shape>
+
+                    <!-- Left Open Eye (Catchlight FIRST so it paints on top!) -->
+                    <Node x="-52" y="-14" opacity="0" name="LeftOpenEye" id="0:122">
+                        <Shape x="8" y="-12" name="LeftCatchlight" id="0:124">
+                            <Ellipse width="16" height="16" originX="0.5" originY="0.5" name="Dot"/>
+                            <Fill name="F"><SolidColor colorValue="FFFFFFFF" name="C"/></Fill>
+                        </Shape>
+                        <Shape x="0" y="0" name="EyeBase" id="0:123">
+                            <Ellipse width="43" height="54" originX="0.5" originY="0.5" name="E"/>
+                            <Fill name="F">
+                                <RadialGradient startX="0" startY="10" endX="0" endY="-24" name="EG">
+                                    <GradientStop colorValue="FF5C173B" position="0"/>
+                                    <GradientStop colorValue="FF3B0B24" position="1"/>
+                                </RadialGradient>
+                            </Fill>
+                        </Shape>
+                    </Node>
+
+                    <!-- Right Glossy Eye (Catchlight FIRST so it sits cleanly on top of iris!) -->
+                    <Node x="52" y="-10" name="RightEyeGroup" id="0:125">
+                        <Shape x="7" y="-12" name="RightCatchlight" id="0:127">
+                            <Ellipse width="17" height="17" originX="0.5" originY="0.5" name="Dot"/>
+                            <Fill name="F"><SolidColor colorValue="FFFFFFFF" name="C"/></Fill>
+                        </Shape>
+                        <Shape x="0" y="0" name="RightEyeBase" id="0:126">
+                            <Ellipse width="45" height="56" originX="0.5" originY="0.5" name="E"/>
+                            <Fill name="F">
+                                <RadialGradient startX="0" startY="10" endX="0" endY="-26" name="EG">
+                                    <GradientStop colorValue="FF5C173B" position="0"/>
+                                    <GradientStop colorValue="FF3B0B24" position="1"/>
+                                </RadialGradient>
+                            </Fill>
+                        </Shape>
+                    </Node>
+                </Node>
+
+                <!-- Cheek Blushes -->
+                <Shape x="-72" y="24" name="CheekLeft" id="0:128">
+                    <Ellipse width="34" height="19" originX="0.5" originY="0.5" name="E"/>
+                    <Fill fillRule="clockwise" name="F">
+                        <SolidColor colorValue="E0FFA4C7" name="C"/>
+                        <Feather strength="2" name="Fe"/>
+                    </Fill>
+                </Shape>
+                <Shape x="74" y="28" name="CheekRight" id="0:129">
+                    <Ellipse width="34" height="19" originX="0.5" originY="0.5" name="E"/>
+                    <Fill fillRule="clockwise" name="F">
+                        <SolidColor colorValue="E0FFA4C7" name="C"/>
+                        <Feather strength="2" name="Fe"/>
+                    </Fill>
+                </Shape>
+
+                <!-- Happy Open Smile + Tongue -->
+                <Node x="0" y="18" name="MouthGroup" id="0:130">
+                    <!-- Tongue clipped cleanly inside mouth -->
+                    <Shape x="0" y="12" name="Tongue" id="0:131">
+                        <Ellipse width="30" height="22" originX="0.5" originY="0.5" name="TE"/>
+                        <Fill name="TF">
+                            <LinearGradient startX="0" startY="-8" endX="0" endY="10" name="TG">
+                                <GradientStop colorValue="FFFF6E9B" position="0"/>
+                                <GradientStop colorValue="FFF03E75" position="1"/>
+                            </LinearGradient>
+                        </Fill>
+                        <ClippingShape sourceId="0:132" name="MouthClip"/>
+                    </Shape>
+                    <!-- Soft Rounded D-Shaped Smile Base -->
+                    <Shape x="0" y="0" name="MouthShape" id="0:132">
+                        <PointsPath isClosed="true" isClockwise="true" name="MP">
+                            <CubicDetachedVertex x="-23" y="-5" inRotation="1.7" inDistance="4" outRotation="0.18" outDistance="14"/>
+                            <CubicDetachedVertex x="23" y="-5" inRotation="2.96" inDistance="14" outRotation="1.44" outDistance="4"/>
+                            <CubicMirroredVertex x="0" y="21" rotation="3.14159" distance="19"/>
+                        </PointsPath>
+                        <Fill name="MF">
+                            <SolidColor colorValue="FF4E0E2A" name="MC"/>
+                        </Fill>
+                    </Shape>
+                </Node>
+            </Node>
+
+            <!-- Soft Blush Squircle Faceplate -->
+            <Shape x="0" y="6" name="Faceplate" id="0:140">
+                <Rectangle width="206" height="168" originX="0.5" originY="0.5" cornerRadiusTL="64" name="FR"/>
+                <!-- Soft Drop Shadow onto Camera Body -->
+                <Fill fillRule="clockwise" name="PlateDropShadow">
+                    <SolidColor colorValue="3C7A0529" name="C"/>
+                    <Feather strength="12" offsetY="6" name="Fe"/>
+                </Fill>
+                <!-- Smooth Blush-White Fill -->
+                <Fill name="PlateBase">
+                    <LinearGradient startX="-40" startY="-84" endX="40" endY="84" name="PG">
+                        <GradientStop colorValue="FFFFFAFC" position="0"/>
+                        <GradientStop colorValue="FFFFEFF6" position="0.65"/>
+                        <GradientStop colorValue="FFFCE1EE" position="1"/>
+                    </LinearGradient>
+                </Fill>
+                <!-- Subtle Inner Top Bezel Recess Shadow -->
+                <Fill fillRule="clockwise" name="PlateInnerShadow">
+                    <SolidColor colorValue="38D189AA" name="C"/>
+                    <Feather inner="true" strength="10" offsetY="5" name="Fe"/>
+                </Fill>
+            </Shape>
+
+            <!-- Waving Right Arm (Viewer's Right, Sits Proud in Front of Lower Curve) -->
+            <Node x="122" y="38" rotation="-0.74" name="RightArmPivot" id="0:150">
+                <Shape x="34" y="0" name="RightArm" id="0:151">
+                    <Rectangle width="84" height="52" originX="0.5" originY="0.5" cornerRadiusTL="26" name="ArmR"/>
+                    <Fill fillRule="clockwise" name="ArmShadow">
+                        <SolidColor colorValue="44780528" name="C"/>
+                        <Feather strength="10" offsetX="-6" offsetY="8" name="Fe"/>
+                    </Fill>
+                    <Fill name="ArmFill">
+                        <RadialGradient startX="-10" startY="-12" endX="45" endY="20" name="AG">
+                            <GradientStop colorValue="FFFF437A" position="0"/>
+                            <GradientStop colorValue="FFE61654" position="0.6"/>
+                            <GradientStop colorValue="FFC20E45" position="1"/>
+                        </RadialGradient>
+                    </Fill>
+                    <Fill fillRule="clockwise" name="ArmHighlight">
+                        <SolidColor colorValue="55FF94B5" name="C"/>
+                        <Feather inner="true" strength="12" offsetX="-8" offsetY="-10" name="Fe"/>
+                    </Fill>
+                </Shape>
+            </Node>
+
+            <!-- Raised Left Foot (Viewer's Left, Overlapping Bottom Rim) -->
+            <Node x="-70" y="106" rotation="0.16" name="LeftFootPivot" id="0:152">
+                <Shape x="0" y="12" name="LeftFoot" id="0:153">
+                    <Rectangle width="76" height="54" originX="0.5" originY="0.5" cornerRadiusTL="27" name="FootR"/>
+                    <Fill fillRule="clockwise" name="FootShadow">
+                        <SolidColor colorValue="44780528" name="C"/>
+                        <Feather strength="10" offsetY="-6" name="Fe"/>
+                    </Fill>
+                    <Fill name="FootFill">
+                        <RadialGradient startX="-10" startY="-12" endX="38" endY="20" name="FG">
+                            <GradientStop colorValue="FFFF3C74" position="0"/>
+                            <GradientStop colorValue="FFE31552" position="0.65"/>
+                            <GradientStop colorValue="FFB80C40" position="1"/>
+                        </RadialGradient>
+                    </Fill>
+                    <Fill fillRule="clockwise" name="FootHighlight">
+                        <SolidColor colorValue="50FF8BAE" name="C"/>
+                        <Feather inner="true" strength="11" offsetX="-6" offsetY="-8" name="Fe"/>
+                    </Fill>
+                </Shape>
+            </Node>
+
+            <!-- Main Clay Camera Body + Matte Micro-Grain Texture -->
+            <Node x="0" y="0" name="CameraBodyGroup" id="0:160">
+                <!-- Subtle Clipped Matte Clay Grain Texture -->
+                <Image x="0" y="0" scaleX="2.5" scaleY="2.2" opacity="0.28" blendModeValue="softLight" assetId="0:90" name="BodyClayGrain">
+                    <ClippingShape sourceId="0:161" name="BodyGrainClip"/>
+                </Image>
+                <!-- Core Body Squircle (Plump Marshmallow Proportions) -->
+                <Shape x="0" y="0" name="BodySquircle" id="0:161">
+                    <Rectangle width="298" height="252" originX="0.5" originY="0.5" cornerRadiusTL="116" name="BodyRect"/>
+                    <!-- Soft Floor Drop Shadow -->
+                    <Fill fillRule="clockwise" name="BodyDropShadow">
+                        <SolidColor colorValue="386E0526" name="C"/>
+                        <Feather strength="24" offsetY="16" name="Fe"/>
+                    </Fill>
+                    <!-- Rich Coral-Magenta Clay Gradient -->
+                    <Fill name="BodyCore">
+                        <RadialGradient startX="-52" startY="-70" endX="145" endY="115" name="BG">
+                            <GradientStop colorValue="FFFF3D76" position="0"/>
+                            <GradientStop colorValue="FFE81755" position="0.55"/>
+                            <GradientStop colorValue="FFBD0D42" position="1"/>
+                        </RadialGradient>
+                    </Fill>
+                    <!-- Top-Left Warm Clay Specular Bloom -->
+                    <Fill fillRule="clockwise" name="BodyTopLight">
+                        <SolidColor colorValue="55FF9AB9" name="C"/>
+                        <Feather inner="true" strength="28" offsetX="-18" offsetY="-20" name="Fe"/>
+                    </Fill>
+                    <!-- Lower-Right Soft Clay Bounce Shadow -->
+                    <Fill fillRule="clockwise" name="BodyRimShade">
+                        <SolidColor colorValue="587A052A" name="C"/>
+                        <Feather inner="true" strength="30" offsetX="16" offsetY="20" name="Fe"/>
+                    </Fill>
+                </Shape>
+            </Node>
+
+            <!-- Top-Right Shutter Dome + Beveled 3D Keycap -->
+            <Node x="74" y="-116" rotation="0.18" name="ShutterAssembly" id="0:170">
+                <!-- Interactive Pastel Pink 3D Shutter Keycap (Top Layer inside Dome) -->
+                <Node x="0" y="-8" name="ShutterButton" id="0:171">
+                    <!-- Top Keycap Face (Declared FIRST so it sits on top of Lip!) -->
+                    <Shape x="0" y="-4" name="KeycapTop" id="0:172">
+                        <Rectangle width="68" height="25" originX="0.5" originY="0.5" cornerRadiusTL="9" name="KR"/>
+                        <Fill name="KF">
+                            <LinearGradient startX="0" startY="-13" endX="0" endY="13" name="KG">
+                                <GradientStop colorValue="FFFFDCEB" position="0"/>
+                                <GradientStop colorValue="FFFFAED0" position="1"/>
+                            </LinearGradient>
+                        </Fill>
+                        <Fill fillRule="clockwise" name="KHighlight">
+                            <SolidColor colorValue="66FFFFFF" name="C"/>
+                            <Feather inner="true" strength="5" offsetY="-3" name="Fe"/>
+                        </Fill>
+                    </Shape>
+                    <!-- 3D Lower Lip of Shutter Button -->
+                    <Shape x="0" y="3" name="KeycapLip" id="0:173">
+                        <Rectangle width="68" height="24" originX="0.5" originY="0.5" cornerRadiusTL="9" name="KLR"/>
+                        <Fill fillRule="clockwise" name="KLShadow">
+                            <SolidColor colorValue="66700426" name="C"/>
+                            <Feather strength="7" offsetY="4" name="Fe"/>
+                        </Fill>
+                        <Fill name="KLF">
+                            <SolidColor colorValue="FFE072A0" name="C"/>
+                        </Fill>
+                    </Shape>
+                </Node>
+                <!-- Rounded Coral Shutter Housing Dome -->
+                <Shape x="0" y="6" name="ShutterDome" id="0:174">
+                    <Rectangle width="114" height="64" originX="0.5" originY="0.5" cornerRadiusTL="28" name="SD"/>
+                    <Fill name="SDF">
+                        <LinearGradient startX="0" startY="-26" endX="0" endY="24" name="SDG">
+                            <GradientStop colorValue="FFFF3A73" position="0"/>
+                            <GradientStop colorValue="FFE81755" position="1"/>
+                        </LinearGradient>
+                    </Fill>
+                    <Fill fillRule="clockwise" name="SDHighlight">
+                        <SolidColor colorValue="44FF9AB9" name="C"/>
+                        <Feather inner="true" strength="10" offsetX="-8" offsetY="-8" name="Fe"/>
+                    </Fill>
+                </Shape>
+            </Node>
+
+            <!-- Left Arm (Behind Left Body Edge) -->
+            <Node x="-128" y="32" rotation="-0.60" name="LeftArmPivot" id="0:180">
+                <Shape x="-32" y="0" name="LeftArm" id="0:181">
+                    <Rectangle width="80" height="48" originX="0.5" originY="0.5" cornerRadiusTL="24" name="AR"/>
+                    <Fill fillRule="clockwise" name="AShadow">
+                        <SolidColor colorValue="386E0526" name="C"/>
+                        <Feather strength="10" offsetY="8" name="Fe"/>
+                    </Fill>
+                    <Fill name="AF">
+                        <RadialGradient startX="-8" startY="-10" endX="38" endY="18" name="AG">
+                            <GradientStop colorValue="FFFF3C74" position="0"/>
+                            <GradientStop colorValue="FFE41552" position="0.62"/>
+                            <GradientStop colorValue="FFB80C40" position="1"/>
+                        </RadialGradient>
+                    </Fill>
+                    <Fill fillRule="clockwise" name="AH">
+                        <SolidColor colorValue="44FF90B3" name="C"/>
+                        <Feather inner="true" strength="10" offsetX="-6" offsetY="-8" name="Fe"/>
+                    </Fill>
+                </Shape>
+            </Node>
+
+            <!-- Right Foot (Behind Bottom-Right Body Edge) -->
+            <Node x="66" y="114" rotation="-0.10" name="RightFootPivot" id="0:182">
+                <Shape x="0" y="10" name="RightFoot" id="0:183">
+                    <Rectangle width="72" height="52" originX="0.5" originY="0.5" cornerRadiusTL="26" name="FR"/>
+                    <Fill fillRule="clockwise" name="FS">
+                        <SolidColor colorValue="386E0526" name="C"/>
+                        <Feather strength="10" offsetY="8" name="Fe"/>
+                    </Fill>
+                    <Fill name="FF">
+                        <RadialGradient startX="-8" startY="-10" endX="34" endY="18" name="FG">
+                            <GradientStop colorValue="FFFF3870" position="0"/>
+                            <GradientStop colorValue="FFDF1450" position="0.65"/>
+                            <GradientStop colorValue="FFB50B3E" position="1"/>
+                        </RadialGradient>
+                    </Fill>
+                </Shape>
+            </Node>
+        </Node>
+
+        <!-- Animation 0: Cheerful Idle Float + Wave (180 frames = 3.0s loop) -->
+        <LinearAnimation duration="180" loopValue="loop" name="IdleFloat" id="0:10">
+            <KeyedObject objectId="0:110">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="278" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="270" frame="90" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="278" frame="180" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.018" frame="90" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="180" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.985" frame="90" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="180" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:150">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="-0.74" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-0.96" frame="45" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-0.68" frame="90" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-0.92" frame="135" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-0.74" frame="180" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- Animation 1: Shutter Snap & Happy Hop (48 frames = 0.8s one-shot) -->
+        <LinearAnimation duration="48" loopValue="oneShot" name="SnapCelebrate" id="0:11">
+            <KeyedObject objectId="0:171">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="-10" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.2" y1="0" x2="0.2" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-2" frame="7" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-10" frame="22" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:111">
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.95" frame="8" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="28" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0.5" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.5" frame="24" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="0.5" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.5" frame="24" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:110">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="278" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.25" y1="0" x2="0.35" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="288" frame="7" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="254" frame="20" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="278" frame="40" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1.08" frame="7" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.94" frame="20" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="40" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.92" frame="7" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.07" frame="20" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="40" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- Animation 2: Focused Attentive Pose (Both eyes open, upright) -->
+        <LinearAnimation duration="90" loopValue="loop" name="FocusedPose" id="0:17">
+            <KeyedObject objectId="0:110">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="-0.03" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.03" frame="45" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-0.03" frame="90" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:121">
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:122">
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- Animation 3: Curious Peek Tilt -->
+        <LinearAnimation duration="120" loopValue="loop" name="PeekTilt" id="0:18">
+            <KeyedObject objectId="0:110">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="0.14" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.22" frame="60" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.14" frame="120" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:121">
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:122">
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- Animation 4: Natural Periodic Blink (204 frames = 3.4s) -->
+        <LinearAnimation duration="204" loopValue="loop" name="NaturalBlink" id="0:20">
+            <KeyedObject objectId="0:125">
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.0" frame="170" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.4" y1="0" x2="0.2" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.1" frame="175" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.4" y1="0" x2="0.2" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="181" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.0" frame="204" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- Animation 5: Gentle Sparkle & Burst Twinkle (140 frames) -->
+        <LinearAnimation duration="140" loopValue="loop" name="SparkleTwinkle" id="0:23">
+            <KeyedObject objectId="0:101">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.12" frame="70" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="140" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.12" frame="70" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="140" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:102">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.88" frame="70" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="140" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1.0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0.88" frame="70" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1.0" frame="140" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- Animation 6: Cozy Rest (Slow dreamy 3.6s sway) -->
+        <LinearAnimation duration="216" loopValue="loop" name="CozyRest" id="0:26">
+            <KeyedObject objectId="0:110">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="282" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="277" frame="108" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="282" frame="216" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="-0.08" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-0.03" frame="108" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0.45" y1="0" x2="0.55" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="-0.08" frame="216" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:138">
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:135">
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+
+    <!-- ViewModel for Runtime Mood + Tap Snap Trigger -->
+    <ViewModel defaultInstanceId="0:43" name="BuddyVM" id="0:40">
+        <ViewModelPropertyNumber name="mood" id="0:41"/>
+        <ViewModelPropertyTrigger name="snap" id="0:42"/>
+        <ViewModelInstance exports="true" name="Default" id="0:43">
+            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:41"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="0:42"/>
+        </ViewModelInstance>
+    </ViewModel>
+
+    <!-- Embedded Matte Clay Micro-Grain Texture -->
+    <ImageAsset file="clay_grain.png" name="clay_grain" id="0:90"/>
+</Rive>

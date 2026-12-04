@@ -1,23 +1,20 @@
 import 'dart:async';
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
-import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
-import 'package:shotti_app/core/widgets/shotti_mascot.dart';
 import 'package:shotti_app/features/onboarding/presentation/onboarding_preferences.dart';
-import 'package:shotti_app/features/splash/presentation/widgets/shotti_wordmark.dart';
-import 'package:shotti_app/features/splash/presentation/widgets/splash_intro_painter.dart';
+import 'package:video_player/video_player.dart';
 
-/// Pure kinetic-typography splash intro (3.4s):
+/// Video-backed brand launch screen playing `assets/media/shotti_splash.mp4`.
 ///
-/// Opens cleanly on the blush-white studio canvas with zero pre-splash image,
-/// draws `"shotti"` as precision hairline strokes, evolves tracking, weight,
-/// and optical `'o'` focus into the signature violet lockup, then reveals the
-/// kinetic tagline before entering the app.
+/// Falls back gracefully to the matching static poster frame in reduced-motion
+/// mode, widget tests, or platforms without native video playback support, and
+/// transitions automatically once the video completes or when tapped to skip.
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
@@ -27,309 +24,238 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
-  static const String _tagline = 'your pose, perfect shot.';
+  static const String _videoAsset = 'assets/media/shotti_splash.mp4';
+  static const String _posterAsset = 'assets/media/shotti_splash_poster.png';
+  static const Duration _fallbackDuration = Duration(milliseconds: 2400);
+  static const Duration _reducedHold = Duration(milliseconds: 650);
+  static const Duration _safetyTimeout = Duration(milliseconds: 4500);
 
-  late final AnimationController _controller;
-  SplashIntroGeometry? _cachedGeometry;
-  Timer? _reducedMotionTimer;
-  bool _hasNavigated = false;
+  VideoPlayerController? _videoController;
+  AnimationController? _fallbackController;
+  Timer? _safetyTimer;
   bool? _onboardingCompleted;
-  bool _didPrecache = false;
+  bool _isVideoReady = false;
+  bool _hasNavigated = false;
+  bool _isSkipping = false;
+  bool _startedPlayback = false;
+
+  bool get _isWidgetTest =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   @override
   void initState() {
     super.initState();
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3400),
-    );
-
-    _prefetchOnboardingStatus();
-
-    _controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        _navigateNext();
-      }
-    });
+    _preloadOnboardingState();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduceMotion = AppMotion.reduceMotion(context);
-    if (reduceMotion) {
-      if (!_controller.isCompleted) {
-        _controller.value = 1.0;
-      }
-      _reducedMotionTimer ??= Timer(
-        const Duration(milliseconds: 900),
-        _navigateNext,
-      );
-    } else if (!_controller.isAnimating && !_controller.isCompleted) {
-      _controller.forward();
-    }
-
-    // Quietly warm mascot SVGs in memory for Home / Onboarding / Camera later
-    if (!_didPrecache) {
-      _didPrecache = true;
-      precacheShottiMascot(context, const [
-        ShottiPose.poseFloaty,
-        ShottiPose.poseHappyWave,
-        ShottiPose.actOpacity,
-        ShottiPose.posePeekaboo,
-        ShottiPose.actNailedIt,
-      ]);
+    if (!_startedPlayback && !_hasNavigated) {
+      _startedPlayback = true;
+      _startSplashSequence();
     }
   }
 
-  Future<void> _prefetchOnboardingStatus() async {
-    final completed = await ref
-        .read(onboardingPreferencesProvider)
-        .isOnboardingCompleted();
-    if (mounted) {
-      _onboardingCompleted = completed;
+  Future<void> _preloadOnboardingState() async {
+    try {
+      final completed = await ref
+          .read(onboardingPreferencesProvider)
+          .isOnboardingCompleted();
+      if (mounted) {
+        _onboardingCompleted = completed;
+      }
+    } catch (_) {
+      if (mounted) {
+        _onboardingCompleted = false;
+      }
+    }
+  }
+
+  Future<void> _startSplashSequence() async {
+    final bool reduce = AppMotion.reduceMotion(context);
+    if (reduce) {
+      _scheduleFallback(_reducedHold);
+      return;
+    }
+
+    if (_isWidgetTest) {
+      _scheduleFallback(_fallbackDuration);
+      return;
+    }
+
+    _safetyTimer = Timer(_safetyTimeout, _navigateNext);
+
+    try {
+      final controller = VideoPlayerController.asset(_videoAsset);
+      _videoController = controller;
+      await controller.initialize();
+      if (!mounted || _hasNavigated) {
+        return;
+      }
+      await controller.setLooping(false);
+      await controller.setVolume(0.7);
+      controller.addListener(_handleVideoProgress);
+      setState(() => _isVideoReady = true);
+      await controller.play();
+    } catch (e) {
+      AppLogger.w(
+        'Splash video playback unavailable, using poster fallback: $e',
+        component: 'SplashScreen',
+      );
+      if (mounted && !_hasNavigated) {
+        _scheduleFallback(const Duration(milliseconds: 1400));
+      }
+    }
+  }
+
+  void _scheduleFallback(Duration delay) {
+    _fallbackController?.dispose();
+    final anim = AnimationController(
+      vsync: this,
+      duration: delay,
+      animationBehavior: AnimationBehavior.preserve,
+    );
+    _fallbackController = anim;
+    anim.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _navigateNext();
+      }
+    });
+    anim.forward();
+  }
+
+  void _handleVideoProgress() {
+    final controller = _videoController;
+    if (controller == null || _hasNavigated || !mounted) return;
+    final value = controller.value;
+    if (!value.isInitialized) return;
+    if (value.duration > Duration.zero &&
+        value.position >= value.duration - const Duration(milliseconds: 60)) {
+      _navigateNext();
     }
   }
 
   Future<void> _navigateNext() async {
     if (_hasNavigated || !mounted) return;
     _hasNavigated = true;
+    _fallbackController?.stop();
+    _safetyTimer?.cancel();
 
-    final completed =
-        _onboardingCompleted ??
-        await ref.read(onboardingPreferencesProvider).isOnboardingCompleted();
-    if (!mounted) return;
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      router.go(completed ? '/home' : '/onboarding');
+    final bool? cached = _onboardingCompleted;
+    if (cached != null) {
+      GoRouter.maybeOf(context)?.go(cached ? '/home' : '/onboarding');
+      return;
     }
+
+    bool completed = false;
+    try {
+      completed = await ref
+          .read(onboardingPreferencesProvider)
+          .isOnboardingCompleted();
+    } catch (_) {
+      completed = false;
+    }
+
+    if (!mounted) return;
+    GoRouter.maybeOf(context)?.go(completed ? '/home' : '/onboarding');
+  }
+
+  void _handleTapSkip() {
+    if (_hasNavigated) return;
+    HapticFeedback.selectionClick();
+    setState(() => _isSkipping = true);
+    _videoController?.pause();
+    _navigateNext();
   }
 
   @override
   void dispose() {
-    _reducedMotionTimer?.cancel();
-    _controller.dispose();
+    _fallbackController?.dispose();
+    _safetyTimer?.cancel();
+    _videoController?.removeListener(_handleVideoProgress);
+    _videoController?.dispose();
     super.dispose();
   }
 
-  SplashIntroGeometry _resolveGeometry(Size size) {
-    final cached = _cachedGeometry;
-    if (cached != null && cached.stageSize == size) {
-      return cached;
-    }
-    final next = SplashIntroGeometry.forSize(size);
-    _cachedGeometry = next;
-    return next;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = AppMotion.reduceMotion(context);
+    final bool reduceMotion = AppMotion.reduceMotion(context);
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final VideoPlayerController? controller = _videoController;
+    final bool showVideo =
+        _isVideoReady &&
+        controller != null &&
+        controller.value.isInitialized &&
+        !reduceMotion;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.splashVideoBg,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _navigateNext,
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final stageSize = constraints.biggest;
-              final geometry = _resolveGeometry(stageSize);
-
-              return RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, _) {
-                    final progress = reduceMotion ? 1.0 : _controller.value;
-
-                    final blobDrift = reduceMotion
-                        ? 0.0
-                        : 12.0 * Curves.easeInOut.transform(progress);
-
-                    final taglineTop =
-                        (geometry.wordmarkOrigin.dy - 20.0) +
-                        geometry.heroEm * ShottiWordmark.emHeight +
-                        24.0;
-
-                    final skipOpacity = reduceMotion
-                        ? 1.0
-                        : ((progress - 0.35) / 0.25).clamp(0.0, 1.0);
-
-                    return Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        // Subtle ambient studio glows
-                        Positioned(
-                          top: -80,
-                          right: -70,
-                          child: Transform.translate(
-                            offset: Offset(-blobDrift, blobDrift * 0.7),
-                            child: const _AmbientGlowBlob(
-                              size: 290,
-                              color: AppColors.lavender200,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: -90,
-                          left: -80,
-                          child: Transform.translate(
-                            offset: Offset(blobDrift, -blobDrift * 0.6),
-                            child: const _AmbientGlowBlob(
-                              size: 300,
-                              color: AppColors.roseTint,
-                            ),
-                          ),
-                        ),
-
-                        // Primary kinetic typography canvas
-                        Semantics(
-                          label: 'Shotti — $_tagline',
-                          child: CustomPaint(
-                            size: stageSize,
-                            painter: SplashIntroPainter(
-                              progress: progress,
-                              geometry: geometry,
-                              reduceMotion: reduceMotion,
-                            ),
-                          ),
-                        ),
-
-                        // Kinetic tracking-compressed editorial tagline reveal
-                        Positioned(
-                          top: taglineTop,
-                          left: AppTheme.space24,
-                          right: AppTheme.space24,
-                          child: _KineticTaglineReveal(
-                            text: _tagline,
-                            progress: progress,
-                            reduceMotion: reduceMotion,
-                          ),
-                        ),
-
-                        // Quiet skip affordance
-                        Positioned(
-                          bottom: AppTheme.space20,
-                          left: AppTheme.space24,
-                          right: AppTheme.space24,
-                          child: Opacity(
-                            opacity: skipOpacity,
-                            child: const Center(
-                              child: Text(
-                                'Tap anywhere to skip',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textMuted,
-                                ),
+        onTap: _handleTapSkip,
+        child: Semantics(
+          button: true,
+          label: 'Shotti intro animation. Tap anywhere to skip.',
+          child: SafeArea(
+            child: AnimatedScale(
+              scale: _isSkipping && !reduceMotion ? 0.985 : 1.0,
+              duration: AppMotion.press,
+              curve: AppMotion.easeOutExpo,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: showVideo
+                        ? AspectRatio(
+                            aspectRatio: controller.value.aspectRatio > 0
+                                ? controller.value.aspectRatio
+                                : 9 / 16,
+                            child: VideoPlayer(controller),
+                          )
+                        : Image.asset(
+                            _posterAsset,
+                            fit: BoxFit.contain,
+                            semanticLabel: 'Shotti',
+                            errorBuilder: (_, _, _) => Text(
+                              'shotti',
+                              style: textTheme.displayLarge?.copyWith(
+                                color: AppColors.primary,
                               ),
                             ),
                           ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 24,
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.surface.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.studioBorder),
                         ),
-                      ],
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AmbientGlowBlob extends StatelessWidget {
-  const _AmbientGlowBlob({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              color.withValues(alpha: 0.60),
-              color.withValues(alpha: 0.0),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _KineticTaglineReveal extends StatelessWidget {
-  const _KineticTaglineReveal({
-    required this.text,
-    required this.progress,
-    required this.reduceMotion,
-  });
-
-  final String text;
-  final double progress;
-  final bool reduceMotion;
-
-  @override
-  Widget build(BuildContext context) {
-    const baseStyle = TextStyle(
-      fontSize: 14.5,
-      fontWeight: FontWeight.w500,
-      letterSpacing: 0.3,
-      color: AppColors.textSecondary,
-    );
-
-    if (reduceMotion || progress >= 0.88) {
-      return Text(text, textAlign: TextAlign.center, style: baseStyle);
-    }
-
-    if (progress < 0.62) {
-      return const SizedBox.shrink();
-    }
-
-    // Word-by-word kinetic entrance + smooth letter-spacing compression (3.0 -> 0.3)
-    final words = text.split(' ');
-    const start = 0.62;
-    const wordStagger = 0.042;
-    const wordSpan = 0.13;
-
-    final trackingT = AppMotion.easeOutExpo.transform(
-      ((progress - 0.62) / 0.24).clamp(0.0, 1.0),
-    );
-    final activeTracking = lerpDouble(2.6, 0.3, trackingT)!;
-
-    return Semantics(
-      label: text,
-      child: ExcludeSemantics(
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: lerpDouble(8.0, 4.5, trackingT)!,
-          children: List<Widget>.generate(words.length, (i) {
-            final t = AppMotion.easeOutExpo.transform(
-              ((progress - (start + i * wordStagger)) / wordSpan).clamp(
-                0.0,
-                1.0,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: Text(
+                            'Tap anywhere to skip',
+                            style: textTheme.labelMedium?.copyWith(
+                              color: AppColors.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            );
-            return Opacity(
-              opacity: t,
-              child: Transform.translate(
-                offset: Offset(0, 10.0 * (1.0 - t)),
-                child: Text(
-                  words[i],
-                  style: baseStyle.copyWith(letterSpacing: activeTracking),
-                ),
-              ),
-            );
-          }),
+            ),
+          ),
         ),
       ),
     );

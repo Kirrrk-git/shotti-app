@@ -1,14 +1,15 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter/services.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
+import 'package:shotti_app/core/widgets/mascot/clay_buddy_painter.dart';
 import 'package:shotti_app/core/widgets/mascot/shotti_pose.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 
 export 'package:shotti_app/core/widgets/mascot/shotti_pose.dart';
 
-/// Expression state of Shotti the ghost-cat studio companion.
+/// Expression state of Shotti's pocket-camera studio companion.
 enum ShottiMascotState {
   /// Waiting: Attentive, focused framing expression.
   waiting,
@@ -16,7 +17,7 @@ enum ShottiMascotState {
   /// Nudging: Curious / thinking nudge while adjusting framing.
   nudging,
 
-  /// Locked in: Happy curved eyes (^ ^) when ready to shoot.
+  /// Locked in: Happy winking / celebratory expression when ready to shoot.
   lockedIn,
 }
 
@@ -63,30 +64,22 @@ enum MascotExpression {
 
 enum _MascotSceneVariant { standard, hero, dreamer, avatar, logo }
 
-/// Pre-decodes the given [poses] into [svg.cache] so swaps render without flicker.
+/// Pre-warming hook retained for caller compatibility.
+///
+/// The articulated [ClayBuddyPainter] renders synchronously on frame 1 without
+/// needing asynchronous SVG parsing; once `assets/mascot/shotti_buddy.riv` is
+/// published via `rive login`, Rive preloading can hook in here cleanly.
 Future<void> precacheShottiMascot(
   BuildContext context,
   List<ShottiPose> poses,
-) async {
-  for (final pose in poses) {
-    final loader = SvgAssetLoader(pose.assetPath);
-    try {
-      await svg.cache.putIfAbsent(
-        loader.cacheKey(context),
-        () => loader.loadBytes(context),
-      );
-    } catch (_) {
-      // Ignore individual asset precache errors; SvgPicture handles runtime loading.
-    }
-  }
-}
+) async {}
 
-/// Crisp, resolution-independent SVG companion widget for Shotti.
+/// Expressive, interactive clay pocket-camera companion for Shotti.
 ///
-/// Renders parametric SVGs from `assets/mascot/svg/` cleanly across both warm
-/// studio light surfaces and the dark camera viewfinder, with optional soft
-/// ambient glow and gentle floating motion.
-class ShottiMascot extends StatelessWidget {
+/// Mirrors the Rive rig authored in `tool/mascot/rive/scene.rml` directly on
+/// Flutter's GPU canvas with idle breathing, organic blinking, mood shifts, and
+/// touch-triggered shutter-snap reactions.
+class ShottiMascot extends StatefulWidget {
   const ShottiMascot({
     super.key,
     this.state = ShottiMascotState.waiting,
@@ -95,8 +88,10 @@ class ShottiMascot extends StatelessWidget {
     this.outlineColor = AppColors.textPrimary,
     this.showSparkle = true,
     this.animate = false,
+    this.interactive = false,
     this.useVector = true,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : _variant = _MascotSceneVariant.standard,
        shottiPose = null,
@@ -104,18 +99,20 @@ class ShottiMascot extends StatelessWidget {
        action = null,
        expression = null;
 
-  /// Direct selector for any of Shotti's 26 SVG states.
+  /// Direct selector for any of Shotti's character states.
   const ShottiMascot.state(
     ShottiPose this.shottiPose, {
     super.key,
     this.size = 64.0,
     this.animate = false,
+    this.interactive = false,
+    this.showSparkle = true,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : state = ShottiMascotState.waiting,
        bodyColor = Colors.white,
        outlineColor = AppColors.textPrimary,
-       showSparkle = true,
        useVector = true,
        _variant = _MascotSceneVariant.standard,
        pose = null,
@@ -127,9 +124,11 @@ class ShottiMascot extends StatelessWidget {
     super.key,
     this.size = 120.0,
     this.animate = true,
+    this.interactive = true,
     this.bodyColor = Colors.white,
     this.outlineColor = AppColors.textPrimary,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : state = ShottiMascotState.lockedIn,
        showSparkle = true,
@@ -140,17 +139,19 @@ class ShottiMascot extends StatelessWidget {
        action = null,
        expression = null;
 
-  /// Cozy sleeping companion resting on a soft cloud for empty states.
+  /// Cozy sleeping companion for empty states.
   const ShottiMascot.dreamer({
     super.key,
     this.size = 132.0,
     this.animate = false,
+    this.interactive = false,
     this.bodyColor = Colors.white,
     this.outlineColor = AppColors.textPrimary,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : state = ShottiMascotState.waiting,
-       showSparkle = true,
+       showSparkle = false,
        useVector = true,
        _variant = _MascotSceneVariant.dreamer,
        shottiPose = ShottiPose.poseDreamer,
@@ -163,12 +164,14 @@ class ShottiMascot extends StatelessWidget {
     super.key,
     this.size = 36.0,
     this.animate = false,
+    this.interactive = false,
     this.bodyColor = Colors.white,
     this.outlineColor = AppColors.textPrimary,
     this.glow = false,
+    this.onTap,
     this.semanticLabel,
   }) : state = ShottiMascotState.waiting,
-       showSparkle = true,
+       showSparkle = false,
        useVector = true,
        _variant = _MascotSceneVariant.avatar,
        shottiPose = ShottiPose.expHappy,
@@ -181,15 +184,17 @@ class ShottiMascot extends StatelessWidget {
     super.key,
     this.size = 64.0,
     this.animate = false,
+    this.interactive = false,
     this.bodyColor = Colors.white,
     this.outlineColor = AppColors.textPrimary,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : state = ShottiMascotState.lockedIn,
        showSparkle = true,
        useVector = true,
        _variant = _MascotSceneVariant.logo,
-       shottiPose = ShottiPose.poseFloaty,
+       shottiPose = ShottiPose.poseHappyWave,
        pose = null,
        action = null,
        expression = null;
@@ -201,9 +206,11 @@ class ShottiMascot extends StatelessWidget {
     this.size = 32.0,
     this.bodyColor = Colors.white,
     this.outlineColor = AppColors.textPrimary,
-    this.showSparkle = true,
+    this.showSparkle = false,
     this.animate = false,
+    this.interactive = false,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : useVector = true,
        _variant = _MascotSceneVariant.standard,
@@ -217,9 +224,11 @@ class ShottiMascot extends StatelessWidget {
     super.key,
     this.size = 64.0,
     this.animate = false,
+    this.interactive = false,
     this.bodyColor = Colors.white,
     this.outlineColor = AppColors.textPrimary,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : state = ShottiMascotState.waiting,
        showSparkle = true,
@@ -234,9 +243,11 @@ class ShottiMascot extends StatelessWidget {
     super.key,
     this.size = 120.0,
     this.animate = false,
+    this.interactive = false,
     this.bodyColor = Colors.white,
     this.outlineColor = AppColors.textPrimary,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : state = ShottiMascotState.lockedIn,
        showSparkle = true,
@@ -251,12 +262,14 @@ class ShottiMascot extends StatelessWidget {
     super.key,
     this.size = 32.0,
     this.animate = false,
+    this.interactive = false,
     this.bodyColor = Colors.white,
     this.outlineColor = AppColors.textPrimary,
     this.glow,
+    this.onTap,
     this.semanticLabel,
   }) : state = ShottiMascotState.waiting,
-       showSparkle = true,
+       showSparkle = false,
        useVector = true,
        _variant = _MascotSceneVariant.standard,
        shottiPose = null,
@@ -269,8 +282,10 @@ class ShottiMascot extends StatelessWidget {
   final Color outlineColor;
   final bool showSparkle;
   final bool animate;
+  final bool interactive;
   final bool useVector;
   final bool? glow;
+  final VoidCallback? onTap;
   final String? semanticLabel;
 
   final _MascotSceneVariant _variant;
@@ -329,7 +344,7 @@ class ShottiMascot extends StatelessWidget {
       case _MascotSceneVariant.dreamer:
         return ShottiPose.poseDreamer;
       case _MascotSceneVariant.logo:
-        return ShottiPose.poseFloaty;
+        return ShottiPose.poseHappyWave;
       case _MascotSceneVariant.avatar:
         return ShottiPose.expHappy;
       case _MascotSceneVariant.standard:
@@ -337,7 +352,7 @@ class ShottiMascot extends StatelessWidget {
           return switch (state) {
             ShottiMascotState.waiting => ShottiPose.expFocused,
             ShottiMascotState.nudging => ShottiPose.expThinking,
-            ShottiMascotState.lockedIn => ShottiPose.expHappy,
+            ShottiMascotState.lockedIn => ShottiPose.expWink,
           };
         }
         return switch (state) {
@@ -349,57 +364,167 @@ class ShottiMascot extends StatelessWidget {
   }
 
   @override
+  State<ShottiMascot> createState() => _ShottiMascotState();
+}
+
+class _ShottiMascotState extends State<ShottiMascot>
+    with TickerProviderStateMixin {
+  late final AnimationController _breathController;
+  late final AnimationController _blinkController;
+  late final AnimationController _snapController;
+  Timer? _blinkTimer;
+  bool _isPressed = false;
+
+  bool get _isTestEnv =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  @override
+  void initState() {
+    super.initState();
+    _breathController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3200),
+    );
+    _blinkController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 190),
+    );
+    _snapController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 620),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncIdleLoops();
+  }
+
+  @override
+  void didUpdateWidget(covariant ShottiMascot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animate != widget.animate) {
+      _syncIdleLoops();
+    }
+    if (oldWidget.shottiPose != widget.shottiPose ||
+        oldWidget.state != widget.state) {
+      final reduceMotion = AppMotion.reduceMotion(context);
+      if (!reduceMotion && widget.animate && !_isTestEnv) {
+        _triggerSnap(withHaptic: false);
+      }
+    }
+  }
+
+  void _syncIdleLoops() {
+    final reduceMotion = AppMotion.reduceMotion(context);
+    if (widget.animate && !reduceMotion && !_isTestEnv) {
+      if (!_breathController.isAnimating) {
+        _breathController.repeat();
+      }
+      _scheduleBlink();
+    } else {
+      _breathController.stop();
+      _breathController.value = 0.0;
+      _blinkTimer?.cancel();
+      _blinkTimer = null;
+    }
+  }
+
+  void _scheduleBlink() {
+    _blinkTimer?.cancel();
+    _blinkTimer = Timer.periodic(const Duration(milliseconds: 3400), (_) {
+      if (!mounted || AppMotion.reduceMotion(context)) return;
+      _blinkController.forward(from: 0.0).then((_) {
+        if (mounted) _blinkController.reverse();
+      });
+    });
+  }
+
+  void _triggerSnap({bool withHaptic = true}) {
+    if (withHaptic) {
+      HapticFeedback.lightImpact();
+    }
+    if (!AppMotion.reduceMotion(context) && !_isTestEnv) {
+      _snapController.forward(from: 0.0);
+      _blinkController.forward(from: 0.0).then((_) {
+        if (mounted) _blinkController.reverse();
+      });
+    }
+    widget.onTap?.call();
+  }
+
+  @override
+  void dispose() {
+    _blinkTimer?.cancel();
+    _breathController.dispose();
+    _blinkController.dispose();
+    _snapController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final resolvedPose = _resolvePose();
+    final resolvedPose = widget._resolvePose();
+    final mood = moodForShottiPose(resolvedPose);
     final reduceMotion = AppMotion.reduceMotion(context);
     final showGlow =
-        glow ?? (size >= 64.0 && _variant != _MascotSceneVariant.avatar);
+        widget.glow ??
+        (widget.size >= 64.0 && widget._variant != _MascotSceneVariant.avatar);
+    final isHeadOnly =
+        resolvedPose.isHeadOnly ||
+        widget._variant == _MascotSceneVariant.avatar ||
+        widget.size <= 38.0;
+    final showAccents =
+        widget.showSparkle && !isHeadOnly && widget.size >= 52.0;
+
+    final painterWidget = AnimatedBuilder(
+      animation: Listenable.merge([
+        _breathController,
+        _blinkController,
+        _snapController,
+      ]),
+      builder: (context, _) {
+        final breath = reduceMotion ? 0.0 : _breathController.value;
+        final blink = reduceMotion ? 0.0 : _blinkController.value;
+        final snap = reduceMotion ? 0.0 : _snapController.value;
+
+        return RepaintBoundary(
+          child: CustomPaint(
+            size: Size.square(widget.size),
+            painter: ClayBuddyPainter(
+              mood: mood,
+              breathPhase: breath,
+              blinkAmount: blink,
+              snapProgress: snap,
+              showAccents: showAccents,
+              headOnly: isHeadOnly,
+            ),
+          ),
+        );
+      },
+    );
 
     Widget artwork;
-    if (_variant == _MascotSceneVariant.avatar) {
+    if (widget._variant == _MascotSceneVariant.avatar) {
       artwork = Container(
-        width: size,
-        height: size,
+        width: widget.size,
+        height: widget.size,
         decoration: BoxDecoration(
-          color: AppColors.lavender50,
+          color: AppColors.primaryTint,
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.lavender200, width: 1.5),
+          border: Border.all(
+            color: AppColors.mascotShutter.withValues(alpha: 0.8),
+            width: 1.5,
+          ),
         ),
-        padding: EdgeInsets.all(size * 0.14),
-        child: SvgPicture.asset(resolvedPose.assetPath, fit: BoxFit.contain),
+        padding: EdgeInsets.all(widget.size * 0.08),
+        child: painterWidget,
       );
     } else {
-      final width = size * 1.15;
-      final svgChild = SvgPicture.asset(
-        resolvedPose.assetPath,
-        key: ValueKey<String>(resolvedPose.assetPath),
-        width: width,
-        height: size,
-        fit: BoxFit.contain,
-      );
-
-      final switched = reduceMotion
-          ? svgChild
-          : AnimatedSwitcher(
-              duration: AppMotion.resolveDuration(context, AppMotion.state),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeOutCubic,
-              transitionBuilder: (child, animation) {
-                final scale = Tween<double>(
-                  begin: 0.96,
-                  end: 1.0,
-                ).animate(animation);
-                return FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(scale: scale, child: child),
-                );
-              },
-              child: svgChild,
-            );
-
       artwork = SizedBox(
-        width: width,
-        height: size,
+        width: widget.size * 1.12,
+        height: widget.size,
         child: showGlow
             ? Stack(
                 alignment: Alignment.center,
@@ -411,84 +536,46 @@ class ShottiMascot extends StatelessWidget {
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           colors: [
-                            AppColors.mascotGlow.withValues(alpha: 0.34),
-                            AppColors.mascotGlow.withValues(alpha: 0.12),
+                            AppColors.mascotGlow.withValues(alpha: 0.24),
+                            AppColors.sunbeam.withValues(alpha: 0.08),
                             AppColors.mascotGlow.withValues(alpha: 0.0),
                           ],
-                          stops: const [0.0, 0.55, 1.0],
+                          stops: const [0.0, 0.52, 1.0],
                         ),
                       ),
                     ),
                   ),
-                  switched,
+                  Center(child: painterWidget),
                 ],
               )
-            : switched,
+            : Center(child: painterWidget),
       );
     }
 
-    if (animate) {
-      artwork = _AnimatedFloatingMascot(child: artwork);
+    if (widget.interactive || widget.onTap != null) {
+      artwork = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) => setState(() => _isPressed = false),
+        onTapCancel: () => setState(() => _isPressed = false),
+        onTap: _triggerSnap,
+        child: AnimatedScale(
+          scale: _isPressed && !reduceMotion ? 0.93 : 1.0,
+          duration: AppMotion.resolveDuration(context, AppMotion.press),
+          curve: AppMotion.easeOutExpo,
+          child: artwork,
+        ),
+      );
     }
 
-    if (semanticLabel != null) {
-      return Semantics(label: semanticLabel, image: true, child: artwork);
+    if (widget.semanticLabel != null) {
+      return Semantics(
+        label: widget.semanticLabel,
+        image: true,
+        button: widget.interactive || widget.onTap != null,
+        child: artwork,
+      );
     }
     return ExcludeSemantics(child: artwork);
-  }
-}
-
-class _AnimatedFloatingMascot extends StatefulWidget {
-  const _AnimatedFloatingMascot({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_AnimatedFloatingMascot> createState() =>
-      _AnimatedFloatingMascotState();
-}
-
-class _AnimatedFloatingMascotState extends State<_AnimatedFloatingMascot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3200),
-    );
-    final isTestEnv = WidgetsBinding.instance.runtimeType.toString().contains(
-      'Test',
-    );
-    if (!isTestEnv) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (AppMotion.reduceMotion(context)) {
-      return widget.child;
-    }
-
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final floatOffset = math.sin(_controller.value * math.pi) * 4.0;
-        return Transform.translate(
-          offset: Offset(0, -floatOffset),
-          child: child,
-        );
-      },
-      child: widget.child,
-    );
   }
 }

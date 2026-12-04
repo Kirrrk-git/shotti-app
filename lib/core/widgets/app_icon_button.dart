@@ -52,7 +52,11 @@ class AppIconButton extends StatelessWidget {
     );
 
     if (onPressed != null) {
-      button = SpringPressable(pressedScale: 0.92, child: button);
+      button = SpringPressable(
+        pressedScale: 0.92,
+        observeChildGestures: true,
+        child: button,
+      );
     }
 
     if (tooltip != null) {

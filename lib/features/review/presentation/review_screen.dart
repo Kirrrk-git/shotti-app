@@ -552,122 +552,61 @@ class _SplitWipeComparisonViewState extends State<_SplitWipeComparisonView> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final dividerX = (width * _splitFraction).clamp(20.0, width - 20.0);
+        final increased = (_splitFraction + 0.1).clamp(0.05, 0.95);
+        final decreased = (_splitFraction - 0.1).clamp(0.05, 0.95);
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragUpdate: (details) {
-            if (width <= 0) return;
+        return Semantics(
+          slider: true,
+          label: 'Before and after split comparison',
+          value: '${(_splitFraction * 100).round()}% reference visible',
+          increasedValue: '${(increased * 100).round()}% reference visible',
+          decreasedValue: '${(decreased * 100).round()}% reference visible',
+          onIncrease: () {
             setState(() {
-              _splitFraction = (details.localPosition.dx / width).clamp(
-                0.05,
-                0.95,
-              );
+              _splitFraction = increased;
             });
           },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // Base: Captured Recreation (with live filter)
-                _FilteredCapturedImage(
-                  capturedPath: widget.capturedPath,
-                  colorFilter: widget.colorFilter,
-                  cacheWidth: 900,
-                ),
-
-                // Clipped Top Layer: Reference
-                ClipRect(
-                  clipper: _HorizontalSplitClipper(fraction: _splitFraction),
-                  child: _ReferenceImageWidget(reference: widget.reference!),
-                ),
-
-                // Labels
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusFull),
-                    ),
-                    child: const Text(
-                      'Reference',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+          onDecrease: () {
+            setState(() {
+              _splitFraction = decreased;
+            });
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragUpdate: (details) {
+              if (width <= 0) return;
+              setState(() {
+                _splitFraction = (details.localPosition.dx / width).clamp(
+                  0.05,
+                  0.95,
+                );
+              });
+            },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Base: Captured Recreation (with live filter)
+                  _FilteredCapturedImage(
+                    capturedPath: widget.capturedPath,
+                    colorFilter: widget.colorFilter,
+                    cacheWidth: 900,
                   ),
-                ),
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusFull),
-                    ),
-                    child: const Text(
-                      'Recreation',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
 
-                // Draggable Studio Divider Curtain Handle
-                Positioned(
-                  left: dividerX - 1.5,
-                  top: 0,
-                  bottom: 0,
-                  child: Container(width: 3, color: Colors.white),
-                ),
-                Positioned(
-                  left: dividerX - 18,
-                  top: (constraints.maxHeight / 2) - 18,
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.compare_arrows_rounded,
-                      color: AppColors.cameraBackground,
-                      size: 20,
-                    ),
+                  // Clipped Top Layer: Reference
+                  ClipRect(
+                    clipper: _HorizontalSplitClipper(fraction: _splitFraction),
+                    child: _ReferenceImageWidget(reference: widget.reference!),
                   ),
-                ),
 
-                // Bottom hint
-                Positioned(
-                  bottom: 12,
-                  left: 0,
-                  right: 0,
-                  child: Center(
+                  // Labels
+                  Positioned(
+                    top: 12,
+                    left: 12,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
+                        horizontal: 10,
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
@@ -677,17 +616,101 @@ class _SplitWipeComparisonViewState extends State<_SplitWipeComparisonView> {
                         ),
                       ),
                       child: const Text(
-                        'Drag slider to compare framing',
+                        'Reference',
                         style: TextStyle(
-                          color: Colors.white70,
+                          color: Colors.white,
                           fontSize: 11,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusFull,
+                        ),
+                      ),
+                      child: const Text(
+                        'Recreation',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Draggable Studio Divider Curtain Handle
+                  Positioned(
+                    left: dividerX - 1.5,
+                    top: 0,
+                    bottom: 0,
+                    child: Container(width: 3, color: Colors.white),
+                  ),
+                  Positioned(
+                    left: dividerX - 18,
+                    top: (constraints.maxHeight / 2) - 18,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 10,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.compare_arrows_rounded,
+                        color: AppColors.cameraBackground,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+
+                  // Bottom hint
+                  Positioned(
+                    bottom: 12,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusFull,
+                          ),
+                        ),
+                        child: Text(
+                          'Drag slider to compare framing',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.88),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );

@@ -2,44 +2,43 @@
 
 ## 1. Visual direction
 
-**Direction:** warm editorial photography studio ("Kindred Glow"), blending an inviting blush-white gallery canvas, dark immersive camera viewfinder, imaginative violet primary accent, affectionate rose bonding highlights, and playful apricot sparks. The experience should feel lively, caring, and expressive—not like a generic admin template or an Instagram clone.
+**Direction:** warm editorial photography studio ("Heartbeat"), blending a sunlit milk-cream gallery canvas, neutral carbon camera viewfinder, affectionate coral-berry primary accent, lively watermelon-rose highlights, and golden marigold sparks. The experience should feel lively, warm, affectionate, and built for shared memories—not like a generic admin template or an Instagram clone.
 
 Avoid excessive gradients, giant decorative illustrations, glassmorphism everywhere, unnecessary card containers, dense social metrics, and animations that interrupt capturing.
 
-## 2. "Kindred Glow" colour tokens & psychology
+## 2. "Heartbeat" colour tokens & psychology
 
 **Colour psychology rationale:**
-- **Violet / Lavender (`#5B3FD9` / `#B49BFF`)**: Imagination, gentle magic, and Shotti's ghost-cat identity; serves as the primary brand accent.
-- **Rose (`#BE2B57` / `#F0578A`)**: Affection, warmth, and human bonding across friends, reactions, and shared moments.
-- **Apricot (`#FFB25B`)**: Playful energy and liveliness for sparks, streaks, and helpful nudges.
-- **Mint Teal (`#137A6F` / `#38D2BD`)**: Calm steadiness, horizon precision, and saved trust.
-- **Warm Blush-White Canvas (`#FCF8F6` / `#FFFFFF`)**: Inviting, affectionate backdrop that stays neutral enough not to tint user photographs.
-- **Matte Charcoal Obsidian (`#0D0E12`)**: Colour-neutral dark camera viewfinder preserving contrast around white controls and live framing guides.
+- **Coral-Berry / Watermelon Rose (`#C92450` / `#FF4D79`)**: Affection, warmth, closeness, and Shotti's pocket-camera buddy identity; serves as the primary brand accent.
+- **Golden Marigold (`#FFB046`)**: Playful energy, golden-hour warmth, and liveliness for sparks, streaks, and helpful nudges.
+- **Mint Teal (`#0F7A6F` / `#35D6C0`)**: Calm steadiness, horizon precision, and saved trust.
+- **Sunlit Milk-Cream Canvas (`#FFFBF7` / `#FFFFFF`)**: Warm, inviting backdrop that stays neutral enough not to tint user photographs.
+- **Neutral Carbon Charcoal (`#0E0E11`)**: Colour-neutral dark camera viewfinder preserving contrast around white controls and live framing guides.
 
 | Token | Value | Use |
 |---|---|---|
-| Background | `#FCF8F6` | Main app canvas, warm blush-white |
+| Background | `#FFFBF7` | Main app canvas, sunlit milk-cream |
 | Surface | `#FFFFFF` | Primary sheet/card surface |
-| Surface soft | `#F4EEF2` | Secondary panels and chips |
-| Primary tint | `#EFE9FF` | Lavender active callouts & badges |
-| Rose tint | `#FFE6EF` | Affection & bonding highlights |
-| Warning tint | `#FFF0E3` | Warm apricot tips & streak chips |
-| Divider | `#E8E0E6` | Subtle plum-stone boundaries |
-| Text primary | `#1C1626` | Primary text (16.69:1 on bg) |
-| Text secondary | `#5E566B` | Helper text & metadata (6.59:1 on bg) |
-| Text muted | `#6A6377` | Tertiary captions (5.43:1 on bg) |
-| Primary | `#5B3FD9` | Brand violet actions & selected state (6.65:1 white text) |
-| Primary pressed | `#4A2FC2` | Pressed/focused primary state |
-| Rose | `#BE2B57` | Text-safe affection & bonding accent (5.42:1 on bg) |
-| Vibrant rose (`coralVibrant`) | `#F0578A` | Non-text icons, rings, dark HUD highlights |
-| Apricot (`sunbeam`) | `#FFB25B` | Playful sparks, streaks, dark HUD accents |
-| Blush | `#F39AC0` | Mascot cheeks & soft heart highlights |
-| Success | `#137A6F` | Saved/complete state (4.92:1 on bg) |
-| Studio mint | `#38D2BD` | Dark camera HUD level & alignment lock |
-| Warning | `#9A5806` | Warning text on light surfaces (5.27:1 on bg) |
+| Surface soft | `#FBF0EA` | Secondary warm peach-cream panels and chips |
+| Primary tint | `#FFEAF0` | Soft rose active callouts & badges |
+| Rose tint | `#FFEAF0` | Affection & bonding highlights |
+| Warning tint | `#FFF1DC` | Warm marigold tips & streak chips |
+| Divider | `#EFE0DA` | Subtle warm rose-sand boundaries |
+| Text primary | `#23181C` | Primary espresso-plum text (16.73:1 on bg) |
+| Text secondary | `#615157` | Helper warm cocoa text (7.22:1 on bg) |
+| Text muted | `#736268` | Tertiary warm taupe captions (5.55:1 on bg) |
+| Primary | `#C92450` | Brand coral-berry actions & selected state (5.45:1 white text) |
+| Primary pressed | `#A3193F` | Pressed/focused primary state & 3D tactile button lip (7.59:1 white text) |
+| Primary vibrant (`coralVibrant`) | `#FF4D79` | Lively non-text icons, rings, gradients, dark HUD highlights |
+| Rose | `#C92450` | Text-safe affection & bonding accent (5.29:1 on bg) |
+| Marigold (`sunbeam`) | `#FFB046` | Playful golden-hour sparks, streaks, dark HUD accents |
+| Blush | `#FFA8C8` | Mascot cheeks & soft shutter accents |
+| Success | `#0F7A6F` | Saved/complete state (5.06:1 on bg) |
+| Studio mint | `#35D6C0` | Dark camera HUD level & alignment lock |
+| Warning | `#8C4D00` | Warning text on marigold-tinted surfaces (5.94:1 on `#FFF1DC`) |
 | Error | `#BA2D25` | Errors and destructive warnings (5.70:1 on bg) |
-| Mascot tokens | `#F6F1FF` / `#DCCBFF` / `#B49BFF` / `#A98BFF` / `#2A1E4A` | `lavender50`, `lavender200`, `lavender400`, `mascotGlow`, `mascotInk` |
-| Camera background | `#0D0E12` | Camera route/viewfinder outside preview |
+| Mascot tokens | `#E81856` / `#FB396D` / `#C20F47` / `#FFF3F8` / `#FFB6D4` / `#3B0B24` | `mascotBody`, `mascotHighlight`, `mascotShadow`, `mascotFaceplate`, `mascotShutter`, `mascotInk` |
+| Camera background | `#0E0E11` | Neutral dark camera route/viewfinder outside preview |
 
 Use a clear light theme for browse/gallery screens. A full-dark camera route should preserve contrast around white camera controls. Provide dark mode support later if it does not delay MVP; do not let theme work delay camera reliability.
 

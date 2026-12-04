@@ -124,4 +124,93 @@ void main() {
       }
     }
   });
+
+  test(
+    'ImageContourService traces real square boundary without fake center oval',
+    () async {
+      // Sharp white canvas with dark centered square (30..110 on 140x140)
+      final testImg = img.Image(width: 140, height: 140);
+      img.fill(testImg, color: img.ColorRgb8(255, 255, 255));
+      img.fillRect(
+        testImg,
+        x1: 30,
+        y1: 30,
+        x2: 110,
+        y2: 110,
+        color: img.ColorRgb8(15, 15, 15),
+      );
+      final encoded = img.encodePng(testImg);
+      final tempFile = File('test_temp_square_contour.png');
+      await tempFile.writeAsBytes(encoded);
+
+      try {
+        final stencil = await ImageContourService.extractOutlineStencil(
+          filePath: tempFile.path,
+        );
+        expect(stencil, isNotNull);
+        final decoded = img.decodePng(stencil!);
+        expect(decoded, isNotNull);
+
+        // Interior of uniform black square should stay transparent (no oval mist fill)
+        expect(decoded!.getPixel(70, 70).a.toInt(), 0);
+
+        // Left border around x=30, y=70 should contain crisp high-alpha contour pixels
+        var borderMaxAlpha = 0;
+        for (var dx = -2; dx <= 2; dx++) {
+          final a = decoded.getPixel(30 + dx, 70).a.toInt();
+          if (a > borderMaxAlpha) borderMaxAlpha = a;
+        }
+        expect(borderMaxAlpha, greaterThan(150));
+
+        // Top corner near x=30, y=30 should also be present (a square, not a clipped oval)
+        var cornerMaxAlpha = 0;
+        for (var dy = -2; dy <= 2; dy++) {
+          for (var dx = -2; dx <= 2; dx++) {
+            final a = decoded.getPixel(30 + dx, 30 + dy).a.toInt();
+            if (a > cornerMaxAlpha) cornerMaxAlpha = a;
+          }
+        }
+        expect(cornerMaxAlpha, greaterThan(150));
+      } finally {
+        if (await tempFile.exists()) {
+          await tempFile.delete();
+        }
+      }
+    },
+  );
+
+  test('ImageContourService does not hallucinate an oval outline on flat/smooth frames', () async {
+    // Smooth subtle studio backdrop with zero sharp subject contours
+    final smoothImg = img.Image(width: 120, height: 160);
+    for (var y = 0; y < 160; y++) {
+      final luma = 180 + (y ~/ 8);
+      for (var x = 0; x < 120; x++) {
+        smoothImg.setPixelRgb(x, y, luma, luma, luma);
+      }
+    }
+    final encoded = img.encodePng(smoothImg);
+    final tempFile = File('test_temp_smooth_contour.png');
+    await tempFile.writeAsBytes(encoded);
+
+    try {
+      final stencil = await ImageContourService.extractOutlineStencil(
+        filePath: tempFile.path,
+      );
+      expect(stencil, isNotNull);
+      final decoded = img.decodePng(stencil!);
+      expect(decoded, isNotNull);
+
+      var litPixels = 0;
+      for (var y = 0; y < decoded!.height; y++) {
+        for (var x = 0; x < decoded.width; x++) {
+          if (decoded.getPixel(x, y).a > 20) litPixels++;
+        }
+      }
+      expect(litPixels, lessThan(25));
+    } finally {
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+    }
+  });
 }

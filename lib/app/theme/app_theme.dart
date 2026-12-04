@@ -48,12 +48,16 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      fontFamily: AppTypography.primaryFontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.background,
+      splashColor: Colors.transparent,
+      highlightColor: AppColors.textPrimary.withValues(alpha: 0.04),
+      hoverColor: AppColors.textPrimary.withValues(alpha: 0.03),
       textTheme: AppTypography.lightTextTheme,
-      dividerColor: AppColors.divider,
+      dividerColor: AppColors.studioBorder,
       dividerTheme: const DividerThemeData(
-        color: AppColors.divider,
+        color: AppColors.studioBorder,
         thickness: 1,
         space: 1,
       ),
@@ -65,6 +69,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
         titleTextStyle: TextStyle(
+          fontFamily: AppTypography.primaryFontFamily,
           fontSize: 22,
           fontWeight: FontWeight.w700,
           color: AppColors.textPrimary,
@@ -78,7 +83,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
-          side: const BorderSide(color: AppColors.divider),
+          side: const BorderSide(color: AppColors.studioBorder),
         ),
         margin: EdgeInsets.zero,
       ),
@@ -103,6 +108,7 @@ abstract final class AppTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.textPrimary,
         contentTextStyle: const TextStyle(
+          fontFamily: AppTypography.primaryFontFamily,
           color: Colors.white,
           fontSize: 13,
           fontWeight: FontWeight.w500,
@@ -148,6 +154,7 @@ abstract final class AppTheme {
             borderRadius: BorderRadius.circular(radiusMedium),
           ),
           textStyle: const TextStyle(
+            fontFamily: AppTypography.primaryFontFamily,
             fontSize: 15,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.05,
@@ -164,14 +171,22 @@ abstract final class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusMedium),
           ),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.primaryFontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primary,
           minimumSize: const Size(minTouchTarget, minTouchTarget),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.primaryFontFamily,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -201,15 +216,17 @@ abstract final class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return const TextStyle(
+              fontFamily: AppTypography.primaryFontFamily,
               fontSize: 12,
               fontWeight: FontWeight.w700,
               color: AppColors.primary,
             );
           }
           return const TextStyle(
+            fontFamily: AppTypography.primaryFontFamily,
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+            color: AppColors.navInactive,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {

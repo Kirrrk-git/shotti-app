@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,13 +18,13 @@ abstract final class AppMotion {
   static const Duration press = Duration(milliseconds: 110);
 
   /// Routine UI state transition duration.
-  static const Duration state = Duration(milliseconds: 220);
+  static const Duration state = Duration(milliseconds: 200);
 
   /// Modal / layout / route transition duration.
-  static const Duration transition = Duration(milliseconds: 320);
+  static const Duration transition = Duration(milliseconds: 240);
 
   /// Focal / onboarding moment duration.
-  static const Duration focal = Duration(milliseconds: 520);
+  static const Duration focal = Duration(milliseconds: 480);
 
   /// Returns true when the platform prefers reduced motion.
   static bool reduceMotion(BuildContext context) {
@@ -39,6 +41,10 @@ abstract final class AppMotion {
 ///
 /// Scales gently down to [pressedScale] on pointer down and springs back
 /// cleanly without altering layout size. Honors reduced-motion preferences.
+///
+/// Pass [observeChildGestures: true] when wrapping widgets that handle their own
+/// taps (`FilledButton`, `OutlinedButton`, `InkWell`) so raw pointer feedback
+/// animates cleanly without stealing gestures.
 class SpringPressable extends StatefulWidget {
   const SpringPressable({
     super.key,
@@ -48,6 +54,7 @@ class SpringPressable extends StatefulWidget {
     this.pressedScale = 0.96,
     this.enableHaptic = false,
     this.behavior = HitTestBehavior.opaque,
+    this.observeChildGestures = false,
   });
 
   final Widget child;
@@ -56,6 +63,7 @@ class SpringPressable extends StatefulWidget {
   final double pressedScale;
   final bool enableHaptic;
   final HitTestBehavior behavior;
+  final bool observeChildGestures;
 
   @override
   State<SpringPressable> createState() => _SpringPressableState();
@@ -72,35 +80,50 @@ class _SpringPressableState extends State<SpringPressable> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = AppMotion.reduceMotion(context);
-    final isInteractive = widget.onTap != null || widget.onLongPress != null;
-
-    return GestureDetector(
-      behavior: widget.behavior,
-      onTapDown: isInteractive ? (_) => _setPressed(true) : null,
-      onTapUp: isInteractive
-          ? (_) {
-              _setPressed(false);
-              if (widget.enableHaptic) {
-                HapticFeedback.selectionClick();
-              }
-              widget.onTap?.call();
-            }
-          : null,
-      onTapCancel: isInteractive ? () => _setPressed(false) : null,
-      onLongPress: widget.onLongPress,
-      child: AnimatedScale(
-        scale: (_isPressed && !reduceMotion) ? widget.pressedScale : 1.0,
-        duration: AppMotion.resolveDuration(context, AppMotion.press),
-        curve: AppMotion.easeOutExpo,
-        child: widget.child,
-      ),
+    final scaledChild = AnimatedScale(
+      scale: (_isPressed && !reduceMotion) ? widget.pressedScale : 1.0,
+      duration: AppMotion.resolveDuration(context, AppMotion.press),
+      curve: AppMotion.easeOutExpo,
+      child: widget.child,
     );
+
+    final isInteractive = widget.onTap != null || widget.onLongPress != null;
+    if (isInteractive) {
+      return GestureDetector(
+        behavior: widget.behavior,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) {
+          _setPressed(false);
+          if (widget.enableHaptic) {
+            HapticFeedback.selectionClick();
+          }
+          widget.onTap?.call();
+        },
+        onTapCancel: () => _setPressed(false),
+        onLongPress: widget.onLongPress,
+        child: scaledChild,
+      );
+    }
+
+    if (widget.observeChildGestures) {
+      return Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _setPressed(true),
+        onPointerUp: (_) => _setPressed(false),
+        onPointerCancel: (_) => _setPressed(false),
+        child: scaledChild,
+      );
+    }
+
+    return scaledChild;
   }
 }
 
 /// Subtle, non-blocking fade-and-rise entrance for staggered editorial sections.
 ///
-/// Never hides content in test environments or when reduced motion is enabled.
+/// Uses compositor-friendly opacity and pixel-exact vertical translation,
+/// cancels any pending stagger timer on dispose, and shows immediately when
+/// running in tests or when reduced motion is enabled.
 class StaggeredEntrance extends StatefulWidget {
   const StaggeredEntrance({
     super.key,
@@ -117,42 +140,78 @@ class StaggeredEntrance extends StatefulWidget {
   State<StaggeredEntrance> createState() => _StaggeredEntranceState();
 }
 
-class _StaggeredEntranceState extends State<StaggeredEntrance> {
-  bool _visible = false;
+class _StaggeredEntranceState extends State<StaggeredEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _curved;
+  Timer? _delayTimer;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: AppMotion.transition,
+    );
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: AppMotion.easeOutExpo,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+
     final isTestEnv = WidgetsBinding.instance.runtimeType.toString().contains(
       'Test',
     );
-    if (isTestEnv || widget.delay == Duration.zero) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _visible = true);
-      });
-    } else {
-      Future<void>.delayed(widget.delay, () {
-        if (mounted) setState(() => _visible = true);
-      });
+    final reduce = AppMotion.reduceMotion(context);
+    _controller.duration = AppMotion.resolveDuration(
+      context,
+      AppMotion.transition,
+    );
+
+    if (isTestEnv) {
+      _controller.value = 1.0;
+      return;
     }
+
+    if (reduce || widget.delay == Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _controller.forward();
+      });
+      return;
+    }
+
+    _delayTimer = Timer(widget.delay, () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _delayTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = AppMotion.reduceMotion(context);
-    if (reduceMotion) {
-      return widget.child;
-    }
+    final reduce = AppMotion.reduceMotion(context);
 
-    return AnimatedOpacity(
-      opacity: _visible ? 1.0 : 0.0,
-      duration: AppMotion.transition,
-      curve: AppMotion.easeOutExpo,
-      child: AnimatedSlide(
-        offset: _visible ? Offset.zero : Offset(0, widget.offsetY / 200.0),
-        duration: AppMotion.transition,
-        curve: AppMotion.easeOutExpo,
+    return FadeTransition(
+      opacity: _curved,
+      child: AnimatedBuilder(
+        animation: _curved,
         child: widget.child,
+        builder: (context, child) {
+          final dy = reduce ? 0.0 : widget.offsetY * (1.0 - _curved.value);
+          return Transform.translate(offset: Offset(0, dy), child: child);
+        },
       ),
     );
   }

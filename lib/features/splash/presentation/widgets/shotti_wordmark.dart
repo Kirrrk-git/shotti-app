@@ -1,139 +1,140 @@
-import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' show PathMetric;
 
-import 'package:flutter/rendering.dart' show Matrix4;
+import 'package:flutter/material.dart';
 
-/// Geometry and stroke helper for Shotti's custom rounded monoline wordmark.
+/// Normalized geometric path definitions for Shotti's bold studio wordmark.
 ///
-/// All paths are defined in a normalized unit coordinate space where
-/// width = [emWidth] (`3.04`) and height = `1.0` (`em`), with `"o"` centered
-/// nearly symmetrically at `x = 1.50` so surrounding letters collapse cleanly
-/// into the ring before it morphs into Shotti's silhouette.
+/// Normalized coordinate box spans `[0, emWidth] x [0, emHeight]` (`3.06 x 1.0`).
 abstract final class ShottiWordmark {
-  static const double emWidth = 3.04;
+  static const double emWidth = 3.06;
   static const double emHeight = 1.0;
 
-  /// Center of the geometric `'o'` ring in normalized em coordinates.
-  static const Offset oCenterNorm = Offset(1.50, 0.56);
-  static const double oRadiusNorm = 0.28;
+  /// Normalized center and radius of the signature `'o'` optical ring glyph.
+  static const Offset oCenterNorm = Offset(1.51, 0.56);
+  static const double oRadiusNorm = 0.275;
 
-  /// Center and radius of the `'i'` dot in normalized em coordinates.
-  static const Offset iDotNorm = Offset(2.96, 0.13);
-  static const double iDotRadiusNorm = 0.074;
+  /// Normalized center and radius of the shutter-beat `'i'` dot.
+  static const Offset iDotNorm = Offset(2.94, 0.13);
+  static const double iDotRadiusNorm = 0.082;
 
-  /// Recommended stroke thickness as a fraction of the rendered em height.
-  static const double strokeRatio = 0.135;
+  /// Bold geometric stroke weight relative to `emSize`.
+  static const double strokeRatio = 0.168;
 
-  /// Returns the six letter glyphs (`s`, `h`, `o`, `t`, `t`, `i` stem) in normalized space.
+  /// Builds the six normalized glyph strokes (`s`, `h`, `o`, `t`, `t`, `i`).
   static List<WordmarkGlyph> buildNormalizedGlyphs() {
-    final sPath = Path()
-      ..moveTo(0.41, 0.37)
-      ..cubicTo(0.35, 0.27, 0.16, 0.25, 0.07, 0.34)
-      ..cubicTo(0.01, 0.41, 0.04, 0.50, 0.19, 0.54)
-      ..lineTo(0.28, 0.56)
-      ..cubicTo(0.42, 0.60, 0.45, 0.72, 0.37, 0.80)
-      ..cubicTo(0.28, 0.88, 0.10, 0.86, 0.04, 0.75);
-
-    final hPath = Path()
-      ..moveTo(0.60, 0.07)
-      ..lineTo(0.60, 0.84)
-      ..moveTo(0.60, 0.50)
-      ..cubicTo(0.60, 0.26, 1.04, 0.26, 1.04, 0.50)
-      ..lineTo(1.04, 0.84);
-
-    final oRect = Rect.fromCircle(center: oCenterNorm, radius: oRadiusNorm);
-    final oPath = Path()
-      ..addArc(oRect, -math.pi / 2, 2 * math.pi - 0.001)
-      ..close();
-
-    Path buildT(double x) {
-      return Path()
-        ..moveTo(x + 0.15, 0.11)
-        ..lineTo(x + 0.15, 0.67)
-        ..cubicTo(x + 0.15, 0.81, x + 0.22, 0.85, x + 0.33, 0.83)
-        ..moveTo(x, 0.34)
-        ..lineTo(x + 0.32, 0.34);
-    }
-
-    final t1Path = buildT(1.94);
-    final t2Path = buildT(2.41);
-
-    final iStemPath = Path()
-      ..moveTo(2.96, 0.34)
-      ..lineTo(2.96, 0.84);
-
     return [
-      WordmarkGlyph(
-        char: 's',
-        path: sPath,
-        centerX: 0.23,
-        isO: false,
-        isI: false,
-      ),
-      WordmarkGlyph(
-        char: 'h',
-        path: hPath,
-        centerX: 0.82,
-        isO: false,
-        isI: false,
-      ),
+      WordmarkGlyph(char: 's', path: _buildS(), centerX: 0.29, staggerIndex: 2),
+      WordmarkGlyph(char: 'h', path: _buildH(), centerX: 0.83, staggerIndex: 1),
       WordmarkGlyph(
         char: 'o',
-        path: oPath,
-        centerX: 1.50,
+        path: buildOPath(),
+        centerX: oCenterNorm.dx,
         isO: true,
-        isI: false,
+        staggerIndex: 0,
       ),
       WordmarkGlyph(
         char: 't',
-        path: t1Path,
-        centerX: 2.10,
-        isO: false,
-        isI: false,
+        path: _buildT(stemX: 2.09, barLeft: 1.98, barRight: 2.21),
+        centerX: 2.09,
+        staggerIndex: 1,
       ),
       WordmarkGlyph(
         char: 't',
-        path: t2Path,
-        centerX: 2.57,
-        isO: false,
-        isI: false,
+        path: _buildT(stemX: 2.50, barLeft: 2.39, barRight: 2.62),
+        centerX: 2.50,
+        staggerIndex: 2,
       ),
       WordmarkGlyph(
         char: 'i',
-        path: iStemPath,
-        centerX: 2.96,
-        isO: false,
+        path: _buildI(stemX: iDotNorm.dx),
+        centerX: iDotNorm.dx,
         isI: true,
+        staggerIndex: 3,
       ),
     ];
   }
 
-  /// Extracts [progress] (`0.0..1.0`) of all sub-contours inside [path].
-  static Path extractTrimmedPath(Path path, double progress) {
-    final p = progress.clamp(0.0, 1.0);
-    if (p <= 0.0) return Path();
-    if (p >= 1.0) return path;
-
-    final metrics = path.computeMetrics().toList();
-    if (metrics.isEmpty) return Path();
-
-    final totalLength = metrics.fold<double>(0.0, (sum, m) => sum + m.length);
-    if (totalLength <= 1e-6) return Path();
-
-    var remaining = totalLength * p;
-    final out = Path();
-    for (final metric in metrics) {
-      if (remaining <= 0) break;
-      final take = math.min(metric.length, remaining);
-      out.addPath(metric.extractPath(0.0, take), Offset.zero);
-      remaining -= take;
-    }
-    return out;
+  /// Normalized circular `'o'` optical contour.
+  static Path buildOPath() {
+    return Path()
+      ..addOval(Rect.fromCircle(center: oCenterNorm, radius: oRadiusNorm));
   }
 
-  /// Scales a normalized path by [emSize] and shifts by [origin].
+  static Path _buildS() {
+    return Path()
+      ..moveTo(0.45, 0.37)
+      ..cubicTo(0.41, 0.28, 0.21, 0.26, 0.14, 0.37)
+      ..cubicTo(0.08, 0.46, 0.16, 0.53, 0.30, 0.56)
+      ..cubicTo(0.44, 0.59, 0.51, 0.66, 0.45, 0.76)
+      ..cubicTo(0.39, 0.86, 0.18, 0.86, 0.11, 0.76);
+  }
+
+  static Path _buildH() {
+    return Path()
+      ..moveTo(0.66, 0.13)
+      ..lineTo(0.66, 0.84)
+      ..moveTo(0.66, 0.48)
+      ..cubicTo(0.67, 0.29, 0.99, 0.28, 1.00, 0.48)
+      ..lineTo(1.00, 0.84);
+  }
+
+  static Path _buildT({
+    required double stemX,
+    required double barLeft,
+    required double barRight,
+  }) {
+    return Path()
+      ..moveTo(stemX, 0.17)
+      ..lineTo(stemX, 0.70)
+      ..cubicTo(stemX, 0.81, stemX + 0.05, 0.85, stemX + 0.14, 0.82)
+      ..moveTo(barLeft, 0.34)
+      ..lineTo(barRight, 0.34);
+  }
+
+  static Path _buildI({required double stemX}) {
+    return Path()
+      ..moveTo(stemX, 0.84)
+      ..lineTo(stemX, 0.34);
+  }
+
+  /// Extracts partial multi-subpath length up to `progress` (`0..1`).
+  static Path extractTrimmedPath(Path path, double progress) {
+    final double clamped = progress.clamp(0.0, 1.0);
+    if (clamped <= 0.0) return Path();
+    if (clamped >= 1.0) return Path.from(path);
+
+    final List<PathMetric> metrics = path.computeMetrics().toList(
+      growable: false,
+    );
+    if (metrics.isEmpty) return Path();
+
+    final Path result = Path();
+    if (metrics.length == 1) {
+      final PathMetric metric = metrics.first;
+      result.addPath(
+        metric.extractPath(0.0, metric.length * clamped),
+        Offset.zero,
+      );
+      return result;
+    }
+
+    final double stepDelay = 0.20 / metrics.length;
+    for (var i = 0; i < metrics.length; i++) {
+      final PathMetric metric = metrics[i];
+      final double start = i * stepDelay;
+      final double local = ((clamped - start) / (1.0 - start)).clamp(0.0, 1.0);
+      if (local <= 0.0) continue;
+      result.addPath(
+        metric.extractPath(0.0, metric.length * local),
+        Offset.zero,
+      );
+    }
+    return result;
+  }
+
+  /// Scales and translates a normalized glyph [Path] into canvas coordinates.
   static Path scalePath(Path path, double emSize, Offset origin) {
-    final matrix = Matrix4.identity()
+    final Matrix4 matrix = Matrix4.identity()
       ..translateByDouble(origin.dx, origin.dy, 0.0, 1.0)
       ..scaleByDouble(emSize, emSize, 1.0, 1.0);
     return path.transform(matrix.storage);
@@ -145,8 +146,9 @@ class WordmarkGlyph {
     required this.char,
     required this.path,
     required this.centerX,
-    required this.isO,
-    required this.isI,
+    this.isO = false,
+    this.isI = false,
+    this.staggerIndex = 0,
   });
 
   final String char;
@@ -154,4 +156,5 @@ class WordmarkGlyph {
   final double centerX;
   final bool isO;
   final bool isI;
+  final int staggerIndex;
 }

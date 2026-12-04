@@ -212,7 +212,9 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                       opacity: transform.opacity.clamp(0.2, 1.0),
                       child: Image.memory(
                         _outlineStencilBytes!,
-                        fit: BoxFit.contain,
+                        width: double.infinity,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
                         color: outlineColor,
                         colorBlendMode: BlendMode.srcIn,
                       ),

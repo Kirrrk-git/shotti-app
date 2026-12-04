@@ -6,59 +6,67 @@ import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/splash/presentation/widgets/shotti_wordmark.dart';
 
-/// Precomputed layout geometry for the kinetic typographic splash sequence.
+/// Precomputed layout geometry for [SplashIntroPainter].
 class SplashIntroGeometry {
   SplashIntroGeometry._({
     required this.stageSize,
-    required this.center,
     required this.heroEm,
     required this.wordmarkOrigin,
     required this.oCenter,
+    required this.oRadius,
+    required this.iDotCenter,
+    required this.iDotRadius,
+    required this.strokeWidth,
     required this.glyphs,
   });
 
   factory SplashIntroGeometry.forSize(Size stageSize) {
-    final center = Offset(stageSize.width * 0.5, stageSize.height * 0.45);
-    final heroEm = (stageSize.width * 0.155).clamp(44.0, 64.0);
-    final wordmarkOrigin = Offset(
+    final double heroEm = (stageSize.width * 0.24).clamp(52.0, 92.0);
+    final Offset center = Offset(
+      stageSize.width * 0.5,
+      stageSize.height * 0.50,
+    );
+    final Offset wordmarkOrigin = Offset(
       center.dx - (ShottiWordmark.emWidth * 0.5) * heroEm,
       center.dy - (ShottiWordmark.emHeight * 0.52) * heroEm,
     );
-    final oCenter =
-        wordmarkOrigin +
-        Offset(
-          ShottiWordmark.oCenterNorm.dx * heroEm,
-          ShottiWordmark.oCenterNorm.dy * heroEm,
-        );
+    final Offset oCenter = wordmarkOrigin + ShottiWordmark.oCenterNorm * heroEm;
+    final double oRadius = ShottiWordmark.oRadiusNorm * heroEm;
+    final Offset iDotCenter = wordmarkOrigin + ShottiWordmark.iDotNorm * heroEm;
+    final double iDotRadius = ShottiWordmark.iDotRadiusNorm * heroEm;
+    final double strokeWidth = ShottiWordmark.strokeRatio * heroEm;
 
     return SplashIntroGeometry._(
       stageSize: stageSize,
-      center: center,
       heroEm: heroEm,
       wordmarkOrigin: wordmarkOrigin,
       oCenter: oCenter,
+      oRadius: oRadius,
+      iDotCenter: iDotCenter,
+      iDotRadius: iDotRadius,
+      strokeWidth: strokeWidth,
       glyphs: ShottiWordmark.buildNormalizedGlyphs(),
     );
   }
 
   final Size stageSize;
-  final Offset center;
   final double heroEm;
   final Offset wordmarkOrigin;
   final Offset oCenter;
+  final double oRadius;
+  final Offset iDotCenter;
+  final double iDotRadius;
+  final double strokeWidth;
   final List<WordmarkGlyph> glyphs;
 }
 
-/// Choreographs Shotti's 3.4-second kinetic typographic intro:
-///
-/// 1. Viewfinder focus brackets snap softly around center while hairline
-///    letterforms (`s h o t t i`) draw in with wide editorial tracking.
-/// 2. Typography evolves: tracking tightens smoothly, stroke weight blooms
-///    from hairline to bold monoline, color deepens to Brand Violet, and the
-///    `'o'` performs an optical aperture ring focus pulse while the `'i'` dot
-///    arcs gracefully into place.
-/// 3. The evolved wordmark elevates smoothly into lockup position above an
-///    expanding editorial hairline rule, leaving room for the staggered tagline.
+/// Pure bold kinetic typography splash sequence:
+/// 1. Crisp optical alignment axes sweep inward around the typographic center.
+/// 2. The Coral-Berry `'o'` optical ring locks cleanly with concentric wave.
+/// 3. Bold `'s'`, `'h'`, `'t'`, `'t'`, `'i'` glyphs expand outward symmetrically
+///    from `'o'` with crisp masked overshoot and chromatic trailing ink.
+/// 4. The Coral `'i'` dot slams cleanly down with a sharp circular beat ripple
+///    above the expanding tricolor editorial rule.
 class SplashIntroPainter extends CustomPainter {
   const SplashIntroPainter({
     required this.progress,
@@ -70,305 +78,407 @@ class SplashIntroPainter extends CustomPainter {
   final SplashIntroGeometry geometry;
   final bool reduceMotion;
 
+  static double _segment(double t, double start, double end) {
+    if (t <= start) return 0.0;
+    if (t >= end) return 1.0;
+    return (t - start) / (end - start);
+  }
+
+  static double _easeBackBold(double t) {
+    const double c1 = 1.65;
+    const double c3 = c1 + 1.0;
+    final double x = t - 1.0;
+    return 1.0 + c3 * x * x * x + c1 * x * x;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final p = reduceMotion ? 1.0 : progress.clamp(0.0, 1.0);
-    final em = geometry.heroEm;
+    final double t = reduceMotion ? 1.0 : progress.clamp(0.0, 1.0);
+    final double em = geometry.heroEm;
+    final Offset origin = geometry.wordmarkOrigin;
+    final double strokeW = geometry.strokeWidth;
 
-    // Beat 3 (0.58..0.80): whole wordmark glides smoothly upward (-20px) into lockup
-    final liftT = reduceMotion
-        ? 1.0
-        : AppMotion.easeOutExpo.transform(((p - 0.58) / 0.22).clamp(0.0, 1.0));
-    final liftY = -20.0 * liftT;
-    final origin = geometry.wordmarkOrigin + Offset(0, liftY);
+    _paintAmbientGlow(canvas, t, em);
+    _paintAlignmentGridLines(canvas, t, em);
+    _paintKineticOuterLetters(canvas, t, em, origin, strokeW);
+    _paintOpticalRingO(canvas, t, em, strokeW);
+    _paintShutterDropDot(canvas, t, em);
+    _paintFramingBracketsAndRule(canvas, t, em, origin);
+  }
 
-    // Beat 1 -> Beat 2: Tracking evolution (wide 1.24x -> tight 1.0x)
-    final kerningT = reduceMotion
-        ? 1.0
-        : AppMotion.easeInOutSmooth.transform(
-            ((p - 0.24) / 0.30).clamp(0.0, 1.0),
-          );
-    final trackingScale = lerpDouble(1.22, 1.0, kerningT)!;
-
-    // Beat 2: Stroke weight blooms from crisp hairline (0.042*em) to bold (0.142*em)
-    final weightT = reduceMotion
-        ? 1.0
-        : Curves.easeOutCubic.transform(((p - 0.28) / 0.28).clamp(0.0, 1.0));
-    final strokeW = lerpDouble(em * 0.044, em * 0.142, weightT)!;
-
-    // Color evolves from editorial slate (#5E566B) -> Brand Violet (#5B3FD9)
-    final wordColor = Color.lerp(
-      AppColors.textSecondary,
-      AppColors.primary,
-      weightT,
-    )!;
-
-    // Beat 1 (0.00..0.38): Precision viewfinder corner reticle frames the drawing type
-    if (!reduceMotion && p < 0.42) {
-      _paintViewfinderBrackets(canvas, p, em, origin);
-    }
-
-    // Draw each glyph with staggered draw-on, baseline float, tracking, and 'o' aperture pulse
-    const stagger = 0.028;
-    const drawSpan = 0.16;
-
-    for (int i = 0; i < geometry.glyphs.length; i++) {
-      final glyph = geometry.glyphs[i];
-      final localDraw = reduceMotion
-          ? 1.0
-          : AppMotion.easeOutExpo.transform(
-              ((p - i * stagger) / drawSpan).clamp(0.0, 1.0),
-            );
-      if (localDraw <= 0.0) continue;
-
-      final floatY = reduceMotion ? 0.0 : (1.0 - localDraw) * 10.0;
-
-      // Expand/compress each glyph horizontally relative to wordmark center
-      final centerOffsetFromMid =
-          (glyph.centerX - (ShottiWordmark.emWidth * 0.5)) * em;
-      final spreadShiftX = centerOffsetFromMid * (trackingScale - 1.0);
-
-      // Subtle optical aperture breath on 'o' during Beat 2 (0.34..0.56)
-      double oScale = 1.0;
-      if (glyph.isO && !reduceMotion && p >= 0.32 && p <= 0.60) {
-        final pulsePhase = ((p - 0.32) / 0.28).clamp(0.0, 1.0);
-        oScale = 1.0 + 0.11 * math.sin(pulsePhase * math.pi);
-      }
-
-      Path glyphPath = ShottiWordmark.extractTrimmedPath(glyph.path, localDraw);
-      if (glyph.isO && oScale != 1.0) {
-        final scaledO = Path();
-        final c = ShottiWordmark.oCenterNorm;
-        final m = Matrix4.identity()
-          ..translateByDouble(c.dx, c.dy, 0.0, 1.0)
-          ..scaleByDouble(oScale, oScale, 1.0, 1.0)
-          ..translateByDouble(-c.dx, -c.dy, 0.0, 1.0);
-        scaledO.addPath(glyphPath.transform(m.storage), Offset.zero);
-        glyphPath = scaledO;
-      }
-
-      final paintedPath = ShottiWordmark.scalePath(
-        glyphPath,
-        em,
-        origin + Offset(spreadShiftX, floatY),
-      );
-
-      canvas.drawPath(
-        paintedPath,
-        Paint()
-          ..color = wordColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeW
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-
-      // Coral focus ring sweep around 'o' during optical focus pulse
-      if (glyph.isO && !reduceMotion && p >= 0.30 && p <= 0.64) {
-        final sweepT = Curves.easeInOutCubic.transform(
-          ((p - 0.30) / 0.20).clamp(0.0, 1.0),
-        );
-        final fadeOut = (1.0 - ((p - 0.50) / 0.14).clamp(0.0, 1.0));
-        if (sweepT > 0 && fadeOut > 0) {
-          final ringCenter =
-              origin +
-              Offset(
-                ShottiWordmark.oCenterNorm.dx * em + spreadShiftX,
-                ShottiWordmark.oCenterNorm.dy * em + floatY,
-              );
-          final ringRadius =
-              (ShottiWordmark.oRadiusNorm * em * oScale) + (strokeW * 0.95);
-          canvas.drawArc(
-            Rect.fromCircle(center: ringCenter, radius: ringRadius),
-            -math.pi * 0.75,
-            math.pi * 1.45 * sweepT,
-            false,
-            Paint()
-              ..color = AppColors.coralVibrant.withValues(alpha: 0.72 * fadeOut)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2.2
-              ..strokeCap = StrokeCap.round,
-          );
-        }
-      }
-
-      // Kinetic 'i' dot arc & settle
-      if (glyph.isI) {
-        final dotAppear = reduceMotion
-            ? 1.0
-            : Curves.easeOutBack.transform(((p - 0.22) / 0.14).clamp(0.0, 1.0));
-        if (dotAppear > 0) {
-          final arcT = reduceMotion ? 1.0 : ((p - 0.24) / 0.30).clamp(0.0, 1.0);
-          // Graceful upward parabolic hop before landing cleanly above 'i'
-          final arcLift = reduceMotion
-              ? 0.0
-              : math.sin(arcT * math.pi) * (em * 0.34);
-
-          final dotCenter =
-              origin +
-              Offset(
-                ShottiWordmark.iDotNorm.dx * em + spreadShiftX,
-                ShottiWordmark.iDotNorm.dy * em - arcLift,
-              );
-          final dotR =
-              ShottiWordmark.iDotRadiusNorm *
-              em *
-              dotAppear *
-              lerpDouble(0.85, 1.06, weightT)!;
-
-          canvas.drawCircle(
-            dotCenter,
-            dotR,
-            Paint()..color = AppColors.coralVibrant,
-          );
-        }
-      }
-    }
-
-    // Beat 3 (0.58..0.82): Editorial hairline divider rule expands from center below wordmark
-    final ruleT = reduceMotion
-        ? 1.0
-        : AppMotion.easeOutExpo.transform(((p - 0.58) / 0.20).clamp(0.0, 1.0));
-    if (ruleT > 0.01) {
-      final ruleY = origin.dy + em * 1.04;
-      final halfW = 68.0 * ruleT;
-      final ruleRect = Rect.fromLTRB(
-        geometry.center.dx - halfW,
-        ruleY - 0.75,
-        geometry.center.dx + halfW,
-        ruleY + 0.75,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(ruleRect, const Radius.circular(1)),
-        Paint()
-          ..shader = LinearGradient(
+  void _paintAmbientGlow(Canvas canvas, double t, double em) {
+    final double glowIn = Curves.easeOut.transform(_segment(t, 0.0, 0.25));
+    final double glowRadius = em * 1.55;
+    final Paint glowPaint = Paint()
+      ..shader =
+          RadialGradient(
             colors: [
-              AppColors.primary.withValues(alpha: 0.0),
-              AppColors.primary.withValues(alpha: 0.45),
-              AppColors.coralVibrant.withValues(alpha: 0.55),
-              AppColors.primary.withValues(alpha: 0.0),
+              AppColors.mascotGlow.withValues(alpha: 0.13 * glowIn),
+              AppColors.warningTint.withValues(alpha: 0.09 * glowIn),
+              AppColors.background.withValues(alpha: 0.0),
             ],
-          ).createShader(ruleRect),
+            stops: const [0.0, 0.52, 1.0],
+          ).createShader(
+            Rect.fromCircle(center: geometry.oCenter, radius: glowRadius),
+          );
+    canvas.drawCircle(geometry.oCenter, glowRadius, glowPaint);
+  }
+
+  void _paintAlignmentGridLines(Canvas canvas, double t, double em) {
+    if (reduceMotion) return;
+    final double enter = Curves.easeOutCubic.transform(_segment(t, 0.0, 0.16));
+    final double exit = Curves.easeInCubic.transform(_segment(t, 0.22, 0.44));
+    final double alpha = (enter * (1.0 - exit) * 0.48).clamp(0.0, 1.0);
+    if (alpha <= 0.01) return;
+
+    final double halfSpan = em * lerpDouble(2.1, 1.3, enter)!;
+    final Offset c = geometry.oCenter;
+    final Paint linePaint = Paint()
+      ..color = AppColors.primary.withValues(alpha: alpha)
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+
+    // Horizontal & vertical focal alignment axes crossing 'o'.
+    canvas.drawLine(
+      Offset(c.dx - halfSpan, c.dy),
+      Offset(c.dx + halfSpan, c.dy),
+      linePaint,
+    );
+    canvas.drawLine(
+      Offset(c.dx, c.dy - halfSpan * 0.55),
+      Offset(c.dx, c.dy + halfSpan * 0.55),
+      linePaint,
+    );
+  }
+
+  void _paintOpticalRingO(Canvas canvas, double t, double em, double strokeW) {
+    final double enter = reduceMotion ? 1.0 : _segment(t, 0.04, 0.28);
+    if (enter <= 0.0) return;
+
+    final double lockScale = reduceMotion
+        ? 1.0
+        : lerpDouble(0.45, 1.0, _easeBackBold(enter))!;
+    final double sweepTurn = reduceMotion
+        ? 0.0
+        : lerpDouble(
+            -math.pi * 0.45,
+            0.0,
+            AppMotion.easeOutExpo.transform(enter),
+          )!;
+
+    // Concentric optical focus ring ripple when 'o' locks (`0.20..0.46`).
+    final double pulseT = reduceMotion ? 0.0 : _segment(t, 0.20, 0.46);
+    if (pulseT > 0.0 && pulseT < 1.0) {
+      final double easedPulse = Curves.easeOutCubic.transform(pulseT);
+      canvas.drawCircle(
+        geometry.oCenter,
+        geometry.oRadius * lerpDouble(1.0, 1.75, easedPulse)!,
+        Paint()
+          ..color = AppColors.primaryVibrant.withValues(
+            alpha: (1.0 - easedPulse) * 0.42,
+          )
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
       );
     }
 
-    // Subtle geometric studio sparks (ambient accent layer, never overwhelming)
-    if (p >= 0.46 || reduceMotion) {
-      _paintStudioGlints(canvas, p, em, origin);
+    canvas.save();
+    canvas.translate(geometry.oCenter.dx, geometry.oCenter.dy);
+    canvas.rotate(sweepTurn);
+    canvas.scale(lockScale);
+    canvas.translate(-geometry.oCenter.dx, -geometry.oCenter.dy);
+
+    final double fadeIn = Curves.easeOut.transform(
+      (enter * 1.6).clamp(0.0, 1.0),
+    );
+    final Rect shaderRect = Rect.fromCircle(
+      center: geometry.oCenter,
+      radius: geometry.oRadius,
+    );
+
+    // Subtle soft blush core behind ring.
+    canvas.drawCircle(
+      geometry.oCenter,
+      geometry.oRadius * 0.88,
+      Paint()..color = AppColors.primaryTint.withValues(alpha: 0.48 * fadeIn),
+    );
+
+    // Bold Coral-Berry to Watermelon geometric stroke ring.
+    canvas.drawCircle(
+      geometry.oCenter,
+      geometry.oRadius,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primary, AppColors.primaryVibrant],
+        ).createShader(shaderRect)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeW * 1.06
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Crisp minimal curved white lens sheen inside top-left arc of 'o'.
+    canvas.drawArc(
+      Rect.fromCircle(
+        center: geometry.oCenter,
+        radius: geometry.oRadius * 0.56,
+      ),
+      -math.pi * 0.82,
+      math.pi * 0.36,
+      false,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.80 * fadeIn)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeW * 0.22
+        ..strokeCap = StrokeCap.round,
+    );
+
+    canvas.restore();
+  }
+
+  void _paintKineticOuterLetters(
+    Canvas canvas,
+    double t,
+    double em,
+    Offset origin,
+    double strokeW,
+  ) {
+    final Paint inkPaint = Paint()
+      ..color = AppColors.textPrimary
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeW
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final Paint echoPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeW
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    for (final WordmarkGlyph glyph in geometry.glyphs) {
+      if (glyph.isO) continue;
+
+      final double start = 0.16 + glyph.staggerIndex * 0.06;
+      final double end = start + 0.26;
+      final double raw = reduceMotion ? 1.0 : _segment(t, start, end);
+      if (raw <= 0.0) continue;
+
+      final double drawT = Curves.easeOutCubic.transform(raw);
+      final double springT = _easeBackBold(raw);
+
+      final Path trimmed = ShottiWordmark.extractTrimmedPath(glyph.path, drawT);
+      final Path scaled = ShottiWordmark.scalePath(trimmed, em, origin);
+
+      // Symmetrical outward burst relative to central 'o'.
+      final double sideDir = glyph.centerX < ShottiWordmark.oCenterNorm.dx
+          ? -1.0
+          : 1.0;
+      final double expandDx = reduceMotion
+          ? 0.0
+          : -sideDir * em * 0.24 * (1.0 - springT);
+      final double liftDy = reduceMotion ? 0.0 : em * 0.09 * (1.0 - springT);
+      final double skewRot = reduceMotion
+          ? 0.0
+          : sideDir * 0.09 * (1.0 - springT);
+
+      final Offset pivot = Offset(
+        origin.dx + glyph.centerX * em,
+        origin.dy + 0.56 * em,
+      );
+
+      final double alpha = Curves.easeOut.transform(
+        (raw * 1.9).clamp(0.0, 1.0),
+      );
+
+      canvas.save();
+      canvas.translate(pivot.dx + expandDx, pivot.dy + liftDy);
+      canvas.rotate(skewRot);
+      canvas.translate(-pivot.dx, -pivot.dy);
+
+      // Brief bold chromatic coral ghost trailing fast kinetic expansion.
+      final double trailOpacity = (1.0 - raw).clamp(0.0, 1.0);
+      if (!reduceMotion && trailOpacity > 0.03) {
+        canvas.save();
+        canvas.translate(-sideDir * 2.5 * trailOpacity, 1.8 * trailOpacity);
+        echoPaint.color = AppColors.primaryVibrant.withValues(
+          alpha: 0.24 * trailOpacity,
+        );
+        canvas.drawPath(scaled, echoPaint);
+        canvas.restore();
+      }
+
+      inkPaint.color = AppColors.textPrimary.withValues(alpha: alpha);
+      canvas.drawPath(scaled, inkPaint);
+      canvas.restore();
     }
   }
 
-  void _paintViewfinderBrackets(
+  void _paintShutterDropDot(Canvas canvas, double t, double em) {
+    final double dropT = reduceMotion ? 1.0 : _segment(t, 0.44, 0.64);
+    if (dropT <= 0.0) return;
+
+    final double eased = _easeBackBold(dropT);
+    final double dropY = reduceMotion
+        ? 0.0
+        : lerpDouble(-em * 0.34, 0.0, eased)!;
+    final double alpha = Curves.easeOut.transform(
+      (dropT * 1.8).clamp(0.0, 1.0),
+    );
+
+    // Squash cushion when dot lands on top of `'i'`.
+    final double impact = reduceMotion ? 0.0 : _segment(t, 0.56, 0.72);
+    final double wave = (impact > 0.0 && impact < 1.0)
+        ? math.sin(impact * math.pi * 2) * (1.0 - impact)
+        : 0.0;
+    final double sx = 1.0 + wave * 0.24;
+    final double sy = 1.0 - wave * 0.22;
+
+    final Offset dotPos = geometry.iDotCenter + Offset(0.0, dropY);
+
+    // Clean single geometric impact ripple around dot (no sparkles).
+    if (!reduceMotion && impact > 0.0 && impact < 1.0) {
+      final double r = lerpDouble(
+        geometry.iDotRadius * 1.1,
+        geometry.iDotRadius * 2.9,
+        Curves.easeOutCubic.transform(impact),
+      )!;
+      canvas.drawCircle(
+        geometry.iDotCenter,
+        r,
+        Paint()
+          ..color = AppColors.primaryVibrant.withValues(
+            alpha: (1.0 - impact) * 0.42,
+          )
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
+      );
+    }
+
+    canvas.save();
+    canvas.translate(dotPos.dx, dotPos.dy);
+    canvas.scale(sx, sy);
+
+    canvas.drawCircle(
+      Offset.zero,
+      geometry.iDotRadius,
+      Paint()
+        ..shader =
+            LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.primaryVibrant.withValues(alpha: alpha),
+                AppColors.primary.withValues(alpha: alpha),
+              ],
+            ).createShader(
+              Rect.fromCircle(center: Offset.zero, radius: geometry.iDotRadius),
+            ),
+    );
+    canvas.drawCircle(
+      Offset(-geometry.iDotRadius * 0.25, -geometry.iDotRadius * 0.25),
+      geometry.iDotRadius * 0.24,
+      Paint()..color = Colors.white.withValues(alpha: 0.75 * alpha),
+    );
+
+    canvas.restore();
+  }
+
+  void _paintFramingBracketsAndRule(
     Canvas canvas,
-    double p,
+    double t,
     double em,
     Offset origin,
   ) {
-    final enterT = AppMotion.easeOutExpo.transform((p / 0.14).clamp(0.0, 1.0));
-    final exitT = (1.0 - ((p - 0.24) / 0.18).clamp(0.0, 1.0));
-    final alpha = enterT * exitT * 0.48;
-    if (alpha <= 0.01) return;
+    final double wordLeft = origin.dx;
+    final double wordRight = origin.dx + ShottiWordmark.emWidth * em;
+    final double wordTop = origin.dy + em * 0.05;
+    final double wordBottom = origin.dy + em * 0.90;
 
-    final padX = lerpDouble(28.0, 18.0, enterT)!;
-    final padY = lerpDouble(22.0, 14.0, enterT)!;
-    final bounds = Rect.fromLTWH(
-      origin.dx - padX,
-      origin.dy - padY,
-      ShottiWordmark.emWidth * em + padX * 2,
-      ShottiWordmark.emHeight * em + padY * 2,
+    // Minimal geometric crop marks snapping tightly during lockup.
+    final double bracketIn = Curves.easeOutCubic.transform(
+      _segment(t, 0.48, 0.66),
     );
-
-    final len = 14.0 * enterT;
-    final paint = Paint()
-      ..color = AppColors.textSecondary.withValues(alpha: alpha)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-
-    // Top-left
-    canvas.drawLine(bounds.topLeft, bounds.topLeft + Offset(len, 0), paint);
-    canvas.drawLine(bounds.topLeft, bounds.topLeft + Offset(0, len), paint);
-    // Top-right
-    canvas.drawLine(bounds.topRight, bounds.topRight + Offset(-len, 0), paint);
-    canvas.drawLine(bounds.topRight, bounds.topRight + Offset(0, len), paint);
-    // Bottom-left
-    canvas.drawLine(
-      bounds.bottomLeft,
-      bounds.bottomLeft + Offset(len, 0),
-      paint,
+    final double bracketOut = Curves.easeOutCubic.transform(
+      _segment(t, 0.78, 0.94),
     );
-    canvas.drawLine(
-      bounds.bottomLeft,
-      bounds.bottomLeft + Offset(0, -len),
-      paint,
-    );
-    // Bottom-right
-    canvas.drawLine(
-      bounds.bottomRight,
-      bounds.bottomRight + Offset(-len, 0),
-      paint,
-    );
-    canvas.drawLine(
-      bounds.bottomRight,
-      bounds.bottomRight + Offset(0, -len),
-      paint,
-    );
-  }
+    final double bracketAlpha = reduceMotion
+        ? 0.0
+        : (bracketIn * (1.0 - bracketOut) * 0.68).clamp(0.0, 1.0);
 
-  void _paintStudioGlints(Canvas canvas, double p, double em, Offset origin) {
-    final appear = reduceMotion
-        ? 1.0
-        : Curves.easeOutBack.transform(((p - 0.46) / 0.20).clamp(0.0, 1.0));
-    if (appear <= 0) return;
+    if (bracketAlpha > 0.01) {
+      final double spreadX = lerpDouble(em * 0.36, em * 0.24, bracketIn)!;
+      final double spreadY = lerpDouble(em * 0.22, em * 0.14, bracketIn)!;
+      final Rect bounds = Rect.fromLTRB(
+        wordLeft - spreadX,
+        wordTop - spreadY,
+        wordRight + spreadX,
+        wordBottom + spreadY,
+      );
+      final double tickLen = em * 0.16;
+      final Paint tickPaint = Paint()
+        ..color = AppColors.primary.withValues(alpha: bracketAlpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
 
-    final wordRight = origin.dx + ShottiWordmark.emWidth * em;
-    final wordLeft = origin.dx;
-
-    final glints = <(Offset, double, Color, double)>[
-      (
-        Offset(wordRight + 10, origin.dy + em * 0.02),
-        6.5,
-        AppColors.sunbeam,
-        0.0,
-      ),
-      (
-        Offset(wordLeft - 12, origin.dy + em * 0.85),
-        4.8,
-        AppColors.lavender400,
-        0.12,
-      ),
-    ];
-
-    for (final (pos, maxR, color, delay) in glints) {
-      final local = ((appear - delay) / (1.0 - delay)).clamp(0.0, 1.0);
-      if (local <= 0) continue;
-      final twinkle = reduceMotion
-          ? 1.0
-          : 0.86 + 0.14 * math.sin(p * math.pi * 5 + delay * 12);
-      _drawSparkle(canvas, pos, maxR * local * twinkle, color);
+      canvas.drawPath(
+        Path()
+          ..moveTo(bounds.left, bounds.top + tickLen)
+          ..lineTo(bounds.left, bounds.top)
+          ..lineTo(bounds.left + tickLen, bounds.top)
+          ..moveTo(bounds.right - tickLen, bounds.top)
+          ..lineTo(bounds.right, bounds.top)
+          ..lineTo(bounds.right, bounds.top + tickLen)
+          ..moveTo(bounds.left, bounds.bottom - tickLen)
+          ..lineTo(bounds.left, bounds.bottom)
+          ..lineTo(bounds.left + tickLen, bounds.bottom)
+          ..moveTo(bounds.right - tickLen, bounds.bottom)
+          ..lineTo(bounds.right, bounds.bottom)
+          ..lineTo(bounds.right, bounds.bottom - tickLen),
+        tickPaint,
+      );
     }
-  }
 
-  void _drawSparkle(Canvas canvas, Offset center, double r, Color color) {
-    if (r <= 0.4) return;
-    final ir = r * 0.26;
-    final path = Path()
-      ..moveTo(center.dx, center.dy - r)
-      ..lineTo(center.dx + ir, center.dy - ir)
-      ..lineTo(center.dx + r, center.dy)
-      ..lineTo(center.dx + ir, center.dy + ir)
-      ..lineTo(center.dx, center.dy + r)
-      ..lineTo(center.dx - ir, center.dy + ir)
-      ..lineTo(center.dx - r, center.dy)
-      ..lineTo(center.dx - ir, center.dy - ir)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
+    // Precision Heartbeat tricolor baseline expanding from center.
+    final double ruleT = reduceMotion
+        ? 1.0
+        : AppMotion.easeOutExpo.transform(_segment(t, 0.56, 0.78));
+    if (ruleT <= 0.01) return;
+
+    final double cx = geometry.stageSize.width * 0.5;
+    final double halfWidth = (ShottiWordmark.emWidth * em * 0.38) * ruleT;
+    final double ruleY = wordBottom + em * 0.13;
+    final Rect ruleRect = Rect.fromLTRB(
+      cx - halfWidth,
+      ruleY - 2,
+      cx + halfWidth,
+      ruleY + 2,
+    );
+    canvas.drawLine(
+      Offset(cx - halfWidth, ruleY),
+      Offset(cx + halfWidth, ruleY),
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            AppColors.primary.withValues(alpha: 0.0),
+            AppColors.primaryVibrant.withValues(alpha: 0.85 * ruleT),
+            AppColors.sunbeam.withValues(alpha: 0.85 * ruleT),
+            AppColors.studioMint.withValues(alpha: 0.80 * ruleT),
+            AppColors.studioMint.withValues(alpha: 0.0),
+          ],
+        ).createShader(ruleRect)
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round,
+    );
   }
 
   @override
   bool shouldRepaint(covariant SplashIntroPainter oldDelegate) {
     return oldDelegate.progress != progress ||
         oldDelegate.reduceMotion != reduceMotion ||
-        oldDelegate.geometry.stageSize != geometry.stageSize;
+        oldDelegate.geometry != geometry;
   }
 }

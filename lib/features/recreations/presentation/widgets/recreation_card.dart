@@ -178,32 +178,22 @@ class _ThumbnailView extends StatelessWidget {
             ),
           );
 
-    return Stack(
-      fit: StackFit.expand,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-          child: Container(color: AppColors.surfaceSoft, child: imageWidget),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+            child: Container(color: AppColors.surfaceSoft, child: imageWidget),
+          ),
         ),
-        Positioned(
-          top: 8,
-          left: 8,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: isAccent
-                  ? AppColors.primary.withValues(alpha: 0.92)
-                  : AppColors.surface.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(AppTheme.radiusFull),
-            ),
-            child: Text(
-              tag,
-              style: TextStyle(
-                color: isAccent ? Colors.white : AppColors.textPrimary,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+        const SizedBox(height: 4),
+        Text(
+          tag,
+          style: TextStyle(
+            color: isAccent ? AppColors.primary : AppColors.textMuted,
+            fontSize: 11,
+            fontWeight: isAccent ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ],

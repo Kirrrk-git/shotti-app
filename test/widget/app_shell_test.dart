@@ -16,35 +16,38 @@ void main() {
   });
 
   group('AppShell & Navigation Flow Tests', () {
-    testWidgets('App renders Home tab by default on mobile device', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'App renders Home studio with 4 floating dock tabs + camera orb',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Shotti'), findsOneWidget);
-      expect(find.text('Start Shooting'), findsOneWidget);
-      expect(find.text('Explore Popular'), findsOneWidget);
-      expect(find.text('Join the community'), findsOneWidget);
+        expect(find.text('shotti'), findsOneWidget);
+        expect(find.text('Morning Espresso Flatlay'), findsOneWidget);
+        expect(find.text('Open Camera Guide'), findsOneWidget);
+        expect(find.text('Frame next'), findsOneWidget);
 
-      expect(find.byKey(const Key('nav_home')), findsOneWidget);
-      expect(find.byKey(const Key('nav_explore')), findsOneWidget);
-      expect(find.byKey(const Key('nav_friends')), findsOneWidget);
-      expect(find.byKey(const Key('nav_profile')), findsOneWidget);
-      expect(find.byKey(const Key('home_profile_button')), findsOneWidget);
-      expect(find.byKey(const Key('nav_capture')), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('nav_capture')),
-          matching: find.byIcon(Icons.camera_alt_rounded),
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(find.byKey(const Key('nav_home')), findsOneWidget);
+        expect(find.byKey(const Key('nav_explore')), findsOneWidget);
+        expect(find.byKey(const Key('nav_challenges')), findsNothing);
+        expect(find.byKey(const Key('nav_friends')), findsOneWidget);
+        expect(find.byKey(const Key('nav_profile')), findsOneWidget);
+        expect(find.byKey(const Key('home_challenges_button')), findsOneWidget);
+        expect(find.byKey(const Key('home_profile_button')), findsOneWidget);
+        expect(find.byKey(const Key('nav_capture')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('nav_capture')),
+            matching: find.byIcon(Icons.camera_alt_rounded),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('All demo gallery and sample images decode cleanly', (
       tester,
@@ -64,7 +67,7 @@ void main() {
       });
     });
 
-    testWidgets('Navigates between all 4 bottom dock destinations on mobile', (
+    testWidgets('Navigates across 4 dock tabs and dedicated Challenges route', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -77,33 +80,59 @@ void main() {
       await tester.tap(find.byKey(const Key('nav_explore')));
       await tester.pumpAndSettle();
       expect(find.text('Portrait'), findsOneWidget);
-      expect(find.text('Aesthetic'), findsOneWidget);
-      expect(find.text('Looks'), findsOneWidget);
-      expect(find.text('12.4K'), findsOneWidget);
-      expect(find.text('8.7K'), findsOneWidget);
+      expect(find.textContaining('Saved ('), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_friends')));
       await tester.pumpAndSettle();
       expect(find.text('Add Story'), findsOneWidget);
-      expect(find.text('Mika'), findsWidgets);
-      expect(find.text('Kenji'), findsWidgets);
-      expect(find.text('Suggestions'), findsOneWidget);
+      expect(find.byKey(const Key('friends_add_button')), findsOneWidget);
+
+      // Dedicated Challenges screen reachable from Friends header
+      await tester.tap(find.byKey(const Key('friends_challenges_shortcut')));
+      await tester.pumpAndSettle();
+      expect(find.text('Challenges'), findsWidgets);
+      expect(find.text('Shoot Entry'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('nav_profile')));
       await tester.pumpAndSettle();
       expect(find.text('Local Guest'), findsOneWidget);
       expect(find.text('Edit Profile'), findsOneWidget);
-      expect(find.text('Creations'), findsOneWidget);
-      await tester.tap(find.text('Saved').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Collections'));
-      await tester.pumpAndSettle();
-      expect(find.text('Portraits'), findsOneWidget);
+      expect(find.textContaining('Creations ·'), findsOneWidget);
+      expect(find.textContaining('Saved Refs ·'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_home')));
       await tester.pumpAndSettle();
-      expect(find.text('Start Shooting'), findsOneWidget);
+      expect(find.text('Morning Espresso Flatlay'), findsOneWidget);
     });
+
+    testWidgets(
+      'Requires a big intentional horizontal swipe to change top-level pages',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpAndSettle();
+
+        final pagerFinder = find.byKey(const Key('app_shell_pager'));
+        expect(pagerFinder, findsOneWidget);
+
+        // Small horizontal drag (~90px < 38% viewport width) must stay on Home
+        await tester.drag(pagerFinder, const Offset(-90, 0));
+        await tester.pumpAndSettle();
+        final PageView pageViewAfterSmall = tester.widget(pagerFinder);
+        expect(pageViewAfterSmall.controller?.page?.round(), 0);
+
+        // Large intentional swipe (> 50% viewport width) advances Home -> Explore
+        await tester.drag(pagerFinder, const Offset(-230, 0));
+        await tester.pumpAndSettle();
+        final PageView pageViewAfterBig = tester.widget(pagerFinder);
+        expect(pageViewAfterBig.controller?.page?.round(), 1);
+      },
+    );
 
     testWidgets('Home profile avatar navigates to Profile tab', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -138,14 +167,14 @@ void main() {
         expect(find.byType(CameraScreen), findsOneWidget);
         expect(find.byType(BottomModeCarousel), findsOneWidget);
 
-        await tester.tap(find.byIcon(Icons.close_rounded));
+        await tester.tap(find.byIcon(Icons.chevron_left_rounded));
         await tester.pumpAndSettle();
-        expect(find.text('Start Shooting'), findsOneWidget);
+        expect(find.text('Open Camera Guide'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'Hero Start Shooting button on Home screen opens camera route',
+      'Hero Open Camera Guide button on Home screen opens camera route',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -154,7 +183,7 @@ void main() {
         await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Start Shooting'));
+        await tester.tap(find.byKey(const Key('home_start_shooting_button')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
 
@@ -163,7 +192,9 @@ void main() {
       },
     );
 
-    testWidgets('Adapts to wide screens using NavigationRail', (tester) async {
+    testWidgets('Adapts to wide screens using 4-tab NavigationRail', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -173,6 +204,8 @@ void main() {
 
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Explore'), findsOneWidget);
+      expect(find.text('Friends'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
       expect(find.byTooltip('Start Recreating'), findsOneWidget);
     });
@@ -191,7 +224,7 @@ void main() {
         await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
         await tester.pumpAndSettle();
 
-        expect(find.text('Start Shooting'), findsOneWidget);
+        expect(find.text('Open Camera Guide'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('nav_explore')));
         await tester.pumpAndSettle();
@@ -205,10 +238,88 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Edit Profile'), findsOneWidget);
 
-        // Trigger system back to verify PopScope switches back to Home tab
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(find.text('Start Shooting'), findsOneWidget);
+        expect(find.text('Open Camera Guide'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Notched bottom nav bar spans full width, centers 58dp FAB, and meets 48dp touch targets',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpAndSettle();
+
+        final fabRect = tester.getRect(find.byKey(const Key('nav_capture')));
+        expect(fabRect.width, 58.0);
+        expect(fabRect.height, 58.0);
+        expect(fabRect.center.dx, closeTo(195.0, 0.5));
+        expect(fabRect.bottom, lessThan(844.0));
+
+        for (final keyName in const [
+          'nav_home',
+          'nav_explore',
+          'nav_friends',
+          'nav_profile',
+        ]) {
+          final rect = tester.getRect(find.byKey(Key(keyName)));
+          expect(
+            rect.height,
+            greaterThanOrEqualTo(48.0),
+            reason: '$keyName must meet 48dp min touch target height',
+          );
+          expect(
+            rect.width,
+            greaterThanOrEqualTo(48.0),
+            reason: '$keyName must meet 48dp min touch target width',
+          );
+          // FAB crown must protrude higher than the tab row
+          expect(fabRect.top, lessThan(rect.top));
+        }
+
+        // Tabs symmetrically flank the center FAB
+        final homeCenter = tester
+            .getCenter(find.byKey(const Key('nav_home')))
+            .dx;
+        final exploreCenter = tester
+            .getCenter(find.byKey(const Key('nav_explore')))
+            .dx;
+        final friendsCenter = tester
+            .getCenter(find.byKey(const Key('nav_friends')))
+            .dx;
+        final profileCenter = tester
+            .getCenter(find.byKey(const Key('nav_profile')))
+            .dx;
+        expect(exploreCenter, lessThan(fabRect.left));
+        expect(friendsCenter, greaterThan(fabRect.right));
+        expect(homeCenter + profileCenter, closeTo(390.0, 1.0));
+        expect(exploreCenter + friendsCenter, closeTo(390.0, 1.0));
+      },
+    );
+
+    testWidgets(
+      'Notched bottom nav bar extends cleanly for bottom viewPadding safe area',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.viewPadding = const FakeViewPadding(bottom: 34.0);
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetViewPadding();
+        });
+
+        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpAndSettle();
+
+        final fabRect = tester.getRect(find.byKey(const Key('nav_capture')));
+        final homeRect = tester.getRect(find.byKey(const Key('nav_home')));
+        // Labels/tabs must sit cleanly above the 34dp bottom safe-area inset
+        expect(homeRect.bottom, lessThanOrEqualTo(844.0 - 34.0));
+        expect(fabRect.top, lessThan(homeRect.top));
       },
     );
   });

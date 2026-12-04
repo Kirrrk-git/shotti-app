@@ -125,6 +125,25 @@ class DemoCollectionPack {
   final double aspectRatio;
 }
 
+/// Matched before/after photo pair showcasing Shotti recreations.
+class DemoProfilePair {
+  const DemoProfilePair({
+    required this.id,
+    required this.title,
+    required this.ratioLabel,
+    required this.referenceAsset,
+    required this.recreationAsset,
+    required this.sample,
+  });
+
+  final String id;
+  final String title;
+  final String ratioLabel;
+  final String referenceAsset;
+  final String recreationAsset;
+  final SampleReferenceItem sample;
+}
+
 /// Curated local-asset showcase data powering Home, Explore, Friends, and Profile
 /// for rich demo presentation without requiring live backend connectivity.
 abstract final class DemoShowcaseCatalog {
@@ -462,6 +481,41 @@ abstract final class DemoShowcaseCatalog {
       coverAsset: exploreItems[2].sample.assetPath,
       sample: exploreItems[2].sample,
       aspectRatio: 0.85,
+    ),
+  ];
+
+  static List<DemoProfilePair> get demoProfilePairs => [
+    DemoProfilePair(
+      id: 'pair_cafe_flatlay',
+      title: 'Café Table',
+      ratioLabel: '4:5',
+      referenceAsset: 'assets/sample_references/sample_flatlay_coffee.jpg',
+      recreationAsset: 'assets/recreation_pairs/recreated_flatlay_coffee.jpg',
+      sample: SampleReferenceService.samples[1],
+    ),
+    DemoProfilePair(
+      id: 'pair_sunset_alley',
+      title: 'Alley Warmth',
+      ratioLabel: '4:5',
+      referenceAsset: 'assets/sample_references/sample_portrait.jpg',
+      recreationAsset: 'assets/recreation_pairs/recreated_portrait.jpg',
+      sample: SampleReferenceService.samples[0],
+    ),
+    DemoProfilePair(
+      id: 'pair_sunlit_florals',
+      title: 'Sunlit Florals',
+      ratioLabel: '4:5',
+      referenceAsset: 'assets/demo_gallery/demo_floral_portrait.jpg',
+      recreationAsset: 'assets/recreation_pairs/recreated_floral_portrait.jpg',
+      sample: exploreItems[0].sample,
+    ),
+    DemoProfilePair(
+      id: 'pair_atrium_walk',
+      title: 'Atrium Walk',
+      ratioLabel: '3:4',
+      referenceAsset: 'assets/sample_references/sample_architecture.jpg',
+      recreationAsset: 'assets/recreation_pairs/recreated_architecture.jpg',
+      sample: SampleReferenceService.samples[2],
     ),
   ];
 }
