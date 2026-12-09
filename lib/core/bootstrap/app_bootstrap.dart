@@ -64,9 +64,10 @@ abstract final class AppBootstrap {
         videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
       );
       _preloadedSplashController = controller;
-      _preloadedSplashInit = controller.initialize().then((_) async {
-        await controller.setLooping(false);
-        await controller.setVolume(0.7);
+      _preloadedSplashInit = controller.initialize().then((_) {
+        // Set audio non-blockingly so surface/texture attachment isn't
+        // delayed by an extra serialized platform round-trip before play().
+        unawaited(controller.setVolume(0.7));
       });
     } catch (e) {
       AppLogger.w('Splash video pre-warm skipped: $e', component: 'Bootstrap');
@@ -93,9 +94,8 @@ abstract final class AppBootstrap {
       splashVideoAsset,
       videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
     );
-    final initFuture = controller.initialize().then((_) async {
-      await controller.setLooping(false);
-      await controller.setVolume(0.7);
+    final initFuture = controller.initialize().then((_) {
+      unawaited(controller.setVolume(0.7));
     });
     return (controller: controller, initFuture: initFuture);
   }

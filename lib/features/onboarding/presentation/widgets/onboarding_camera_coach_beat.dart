@@ -297,80 +297,101 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
               // Base 3-part vertical structure mirroring CameraScreen
               Column(
                 children: [
-                  // Outer top bar: Back | Shotti + Step 2 of 3 | Skip
+                  // Outer top bar: Smoked-glass floating top pill
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
-                    child: Row(
-                      children: [
-                        _CameraCircleIcon(
-                          icon: Icons.chevron_left_rounded,
-                          iconSize: 26,
-                          semanticLabel: 'Back',
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            widget.onBack();
-                          },
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.cameraSurfaceOverlay,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
                         ),
-                        const Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Shotti',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.4,
-                                ),
-                              ),
-                              Text(
-                                'Step 2 of 3 · Interactive preview',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
+                      ),
+                      child: Row(
+                        children: [
+                          _CameraCircleIcon(
+                            icon: Icons.chevron_left_rounded,
+                            iconSize: 26,
+                            semanticLabel: 'Back',
+                            touchTargetSize: AppTheme.minTouchTarget,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              widget.onBack();
+                            },
                           ),
-                        ),
-                        Semantics(
-                          button: true,
-                          label: 'Skip onboarding',
-                          child: InkWell(
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'Shotti',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.4,
+                                  ),
+                                ),
+                                Text(
+                                  'Step 02 · Interactive preview',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.80),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Semantics(
+                            button: true,
+                            excludeSemantics: true,
+                            label: 'Skip onboarding',
                             onTap: () {
                               HapticFeedback.selectionClick();
                               widget.onSkip();
                             },
-                            borderRadius: BorderRadius.circular(999),
-                            child: Container(
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 40,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              alignment: Alignment.center,
-                              child: const Text(
-                                'Skip',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                            child: InkWell(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                widget.onSkip();
+                              },
+                              borderRadius: BorderRadius.circular(999),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: AppTheme.minTouchTarget,
+                                  minHeight: AppTheme.minTouchTarget,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                alignment: Alignment.center,
+                                child: const Text(
+                                  'Skip',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
 
@@ -401,6 +422,23 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                                       Colors.transparent,
                                       Colors.black.withValues(alpha: 0.25),
                                     ],
+                                  ),
+                                ),
+                              ),
+
+                              // Subtle rounded white L-corner framing brackets
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: CustomPaint(
+                                      painter: _ViewfinderBracketsPainter(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.45,
+                                        ),
+                                        cornerRadius: 12.0,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -439,78 +477,97 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                                   child: Center(
                                     child: Transform.translate(
                                       offset: _guideOffset,
-                                      child: GestureDetector(
-                                        key: const Key('coach_draggable_guide'),
-                                        onPanUpdate: (d) =>
-                                            _handleGuideDrag(d.delta),
+                                      child: Semantics(
+                                        button: true,
+                                        label: 'Draggable overlay guide. Tap or drag onto the cup.',
                                         onTap: _handleTapGuide,
-                                        child: Container(
-                                          key: _guideTargetKey,
-                                          width: 204,
-                                          height: 240,
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(
-                                              20,
-                                            ),
-                                            border: Border.all(
-                                              color: _guideAligned
-                                                  ? AppColors.studioMint
-                                                  : isOutline
-                                                  ? AppColors.studioMint
-                                                        .withValues(alpha: 0.88)
-                                                  : AppColors.primaryVibrant
-                                                        .withValues(
-                                                          alpha: 0.85,
-                                                        ),
-                                              width: 2.2,
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Colors.black.withValues(
-                                                  alpha: 0.28,
-                                                ),
-                                                blurRadius: 14,
-                                                offset: const Offset(0, 6),
-                                              ),
-                                            ],
+                                        child: GestureDetector(
+                                          key: const Key(
+                                            'coach_draggable_guide',
                                           ),
-                                          clipBehavior: Clip.antiAlias,
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              Opacity(
-                                                opacity: _opacity.clamp(
-                                                  0.18,
-                                                  0.90,
+                                          onPanUpdate: (d) =>
+                                              _handleGuideDrag(d.delta),
+                                          onTap: _handleTapGuide,
+                                          child: Container(
+                                            key: _guideTargetKey,
+                                            width: 204,
+                                            height: 240,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                              border: Border.all(
+                                                color: _guideAligned
+                                                    ? AppColors.studioMint
+                                                    : isOutline
+                                                    ? AppColors.studioMint
+                                                          .withValues(
+                                                            alpha: 0.88,
+                                                          )
+                                                    : AppColors.primaryVibrant
+                                                          .withValues(
+                                                            alpha: 0.85,
+                                                          ),
+                                                width: 2.2,
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.28),
+                                                  blurRadius: 14,
+                                                  offset: const Offset(0, 6),
                                                 ),
-                                                child: isOutline
-                                                    ? ColorFiltered(
-                                                        colorFilter:
-                                                            const ColorFilter.matrix(
-                                                              <double>[
-                                                                0.2,
-                                                                0.2,
-                                                                0.2,
-                                                                0,
-                                                                10,
-                                                                0.4,
-                                                                0.9,
-                                                                0.7,
-                                                                0,
-                                                                48,
-                                                                0.3,
-                                                                0.7,
-                                                                0.8,
-                                                                0,
-                                                                45,
-                                                                0,
-                                                                0,
-                                                                0,
-                                                                1,
-                                                                0,
-                                                              ],
-                                                            ),
-                                                        child: Image.asset(
+                                              ],
+                                            ),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                Opacity(
+                                                  opacity: _opacity.clamp(
+                                                    0.18,
+                                                    0.90,
+                                                  ),
+                                                  child: isOutline
+                                                      ? ColorFiltered(
+                                                          colorFilter:
+                                                              const ColorFilter.matrix(
+                                                                <double>[
+                                                                  0.2,
+                                                                  0.2,
+                                                                  0.2,
+                                                                  0,
+                                                                  10,
+                                                                  0.4,
+                                                                  0.9,
+                                                                  0.7,
+                                                                  0,
+                                                                  48,
+                                                                  0.3,
+                                                                  0.7,
+                                                                  0.8,
+                                                                  0,
+                                                                  45,
+                                                                  0,
+                                                                  0,
+                                                                  0,
+                                                                  1,
+                                                                  0,
+                                                                ],
+                                                              ),
+                                                          child: Image.asset(
+                                                            demoPair
+                                                                .referenceAsset,
+                                                            fit: BoxFit.cover,
+                                                            gaplessPlayback:
+                                                                true,
+                                                            errorBuilder: (
+                                                              _,
+                                                              _,
+                                                              _,
+                                                            ) => const SizedBox(),
+                                                          ),
+                                                        )
+                                                      : Image.asset(
                                                           demoPair
                                                               .referenceAsset,
                                                           fit: BoxFit.cover,
@@ -521,83 +578,71 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                                                             _,
                                                           ) => const SizedBox(),
                                                         ),
-                                                      )
-                                                    : Image.asset(
-                                                        demoPair.referenceAsset,
-                                                        fit: BoxFit.cover,
-                                                        gaplessPlayback: true,
-                                                        errorBuilder: (
-                                                          _,
-                                                          _,
-                                                          _,
-                                                        ) => const SizedBox(),
+                                                ),
+                                                Positioned(
+                                                  bottom: 8,
+                                                  left: 8,
+                                                  right: 8,
+                                                  child: Center(
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 10,
+                                                            vertical: 4,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: AppColors
+                                                            .cameraSurfaceOverlay,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              999,
+                                                            ),
                                                       ),
-                                              ),
-                                              Positioned(
-                                                bottom: 8,
-                                                left: 8,
-                                                right: 8,
-                                                child: Center(
-                                                  child: Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 10,
-                                                          vertical: 4,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: AppColors
-                                                          .cameraSurfaceOverlay,
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            999,
-                                                          ),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Icon(
-                                                          _guideAligned
-                                                              ? Icons
-                                                                    .check_circle_rounded
-                                                              : Icons
-                                                                    .open_with_rounded,
-                                                          size: 13,
-                                                          color: _guideAligned
-                                                              ? AppColors
-                                                                    .studioMint
-                                                              : Colors.white,
-                                                        ),
-                                                        const SizedBox(
-                                                          width: 4,
-                                                        ),
-                                                        Flexible(
-                                                          child: Text(
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
                                                             _guideAligned
-                                                                ? 'Aligned'
-                                                                : 'Drag guide',
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style:
-                                                                const TextStyle(
-                                                                  color: Colors
-                                                                      .white,
-                                                                  fontSize:
-                                                                      10.5,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w700,
-                                                                ),
+                                                                ? Icons
+                                                                      .check_circle_rounded
+                                                                : Icons
+                                                                      .open_with_rounded,
+                                                            size: 13,
+                                                            color: _guideAligned
+                                                                ? AppColors
+                                                                      .studioMint
+                                                                : Colors.white,
                                                           ),
-                                                        ),
-                                                      ],
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                          Flexible(
+                                                            child: Text(
+                                                              _guideAligned
+                                                                  ? 'Aligned'
+                                                                  : 'Drag guide',
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: const TextStyle(
+                                                                color: Colors
+                                                                    .white,
+                                                                fontSize: 10.5,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
-                                              ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -617,46 +662,48 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                               Positioned(
                                 top: 14,
                                 right: 14,
-                                child: IgnorePointer(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      _CameraCircleIcon(
-                                        icon: Icons.flash_off_rounded,
-                                        iconSize: 19,
-                                        onTap: () {},
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Container(
-                                        width: 40,
-                                        height: 40,
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.45,
+                                child: ExcludeSemantics(
+                                  child: IgnorePointer(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _CameraCircleIcon(
+                                          icon: Icons.flash_off_rounded,
+                                          iconSize: 19,
+                                          onTap: () {},
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.45,
+                                            ),
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: Colors.white24,
+                                              width: 0.8,
+                                            ),
                                           ),
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: Colors.white24,
-                                            width: 0.8,
+                                          alignment: Alignment.center,
+                                          child: const Text(
+                                            '1x',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
                                         ),
-                                        alignment: Alignment.center,
-                                        child: const Text(
-                                          '1x',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                        const SizedBox(height: 10),
+                                        _CameraCircleIcon(
+                                          icon: Icons.sync_rounded,
+                                          iconSize: 21,
+                                          onTap: () {},
                                         ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      _CameraCircleIcon(
-                                        icon: Icons.sync_rounded,
-                                        iconSize: 21,
-                                        onTap: () {},
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -719,11 +766,22 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                     ),
                   ),
 
-                  // Bottom Camera Shutter & Filter Row mirroring BottomModeCarousel
-                  Padding(
+                  // Sculpted Dark Frosted Shutter & Reference-Thumb Dock
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-                    child: SizedBox(
-                      height: 82,
+                    decoration: BoxDecoration(
+                      color: AppColors.cameraSurface.withValues(alpha: 0.92),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        width: 1.0,
+                      ),
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 78),
                       child: Row(
                         children: [
                           // Left Reference Thumb Circle
@@ -736,6 +794,13 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                                 color: Colors.white54,
                                 width: 1.5,
                               ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: Image.asset(
@@ -746,7 +811,7 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                             ),
                           ),
                           const Spacer(),
-                          // Center Shutter Ring
+                          // Satin-Ringed Tactile Center Shutter Ring
                           Semantics(
                             button: true,
                             label: 'Capture shutter preview',
@@ -756,32 +821,82 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                               child: Container(
                                 width: 72,
                                 height: 72,
-                                padding: const EdgeInsets.all(4),
+                                padding: const EdgeInsets.all(4.5),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: _coachStep == 3
-                                        ? AppColors.studioMint
-                                        : AppColors.primaryVibrant,
-                                    width: 3.4,
+                                  gradient: SweepGradient(
+                                    colors: _coachStep == 3
+                                        ? [
+                                            AppColors.studioMint,
+                                            AppColors.studioMint.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            AppColors.studioMint,
+                                          ]
+                                        : [
+                                            AppColors.primaryVibrant,
+                                            AppColors.claySpecular.withValues(
+                                              alpha: 0.85,
+                                            ),
+                                            AppColors.primaryVibrant,
+                                          ],
                                   ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          (_coachStep == 3
+                                                  ? AppColors.studioMint
+                                                  : AppColors.primaryVibrant)
+                                              .withValues(alpha: 0.32),
+                                      blurRadius: 14,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
                                 ),
                                 child: Container(
-                                  decoration: BoxDecoration(
-                                    color: _coachStep == 3
-                                        ? Colors.white
-                                        : Colors.white.withValues(alpha: 0.72),
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.cameraSurface,
                                     shape: BoxShape.circle,
+                                  ),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: _coachStep == 3
+                                            ? [
+                                                Colors.white,
+                                                AppColors.claySpecular,
+                                              ]
+                                            : [
+                                                Colors.white.withValues(
+                                                  alpha: 0.90,
+                                                ),
+                                                Colors.white.withValues(
+                                                  alpha: 0.68,
+                                                ),
+                                              ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                           const Spacer(),
-                          // Next pill shortcut on right side of shutter carousel
+                          // Next / Done pill shortcut on right side of dock
                           Semantics(
                             button: true,
-                            label: 'Next camera tip',
+                            excludeSemantics: true,
+                            label: _coachStep >= 3
+                                ? 'Complete camera lesson'
+                                : 'Next camera tip',
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              _advanceCoachStep();
+                            },
                             child: InkWell(
                               onTap: () {
                                 HapticFeedback.selectionClick();
@@ -790,17 +905,25 @@ class _OnboardingCameraCoachBeatState extends State<OnboardingCameraCoachBeat>
                               borderRadius: BorderRadius.circular(999),
                               child: Container(
                                 constraints: const BoxConstraints(
-                                  minWidth: 56,
-                                  minHeight: 42,
+                                  minWidth: 64,
+                                  minHeight: AppTheme.minTouchTarget,
                                 ),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
+                                  horizontal: 16,
+                                  vertical: 10,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.14),
+                                  color: _coachStep >= 3
+                                      ? AppColors.primary
+                                      : Colors.white.withValues(alpha: 0.16),
                                   borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: Colors.white24),
+                                  border: Border.all(
+                                    color: _coachStep >= 3
+                                        ? AppColors.claySpecular.withValues(
+                                            alpha: 0.45,
+                                          )
+                                        : Colors.white24,
+                                  ),
                                 ),
                                 alignment: Alignment.center,
                                 child: Text(
@@ -1097,18 +1220,74 @@ class _DashedTrailArrowPainter extends CustomPainter {
       oldDelegate.accent != accent;
 }
 
+class _ViewfinderBracketsPainter extends CustomPainter {
+  const _ViewfinderBracketsPainter({
+    required this.color,
+    this.cornerRadius = 12.0,
+  });
+
+  static const double _armLength = 22.0;
+
+  final Color color;
+  final double cornerRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double r = math.min(
+      cornerRadius,
+      math.min(size.width, size.height) * 0.25,
+    );
+    final double arm = math.max(_armLength, r + 4.0);
+    final Paint paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+
+    final Path path = Path()
+      // Top-left
+      ..moveTo(0, arm)
+      ..lineTo(0, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..lineTo(arm, 0)
+      // Top-right
+      ..moveTo(size.width - arm, 0)
+      ..lineTo(size.width - r, 0)
+      ..quadraticBezierTo(size.width, 0, size.width, r)
+      ..lineTo(size.width, arm)
+      // Bottom-left
+      ..moveTo(0, size.height - arm)
+      ..lineTo(0, size.height - r)
+      ..quadraticBezierTo(0, size.height, r, size.height)
+      ..lineTo(arm, size.height)
+      // Bottom-right
+      ..moveTo(size.width - arm, size.height)
+      ..lineTo(size.width - r, size.height)
+      ..quadraticBezierTo(size.width, size.height, size.width, size.height - r)
+      ..lineTo(size.width, size.height - arm);
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ViewfinderBracketsPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.cornerRadius != cornerRadius;
+}
+
 class _CameraCircleIcon extends StatelessWidget {
   const _CameraCircleIcon({
     required this.icon,
     required this.iconSize,
     required this.onTap,
     this.semanticLabel,
+    this.touchTargetSize = 40.0,
   });
 
   final IconData icon;
   final double iconSize;
   final VoidCallback onTap;
   final String? semanticLabel;
+  final double touchTargetSize;
 
   @override
   Widget build(BuildContext context) {
@@ -1118,15 +1297,21 @@ class _CameraCircleIcon extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.45),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24, width: 0.8),
+        child: SizedBox(
+          width: touchTargetSize,
+          height: touchTargetSize,
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.45),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white24, width: 0.8),
+              ),
+              child: Icon(icon, size: iconSize, color: Colors.white),
+            ),
           ),
-          child: Icon(icon, size: iconSize, color: Colors.white),
         ),
       ),
     );

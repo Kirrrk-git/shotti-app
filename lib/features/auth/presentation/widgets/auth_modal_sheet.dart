@@ -9,15 +9,21 @@ import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
 /// Modal bottom sheet allowing users to sign in, create a Shotti account,
 /// or continue anonymously as a guest photographer.
 class AuthModalSheet extends ConsumerStatefulWidget {
-  const AuthModalSheet({super.key});
+  const AuthModalSheet({super.key, this.showReplayOnboarding = true});
 
-  static Future<void> show(BuildContext context) {
+  final bool showReplayOnboarding;
+
+  static Future<void> show(
+    BuildContext context, {
+    bool showReplayOnboarding = true,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const AuthModalSheet(),
+      builder: (_) =>
+          AuthModalSheet(showReplayOnboarding: showReplayOnboarding),
     );
   }
 
@@ -272,15 +278,17 @@ class _AuthModalSheetState extends ConsumerState<AuthModalSheet> {
                   isFullWidth: true,
                   onPressed: _isLoading ? null : _continueAsGuest,
                 ),
-                const SizedBox(height: AppTheme.space4),
-                Center(
-                  child: TextButton.icon(
-                    key: const Key('auth_replay_onboarding_button'),
-                    onPressed: _isLoading ? null : _replayOnboarding,
-                    icon: const Icon(Icons.replay_rounded, size: 18),
-                    label: const Text('Replay onboarding'),
+                if (widget.showReplayOnboarding) ...[
+                  const SizedBox(height: AppTheme.space4),
+                  Center(
+                    child: TextButton.icon(
+                      key: const Key('auth_replay_onboarding_button'),
+                      onPressed: _isLoading ? null : _replayOnboarding,
+                      icon: const Icon(Icons.replay_rounded, size: 18),
+                      label: const Text('Replay onboarding'),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

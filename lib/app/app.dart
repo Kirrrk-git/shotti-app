@@ -8,9 +8,9 @@ import 'package:shotti_app/features/splash/presentation/splash_screen.dart';
 
 /// Root application widget for Shotti.
 ///
-/// Hosts [SplashScreen] as a live overlay above the router viewport so the
-/// destination screen pre-mounts quietly behind the splash and glides smoothly
-/// into view as the `'o'` aperture dissolves into [AppColors.background].
+/// Hosts [SplashScreen] above the router viewport so the destination mounts
+/// quietly before video frame 0 (with background tickers paused until `'o'`
+/// opens), then emerges smoothly through the growing `'o'` oval silhouette.
 class ShottiApp extends ConsumerStatefulWidget {
   const ShottiApp({super.key});
 
@@ -19,15 +19,20 @@ class ShottiApp extends ConsumerStatefulWidget {
 }
 
 class _ShottiAppState extends ConsumerState<ShottiApp> {
-  static const double _revealStart = 0.24;
-
   final ValueNotifier<double> _portalProgress = ValueNotifier<double>(0.0);
   bool _showSplashOverlay = true;
   bool _navigatedFromBoot = false;
+  bool _pauseDestinationTickers = false;
 
   void _handlePrepareDestination(String route) {
     if (_navigatedFromBoot || !mounted) return;
     _navigatedFromBoot = true;
+    // Pause background tickers only for animated routes (onboarding) for the
+    // entire splash duration; never toggle TickerMode mid-video so HomeScreen
+    // never suffers a didChangeDependencies/RepaintBoundary rebuild mid-zoom.
+    if (route != '/home') {
+      setState(() => _pauseDestinationTickers = true);
+    }
     ref.read(appRouterProvider).go(route);
   }
 
@@ -69,22 +74,52 @@ class _ShottiAppState extends ConsumerState<ShottiApp> {
               if (child != null)
                 ValueListenableBuilder<double>(
                   valueListenable: _portalProgress,
-                  builder: (context, t, routerChild) {
-                    if (reduceMotion || t < _revealStart) {
-                      return routerChild!;
+                  builder: (context, revealT, routerChild) {
+                    final double clampedT = revealT.clamp(0.0, 1.0);
+                    final bool tickersEnabled = !_pauseDestinationTickers;
+
+                    if (reduceMotion) {
+                      return TickerMode(
+                        enabled: tickersEnabled,
+                        child: routerChild!,
+                      );
                     }
-                    final double revealT = Curves.easeOutCubic.transform(
-                      ((t - _revealStart) / (1.0 - _revealStart)).clamp(
-                        0.0,
-                        1.0,
+
+                    // Subtle cream dissolve over the destination during the
+                    // tiny opening phase (`0.0 -> 0.36`) so Home materializes
+                    // smoothly inside `'o'` without any sudden edge pop.
+                    final double veilAlpha =
+                        1.0 -
+                        Curves.easeOutCubic.transform(
+                          (clampedT / 0.36).clamp(0.0, 1.0),
+                        );
+                    final double zoomT = Curves.easeOutCubic.transform(
+                      clampedT,
+                    );
+
+                    return TickerMode(
+                      enabled: tickersEnabled,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Transform.scale(
+                            scale: 0.93 + 0.07 * zoomT,
+                            alignment: Alignment.center,
+                            child: routerChild,
+                          ),
+                          if (veilAlpha > 0.001)
+                            IgnorePointer(
+                              child: ColoredBox(
+                                color: AppColors.background.withValues(
+                                  alpha: veilAlpha,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     );
-                    return Transform.translate(
-                      offset: Offset(0, 10.0 * (1.0 - revealT)),
-                      child: routerChild,
-                    );
                   },
-                  child: child,
+                  child: RepaintBoundary(child: child),
                 ),
               SplashScreen(
                 onPrepareDestination: _handlePrepareDestination,

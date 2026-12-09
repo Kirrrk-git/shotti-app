@@ -154,6 +154,32 @@ abstract final class AppColors {
   /// Deep plum-maroon ink used for Shotti's eyes and smile (#3B0B24).
   static const Color mascotInk = Color(0xFF3B0B24);
 
+  // --- #3 Coral-Clay Design Tokens ---
+
+  /// Warm pastel blush backdrop for coral-clay cards and icons (#FFE0F1).
+  static const Color clayBlushBg = Color(0xFFFFE0F1);
+
+  /// Soft specular rim highlight on top edges of coral-clay surfaces (#FFEEF7).
+  static const Color claySpecular = Color(0xFFFFEEF7);
+
+  /// Bright upper coral-clay surface highlight (#FA3C86).
+  static const Color clayHighlight = Color(0xFFFA3C86);
+
+  /// Primary coral-clay body fill (#F82F7C).
+  static const Color clayBody = Color(0xFFF82F7C);
+
+  /// Lower coral-clay body shading (#F42775).
+  static const Color clayShadow = Color(0xFFF42775);
+
+  /// Tactile 3D coral-clay bottom lip / pressed edge (#E11162).
+  static const Color clayLip = Color(0xFFE11162);
+
+  /// Deep berry ink for high-contrast text and icons on blush clay surfaces (#700934).
+  static const Color clayBerryInk = Color(0xFF700934);
+
+  /// Translucent warm berry ambient drop shadow (12% opacity #700934).
+  static const Color clayWarmShadow = Color(0x1E700934);
+
   // --- Neutral Carbon Charcoal Camera Route Surfaces ---
 
   /// Color-neutral dark canvas for live camera and photo review (#0E0E11).

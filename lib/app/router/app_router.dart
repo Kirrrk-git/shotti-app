@@ -25,7 +25,18 @@ final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
 CustomTransitionPage<void> _buildAppleSheetPage({
   required GoRouterState state,
   required Widget child,
+  bool instant = false,
 }) {
+  if (instant) {
+    return CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      child: child,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          child,
+    );
+  }
   return CustomTransitionPage<void>(
     key: state.pageKey,
     transitionDuration: AppMotion.transition,
@@ -56,6 +67,10 @@ CustomTransitionPage<void> _buildAppleSheetPage({
 
 /// Riverpod provider for GoRouter configuration.
 final appRouterProvider = Provider<GoRouter>((ref) {
+  // Suppress GoRouter's route animation during the very first transition out
+  // of `/boot`, since [ShottiApp] owns the coordinated splash outro reveal.
+  bool handledInitialBootRoute = false;
+
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/boot',
@@ -72,8 +87,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       StatefulShellRoute(
         pageBuilder: (context, state, navigationShell) {
+          final isBootSwap = !handledInitialBootRoute;
+          handledInitialBootRoute = true;
           return _buildAppleSheetPage(
             state: state,
+            instant: isBootSwap,
             child: AppShell(navigationShell: navigationShell),
           );
         },
@@ -180,8 +198,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/onboarding',
         name: 'onboarding',
         parentNavigatorKey: _rootNavigatorKey,
-        pageBuilder: (context, state) =>
-            _buildAppleSheetPage(state: state, child: const OnboardingScreen()),
+        pageBuilder: (context, state) {
+          final isBootSwap = !handledInitialBootRoute;
+          handledInitialBootRoute = true;
+          return _buildAppleSheetPage(
+            state: state,
+            instant: isBootSwap,
+            child: const OnboardingScreen(),
+          );
+        },
       ),
 
       GoRoute(

@@ -3,28 +3,34 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
+import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/core/widgets/clay/clay_pill_button.dart';
+import 'package:shotti_app/core/widgets/clay/clay_step_indicator.dart';
+import 'package:shotti_app/core/widgets/clay/clay_surface.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/shotti_mascot.dart';
-import 'package:shotti_app/features/onboarding/presentation/widgets/recreation_showcase_data.dart';
-import 'package:shotti_app/features/onboarding/presentation/widgets/split_compare_preview.dart';
-import 'package:shotti_app/features/onboarding/presentation/widgets/tactile_3d_button.dart';
+import 'package:shotti_app/features/onboarding/presentation/widgets/onboarding_chrome.dart';
 
 bool get _isWidgetTest =>
     WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
-/// Beat 4 Finale: Exploding dual-side cannon confetti celebration paired with
-/// an interactive swipe / split-wipe comparator proving near-identical clean saves.
+/// Page 4 Finale: Blush halo celebrating [ShottiMascot] paired with dual-side
+/// cannon confetti and a stacked ghost-deck [ClaySurface] action card.
 class OnboardingFinaleBeat extends StatefulWidget {
   const OnboardingFinaleBeat({
     super.key,
     required this.isCompleting,
     required this.onStartShooting,
     required this.onExploreHome,
+    this.onSignIn,
+    this.onBack,
   });
 
   final bool isCompleting;
   final VoidCallback onStartShooting;
   final VoidCallback onExploreHome;
+  final VoidCallback? onSignIn;
+  final VoidCallback? onBack;
 
   @override
   State<OnboardingFinaleBeat> createState() => _OnboardingFinaleBeatState();
@@ -34,9 +40,6 @@ class _OnboardingFinaleBeatState extends State<OnboardingFinaleBeat>
     with SingleTickerProviderStateMixin {
   late final AnimationController _confettiController;
   late final List<_ConfettiPiece> _pieces;
-
-  int _pairIndex = 1; // Default to matching Flat-Lay pair
-  double _splitFraction = 0.50;
 
   @override
   void initState() {
@@ -58,6 +61,9 @@ class _OnboardingFinaleBeatState extends State<OnboardingFinaleBeat>
         _confettiController.forward(from: 0.0);
       }
     } else {
+      if (_confettiController.isAnimating) {
+        _confettiController.stop();
+      }
       _confettiController.value = 1.0;
     }
   }
@@ -75,211 +81,248 @@ class _OnboardingFinaleBeatState extends State<OnboardingFinaleBeat>
     }
   }
 
-  void _updateSplitFromDelta(double dx, double width) {
-    if (width <= 0) return;
-    setState(() {
-      _splitFraction = (_splitFraction + dx / width).clamp(0.06, 0.94);
-    });
-  }
-
-  void _toggleCompareSnap() {
-    HapticFeedback.selectionClick();
-    setState(() {
-      _splitFraction = _splitFraction < 0.35
-          ? 0.50
-          : _splitFraction < 0.72
-          ? 0.84
-          : 0.16;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final TextTheme textTheme = Theme.of(context).textTheme;
-    final List<MatchedPhotoPair> pairs = OnboardingShowcaseData.pairs;
-    final MatchedPhotoPair pair = pairs[_pairIndex];
     final bool reduce = AppMotion.reduceMotion(context);
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ShottiMascot.state(
-                          ShottiPose.actNailedIt,
-                          size: 74,
-                          animate: true,
-                          interactive: true,
-                          showSparkle: false,
-                          glow: true,
-                          onTap: _replayConfetti,
-                          semanticLabel:
-                              'Shotti celebrating. Tap for confetti.',
+    return ColoredBox(
+      color: AppColors.background,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const OnboardingBlushHalo(center: Alignment(0, -0.05), radius: 0.88),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final bool isCompact = constraints.maxHeight <= 680;
+                    final double verticalPad = isCompact ? 8.0 : 16.0;
+
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        verticalPad,
+                        20,
+                        verticalPad,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight - verticalPad * 2)
+                              .clamp(0.0, double.infinity),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Ready to shoot',
-                                style: textTheme.headlineSmall?.copyWith(
-                                  color: AppColors.textPrimary,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Drag across to compare match quality.',
-                                style: textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    // Compact style pills for comparing real layout-matched pairs
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: List.generate(pairs.length, (i) {
-                          final bool selected = i == _pairIndex;
-                          return Padding(
-                            padding: EdgeInsets.only(
-                              right: i < pairs.length - 1 ? 8 : 0,
-                            ),
-                            child: Semantics(
-                              button: true,
-                              selected: selected,
-                              label: 'Compare ${pairs[i].label} photo pair',
-                              child: InkWell(
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() {
-                                    _pairIndex = i;
-                                    _splitFraction = 0.50;
-                                  });
-                                },
-                                borderRadius: BorderRadius.circular(999),
-                                child: AnimatedContainer(
-                                  duration: AppMotion.resolveDuration(
-                                    context,
-                                    AppMotion.state,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (widget.onBack != null)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: OnboardingBackButton(
+                                      onPressed: widget.isCompleting
+                                          ? null
+                                          : widget.onBack!,
+                                    ),
+                                  )
+                                else
+                                  SizedBox(height: isCompact ? 6 : 12),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    vertical: isCompact ? 4 : 10,
                                   ),
-                                  constraints: const BoxConstraints(
-                                    minHeight: 36,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? AppColors.primaryTint
-                                        : AppColors.surface,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: selected
-                                          ? AppColors.primary
-                                          : AppColors.divider,
-                                      width: selected ? 1.6 : 1.2,
+                                  child: GestureDetector(
+                                    onTap: _replayConfetti,
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Container(
+                                      width: isCompact ? 104 : 124,
+                                      height: isCompact ? 104 : 124,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: const RadialGradient(
+                                          colors: [
+                                            AppColors.claySpecular,
+                                            AppColors.clayBlushBg,
+                                          ],
+                                        ),
+                                        border: Border.all(
+                                          color: AppColors.blushBorder,
+                                          width: 1.5,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: AppColors.clayWarmShadow,
+                                            blurRadius: 18,
+                                            offset: Offset(0, 8),
+                                          ),
+                                        ],
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: const ShottiMascot.state(
+                                        ShottiPose.actNailedIt,
+                                        size: 74,
+                                        animate: true,
+                                        showSparkle: true,
+                                        glow: true,
+                                      ),
                                     ),
                                   ),
-                                  child: Text(
-                                    pairs[i].label,
-                                    style: textTheme.labelMedium?.copyWith(
-                                      color: selected
-                                          ? AppColors.primary
-                                          : AppColors.textSecondary,
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: isCompact ? 8 : 14),
+                            ClaySurface(
+                              stackedGhostLayers: 2,
+                              borderRadius: 28,
+                              lipHeight: 4.0,
+                              lipColor: AppColors.warmLip,
+                              padding: EdgeInsets.fromLTRB(
+                                isCompact ? 18 : 22,
+                                isCompact ? 18 : 24,
+                                isCompact ? 18 : 22,
+                                isCompact ? 14 : 20,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Center(
+                                    child: ClayStepIndicator(
+                                      currentIndex: 4,
+                                      totalCount: 5,
+                                    ),
+                                  ),
+                                  SizedBox(height: isCompact ? 12 : 16),
+                                  Text(
+                                    'Ready for your first shot',
+                                    textAlign: TextAlign.center,
+                                    style: textTheme.headlineMedium?.copyWith(
+                                      color: AppColors.textPrimary,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
-                                ),
+                                  SizedBox(height: isCompact ? 14 : 18),
+                                  const _BenefitHighlightRow(
+                                    icon: Icons.lock_outline_rounded,
+                                    chipColor: AppColors.successTint,
+                                    iconColor: AppColors.success,
+                                    title: 'Private local camera',
+                                    subtitle: 'Photos stay on your device unless you share',
+                                  ),
+                                  SizedBox(height: isCompact ? 10 : 12),
+                                  const _BenefitHighlightRow(
+                                    icon: Icons.bookmark_border_rounded,
+                                    chipColor: AppColors.primaryTint,
+                                    iconColor: AppColors.primary,
+                                    title: 'Save & organize inspiration',
+                                    subtitle: 'Bookmark angles and side-by-side pairs',
+                                  ),
+                                  SizedBox(height: isCompact ? 10 : 12),
+                                  const _BenefitHighlightRow(
+                                    icon: Icons.people_outline_rounded,
+                                    chipColor: AppColors.primaryTint,
+                                    iconColor: AppColors.primary,
+                                    title: 'Optional friend sharing',
+                                    subtitle: 'Post recreations and join weekly challenges',
+                                  ),
+                                  SizedBox(height: isCompact ? 16 : 22),
+                                  ClayPillButton(
+                                    key: const Key(
+                                      'onboarding_finale_start_shooting',
+                                    ),
+                                    label: 'Start Shooting',
+                                    showArrowBadge: true,
+                                    tone: ClayPillTone.primary,
+                                    onPressed: widget.isCompleting
+                                        ? null
+                                        : widget.onStartShooting,
+                                  ),
+                                  SizedBox(height: isCompact ? 10 : 12),
+                                  ClayPillButton(
+                                    key: const Key(
+                                      'onboarding_finale_explore_home',
+                                    ),
+                                    label: 'Explore Studio Home',
+                                    tone: ClayPillTone.cream,
+                                    onPressed: widget.isCompleting
+                                        ? null
+                                        : widget.onExploreHome,
+                                  ),
+                                  SizedBox(height: isCompact ? 4 : 8),
+                                  Center(
+                                    child: TextButton(
+                                      key: const Key(
+                                        'onboarding_finale_sign_in',
+                                      ),
+                                      onPressed: widget.isCompleting
+                                          ? null
+                                          : () {
+                                              HapticFeedback.selectionClick();
+                                              widget.onSignIn?.call();
+                                            },
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: AppColors.primary,
+                                        minimumSize: const Size(
+                                          AppTheme.minTouchTarget,
+                                          AppTheme.minTouchTarget,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 10,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'Sign in or switch account',
+                                        textAlign: TextAlign.center,
+                                        style: textTheme.labelLarge?.copyWith(
+                                          color: widget.isCompleting
+                                              ? AppColors.textMuted
+                                              : AppColors.primary,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          );
-                        }),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    // Interactive Swipe / Split-Wipe Comparison Frame
-                    SplitComparePreview(
-                      sliderKey: const Key('finale_compare_slider'),
-                      pair: pair,
-                      splitFraction: _splitFraction,
-                      height: 298,
-                      onDragDelta: _updateSplitFromDelta,
-                      onTapToggle: _toggleCompareSnap,
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Tactile3DButton(
-                    label: 'Start Shooting',
-                    leadingIcon: Icons.camera_alt_rounded,
-                    onPressed: widget.isCompleting
-                        ? null
-                        : widget.onStartShooting,
-                  ),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: 48,
-                    child: TextButton(
-                      onPressed: widget.isCompleting
-                          ? null
-                          : widget.onExploreHome,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.textSecondary,
-                      ),
-                      child: const Text('Explore studio home instead'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-
-        // Dual-Side Cannon Confetti Exploding Over Stage
-        if (!reduce)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _confettiController,
-                builder: (context, _) {
-                  if (_confettiController.value <= 0.0 ||
-                      _confettiController.value >= 1.0) {
-                    return const SizedBox.shrink();
-                  }
-                  return CustomPaint(
-                    painter: _DualConfettiPainter(
-                      progress: _confettiController.value,
-                      pieces: _pieces,
-                    ),
-                  );
-                },
-              ),
-            ),
           ),
-      ],
+
+          // Dual-Side Cannon Confetti Exploding Over Stage
+          if (!reduce)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _confettiController,
+                  builder: (context, _) {
+                    if (_confettiController.value <= 0.0 ||
+                        _confettiController.value >= 1.0) {
+                      return const SizedBox.shrink();
+                    }
+                    return CustomPaint(
+                      painter: _DualConfettiPainter(
+                        progress: _confettiController.value,
+                        pieces: _pieces,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -316,6 +359,67 @@ class _OnboardingFinaleBeatState extends State<OnboardingFinaleBeat>
       );
     }
     return result;
+  }
+}
+
+class _BenefitHighlightRow extends StatelessWidget {
+  const _BenefitHighlightRow({
+    required this.icon,
+    required this.chipColor,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final Color chipColor;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: chipColor,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 20, color: iconColor),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: textTheme.titleSmall?.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 

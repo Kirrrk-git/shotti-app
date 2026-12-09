@@ -50,121 +50,130 @@ class SplitComparePreview extends StatelessWidget {
           final double h = constraints.maxHeight;
           final double splitX = (w * splitFraction).clamp(16.0, w - 16.0);
 
-          return GestureDetector(
-            key: sliderKey,
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragUpdate: (d) => onDragDelta(d.delta.dx, w),
+          return Semantics(
+            button: true,
+            label:
+                'Compare ${pair.label} reference and recreated photo. Double tap to toggle split.',
             onTap: onTapToggle,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // Bottom layer: Recreated clean shot revealed as user slides left
-                Image.asset(
-                  pair.recreatedAsset,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) =>
-                      Container(color: AppColors.surfaceSoft),
-                ),
-
-                // Top clipped layer: Reference shot revealed on the left side
-                ClipRect(
-                  clipper: _LeftSplitClipper(width: splitX),
-                  child: Image.asset(
-                    pair.referenceAsset,
+            child: GestureDetector(
+              key: sliderKey,
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragUpdate: (d) => onDragDelta(d.delta.dx, w),
+              onTap: onTapToggle,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Bottom layer: Recreated clean shot revealed as user slides left
+                  Image.asset(
+                    pair.recreatedAsset,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) =>
                         Container(color: AppColors.surfaceSoft),
                   ),
-                ),
 
-                // Corner badges
-                const Positioned(
-                  left: 12,
-                  top: 12,
-                  child: _CompareSideTag(
-                    label: 'Reference',
-                    bg: AppColors.cameraSurfaceOverlay,
-                    borderColor: Colors.white24,
+                  // Top clipped layer: Reference shot revealed on the left side
+                  ClipRect(
+                    clipper: _LeftSplitClipper(width: splitX),
+                    child: Image.asset(
+                      pair.referenceAsset,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) =>
+                          Container(color: AppColors.surfaceSoft),
+                    ),
                   ),
-                ),
-                Positioned(
-                  right: 12,
-                  top: 12,
-                  child: _CompareSideTag(
-                    label: 'Recreated',
-                    bg: AppColors.success.withValues(alpha: 0.90),
-                    borderColor: AppColors.studioMint,
-                  ),
-                ),
 
-                if (hintText != null)
-                  Positioned(
-                    bottom: 10,
+                  // Corner badges
+                  const Positioned(
                     left: 12,
+                    top: 12,
+                    child: _CompareSideTag(
+                      label: 'Reference',
+                      bg: AppColors.cameraSurfaceOverlay,
+                      borderColor: Colors.white24,
+                    ),
+                  ),
+                  Positioned(
                     right: 12,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.cameraSurfaceOverlay,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.18),
+                    top: 12,
+                    child: _CompareSideTag(
+                      label: 'Recreated',
+                      bg: AppColors.success.withValues(alpha: 0.90),
+                      borderColor: AppColors.studioMint,
+                    ),
+                  ),
+
+                  if (hintText != null)
+                    Positioned(
+                      bottom: 10,
+                      left: 12,
+                      right: 12,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
                           ),
-                        ),
-                        child: Text(
-                          hintText!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
+                          decoration: BoxDecoration(
+                            color: AppColors.cameraSurfaceOverlay,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.18),
+                            ),
+                          ),
+                          child: Text(
+                            hintText!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
 
-                // Vertical wipe line and tactile drag handle
-                Positioned(
-                  left: splitX - 1.2,
-                  top: 0,
-                  bottom: 0,
-                  width: 2.4,
-                  child: const ColoredBox(color: Colors.white),
-                ),
-                Positioned(
-                  left: splitX - 19,
-                  top: h * 0.5 - 19,
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.primary, width: 2.0),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.25),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
+                  // Vertical wipe line and tactile drag handle
+                  Positioned(
+                    left: splitX - 1.2,
+                    top: 0,
+                    bottom: 0,
+                    width: 2.4,
+                    child: const ColoredBox(color: Colors.white),
+                  ),
+                  Positioned(
+                    left: splitX - 19,
+                    top: h * 0.5 - 19,
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.primary,
+                          width: 2.0,
                         ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.compare_arrows_rounded,
-                      size: 20,
-                      color: AppColors.primary,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.compare_arrows_rounded,
+                        size: 20,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
