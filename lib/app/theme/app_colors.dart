@@ -44,8 +44,11 @@ abstract final class AppColors {
   /// Crisp editorial hairline border (#E9DDD6).
   static const Color studioBorder = Color(0xFFE9DDD6);
 
-  /// Exact warm cream backdrop matching `assets/media/shotti_splash.mp4` (#F3EFE6).
-  static const Color splashVideoBg = Color(0xFFF3EFE6);
+  /// Exact warm studio cream backdrop tones sampled from `assets/media/shotti_splash.mp4`.
+  static const Color splashVideoBg = Color(0xFFEEECE2);
+  static const Color splashVideoBgTop = Color(0xFFEEE8DF);
+  static const Color splashVideoBgMid = Color(0xFFEFECDF);
+  static const Color splashVideoBgBottom = Color(0xFFF6F2EA);
 
   // --- Ink & Text Roles (WCAG AA Verified against #FFFBF7 & #FFFFFF) ---
 

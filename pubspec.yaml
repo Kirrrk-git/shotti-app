@@ -9,6 +9,7 @@ environment:
 dependencies:
   camera: ^0.12.1
   cloud_firestore: ^7.1.0
+  device_preview: ^3.0.0
   firebase_auth: ^7.0.1
   firebase_core: ^5.1.0
   flutter:
@@ -59,7 +60,8 @@ flutter:
           weight: 500
   assets:
     - assets/brand/
-    - assets/media/
+    - assets/media/shotti_splash_v2.mp4
+    - assets/media/shotti_splash_poster.png
     - assets/sample_references/
     - assets/recreation_pairs/
     - assets/demo_gallery/demo_botanical_shadow.jpg

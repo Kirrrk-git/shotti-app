@@ -374,6 +374,7 @@ class _ShottiMascotState extends State<ShottiMascot>
   late final AnimationController _snapController;
   Timer? _blinkTimer;
   bool _isPressed = false;
+  bool _reduceMotion = false;
 
   bool get _isTestEnv =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -398,6 +399,7 @@ class _ShottiMascotState extends State<ShottiMascot>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _reduceMotion = AppMotion.reduceMotion(context);
     _syncIdleLoops();
   }
 
@@ -410,15 +412,15 @@ class _ShottiMascotState extends State<ShottiMascot>
     if (oldWidget.shottiPose != widget.shottiPose ||
         oldWidget.state != widget.state) {
       final reduceMotion = AppMotion.reduceMotion(context);
+      _reduceMotion = reduceMotion;
       if (!reduceMotion && widget.animate && !_isTestEnv) {
-        _triggerSnap(withHaptic: false);
+        _triggerSnap(withHaptic: false, notifyTap: false);
       }
     }
   }
 
   void _syncIdleLoops() {
-    final reduceMotion = AppMotion.reduceMotion(context);
-    if (widget.animate && !reduceMotion && !_isTestEnv) {
+    if (widget.animate && !_reduceMotion && !_isTestEnv) {
       if (!_breathController.isAnimating) {
         _breathController.repeat();
       }
@@ -434,14 +436,14 @@ class _ShottiMascotState extends State<ShottiMascot>
   void _scheduleBlink() {
     _blinkTimer?.cancel();
     _blinkTimer = Timer.periodic(const Duration(milliseconds: 3400), (_) {
-      if (!mounted || AppMotion.reduceMotion(context)) return;
+      if (!mounted || _reduceMotion) return;
       _blinkController.forward(from: 0.0).then((_) {
         if (mounted) _blinkController.reverse();
       });
     });
   }
 
-  void _triggerSnap({bool withHaptic = true}) {
+  void _triggerSnap({bool withHaptic = true, bool notifyTap = true}) {
     if (withHaptic) {
       HapticFeedback.lightImpact();
     }
@@ -451,7 +453,9 @@ class _ShottiMascotState extends State<ShottiMascot>
         if (mounted) _blinkController.reverse();
       });
     }
-    widget.onTap?.call();
+    if (notifyTap) {
+      widget.onTap?.call();
+    }
   }
 
   @override

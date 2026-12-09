@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/core/widgets/app_error_view.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
@@ -57,12 +58,24 @@ CustomTransitionPage<void> _buildAppleSheetPage({
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/splash',
+    initialLocation: '/boot',
     debugLogDiagnostics: false,
     routes: [
+      GoRoute(
+        path: '/boot',
+        name: 'boot',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) => const NoTransitionPage<void>(
+          child: ColoredBox(color: AppColors.splashVideoBg),
+        ),
+      ),
+
       StatefulShellRoute(
-        builder: (context, state, navigationShell) {
-          return AppShell(navigationShell: navigationShell);
+        pageBuilder: (context, state, navigationShell) {
+          return _buildAppleSheetPage(
+            state: state,
+            child: AppShell(navigationShell: navigationShell),
+          );
         },
         navigatorContainerBuilder: (context, navigationShell, children) {
           return AppShellPager(
