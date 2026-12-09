@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
@@ -108,6 +109,12 @@ class _AuthModalSheetState extends ConsumerState<AuthModalSheet> {
         });
       }
     }
+  }
+
+  void _replayOnboarding() {
+    final GoRouter router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/onboarding');
   }
 
   @override
@@ -264,6 +271,15 @@ class _AuthModalSheetState extends ConsumerState<AuthModalSheet> {
                   variant: AppButtonVariant.secondary,
                   isFullWidth: true,
                   onPressed: _isLoading ? null : _continueAsGuest,
+                ),
+                const SizedBox(height: AppTheme.space4),
+                Center(
+                  child: TextButton.icon(
+                    key: const Key('auth_replay_onboarding_button'),
+                    onPressed: _isLoading ? null : _replayOnboarding,
+                    icon: const Icon(Icons.replay_rounded, size: 18),
+                    label: const Text('Replay onboarding'),
+                  ),
                 ),
               ],
             ),

@@ -12,9 +12,10 @@ import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/camera_screen.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/bottom_mode_carousel.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/camera_mode_bar.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/ghost_opacity_dock.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/horizon_level_overlay.dart';
-import 'package:shotti_app/features/camera/presentation/widgets/orbital_mode_dial.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/shutter_button.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/viewfinder_grid_overlay.dart';
 import 'package:shotti_app/features/review/domain/photo_filter.dart';
@@ -103,7 +104,7 @@ void main() {
 
   group('CameraScreen Widget Tests', () {
     testWidgets(
-      'Renders left-side Filters & Tools icons, Ghost/Outline OrbitalModeDial, plain Shutter, and collapsed drawers by default',
+      'Renders studio header, CameraModeBar, BottomModeCarousel, plain Shutter, and collapsed studio menu by default',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -126,23 +127,23 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byIcon(Icons.close_rounded), findsOneWidget);
-        expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
-        expect(find.byIcon(Icons.flash_off_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.chevron_left_rounded), findsOneWidget);
+        expect(find.text('Shotti'), findsOneWidget);
+        expect(find.byKey(const Key('camera_ratio_button')), findsOneWidget);
+        expect(find.byKey(const Key('camera_flash_button')), findsOneWidget);
         expect(
-          find.byKey(const Key('camera_filter_toggle_button')),
+          find.byKey(const Key('camera_zoom_cycle_button')),
           findsOneWidget,
         );
         expect(
-          find.byKey(const Key('camera_tools_toggle_button')),
+          find.byKey(const Key('camera_switch_lens_button')),
           findsOneWidget,
         );
 
-        expect(find.byType(OrbitalModeDial), findsOneWidget);
-        expect(find.byKey(const Key('camera_dial_ghost')), findsOneWidget);
-        expect(find.byKey(const Key('camera_dial_outline')), findsOneWidget);
-
-        expect(find.byKey(const Key('camera_filter_warm_film')), findsNothing);
+        expect(find.byType(CameraModeBar), findsOneWidget);
+        expect(find.byType(BottomModeCarousel), findsOneWidget);
+        expect(find.byKey(const Key('camera_mode_ghost')), findsOneWidget);
+        expect(find.byKey(const Key('camera_mode_outline')), findsOneWidget);
         expect(find.byKey(const Key('camera_grid_button')), findsNothing);
 
         // Plain shutter contains no embedded icon
@@ -157,7 +158,7 @@ void main() {
     );
 
     testWidgets(
-      'Left Filters & Tools icons toggle compact horizontal drawers cleanly',
+      'BottomModeCarousel selects filters and studio menu toggles grid tools cleanly',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -186,14 +187,6 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tap left Filters icon
-        await tester.tap(find.byKey(const Key('camera_filter_toggle_button')));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('camera_filter_warm_film')),
-          findsOneWidget,
-        );
-
         await tester.tap(find.byKey(const Key('camera_filter_warm_film')));
         await tester.pumpAndSettle();
         expect(
@@ -201,25 +194,24 @@ void main() {
           PhotoFilterPreset.warmFilm,
         );
 
-        // Tap left Tools icon -> swaps straight to Tools bar
-        await tester.tap(find.byKey(const Key('camera_tools_toggle_button')));
+        // Open studio menu sheet and toggle Grid overlay
+        await tester.tap(find.byKey(const Key('camera_ratio_button')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('camera_filter_warm_film')), findsNothing);
         expect(find.byKey(const Key('camera_grid_button')), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('camera_grid_button')));
         await tester.pumpAndSettle();
         expect(find.byType(ViewfinderGridOverlay), findsOneWidget);
 
-        // Tap Tools again -> closes drawer cleanly
-        await tester.tap(find.byKey(const Key('camera_tools_toggle_button')));
+        // Tap studio menu button again -> closes menu cleanly
+        await tester.tap(find.byKey(const Key('camera_ratio_button')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('camera_grid_button')), findsNothing);
       },
     );
 
     testWidgets(
-      'OrbitalModeDial drags and taps smoothly between Ghost and Outline modes',
+      'CameraModeBar drags and taps smoothly between Ghost and Outline modes',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -256,9 +248,9 @@ void main() {
           OverlayDisplayMode.ghost,
         );
 
-        // Drag dial left -> Outline
+        // Drag mode bar left -> Outline
         await tester.drag(
-          find.byKey(const Key('camera_mode_dial')),
+          find.byKey(const Key('camera_mode_bar')),
           const Offset(-80, 0),
         );
         await tester.pumpAndSettle();
@@ -271,7 +263,7 @@ void main() {
         );
 
         // Tap Ghost -> back to Ghost
-        await tester.tap(find.byKey(const Key('camera_dial_ghost')));
+        await tester.tap(find.byKey(const Key('camera_mode_ghost')));
         await tester.pumpAndSettle();
         expect(
           capturedRef
@@ -385,7 +377,7 @@ void main() {
           find.byKey(const Key('camera_remove_guide_pill_button')),
           findsOneWidget,
         );
-        await tester.tap(find.byKey(const Key('camera_tools_toggle_button')));
+        await tester.tap(find.byKey(const Key('camera_ratio_button')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('camera_lock_button')), findsOneWidget);
         expect(find.byKey(const Key('camera_peek_button')), findsNothing);

@@ -59,7 +59,7 @@ void main() {
     });
 
     testWidgets(
-      'HomeScreen shows sculpted split preview studio without generic vanity stats',
+      'HomeScreen shows editorial studio header, stories strip, and social recreation feed',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -68,16 +68,18 @@ void main() {
         await tester.pumpWidget(wrapScreen(const HomeScreen()));
         await tester.pumpAndSettle();
 
-        expect(find.text('shotti'), findsOneWidget);
-        expect(find.text('Morning Espresso Flatlay'), findsOneWidget);
-        expect(find.text('Open Camera Guide'), findsOneWidget);
-        expect(find.text('Swap Ref'), findsOneWidget);
-        expect(find.text('Challenges'), findsOneWidget);
-        expect(find.text('Frame next'), findsOneWidget);
-        expect(find.text('Week 14 · Golden Backlight'), findsOneWidget);
-        expect(find.text('2 days left'), findsOneWidget);
+        expect(find.text('Local Guest'), findsOneWidget);
+        expect(find.text('Add story'), findsOneWidget);
+        expect(find.byKey(const Key('home_search_button')), findsOneWidget);
+        expect(
+          find.byKey(const Key('home_notifications_button')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('home_profile_button')), findsOneWidget);
+        expect(find.text('Aira Lin'), findsOneWidget);
+        expect(find.text('Mika Tan'), findsOneWidget);
 
-        // Unnecessary eyebrows, telemetry badges, and vanity counts stay excluded
+        // Unnecessary eyebrows and legacy telemetry badges stay excluded
         expect(find.text('ACTIVE SCENE · CAFE STUDY'), findsNothing);
         expect(find.text('REF · 4:5'), findsNothing);
         expect(find.textContaining('GHOST '), findsNothing);
@@ -97,7 +99,7 @@ void main() {
     );
 
     testWidgets(
-      'ExploreScreen shows Pinterest-style below-image titles, 3-dot menu without See more, and heart reacts',
+      'ExploreScreen shows Search studio header, burger menu, category pills, and heart reacts',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -106,13 +108,15 @@ void main() {
         await tester.pumpWidget(wrapScreen(const ExploreScreen()));
         await tester.pumpAndSettle();
 
-        expect(find.text('Explore'), findsOneWidget);
-        expect(find.text('Import'), findsOneWidget);
+        expect(find.text('Search'), findsOneWidget);
+        expect(
+          find.byKey(const Key('search_burger_menu_button')),
+          findsOneWidget,
+        );
         expect(find.text('All'), findsOneWidget);
         expect(find.text('Portrait'), findsOneWidget);
         expect(find.text('Aesthetic'), findsOneWidget);
         expect(find.text('Looks'), findsOneWidget);
-        expect(find.textContaining('Saved ('), findsOneWidget);
         expect(find.text('Rose Garden Sunlight'), findsOneWidget);
 
         // Aspect ratio badges removed from cards
@@ -120,15 +124,21 @@ void main() {
         expect(find.text('3:4'), findsNothing);
         expect(find.text('1:1'), findsNothing);
 
-        // Heart react counts restored per Explore photo card
+        // Burger menu exposes Saved Lookbook & Reset actions cleanly
+        await tester.tap(find.byKey(const Key('search_burger_menu_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Saved Lookbook'), findsOneWidget);
+        await tester.tap(find.text('Reset Search & Filters'));
+        await tester.pumpAndSettle();
+
+        // Heart react counts remain responsive
         expect(find.text('12.4K'), findsOneWidget);
         expect(find.text('8.7K'), findsOneWidget);
-        expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.favorite_rounded), findsNothing);
 
-        // Tapping an unliked photo heart toggles it to active filled state
         await tester.tap(find.byIcon(Icons.favorite_border_rounded).first);
         await tester.pump();
-        expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(2));
+        expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
 
         // 3-dot Pinterest menu opens relevant actions without redundant "See more"
         expect(find.byIcon(Icons.more_horiz_rounded), findsWidgets);
@@ -229,7 +239,7 @@ void main() {
     );
 
     testWidgets(
-      'ProfileGalleryScreen renders horizontal handle header and pair grid',
+      'ProfileGalleryScreen renders horizontal handle header and 3-tab media grid',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -242,13 +252,13 @@ void main() {
         expect(find.text('@local_studio'), findsOneWidget);
         expect(find.text('Local Guest'), findsOneWidget);
         expect(find.text('Edit Profile'), findsOneWidget);
-        expect(find.textContaining('Creations ·'), findsOneWidget);
-        expect(find.textContaining('Saved Refs ·'), findsOneWidget);
-        expect(find.text('Café Table'), findsOneWidget);
+        expect(find.text('Creations'), findsOneWidget);
+        expect(find.text('Collections'), findsOneWidget);
+        expect(find.text('Saved'), findsOneWidget);
 
-        await tester.tap(find.textContaining('Saved Refs ·'));
+        await tester.tap(find.text('Saved'));
         await tester.pumpAndSettle();
-        expect(find.text('Rose Garden Sunlight'), findsOneWidget);
+        expect(find.text('No saved references yet'), findsOneWidget);
       },
     );
 
@@ -270,10 +280,14 @@ void main() {
         ),
       );
 
-      expect(find.byIcon(Icons.home_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.explore_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.flag_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.flag_outlined), findsOneWidget);
+      expect(find.byType(StudioNavIcon), findsNWidgets(6));
+      expect(
+        find.descendant(
+          of: find.byType(StudioNavIcon),
+          matching: find.byType(CustomPaint),
+        ),
+        findsNWidgets(6),
+      );
     });
 
     testWidgets(
@@ -304,9 +318,7 @@ void main() {
             .width;
         expect(homeRenderWidth, lessThanOrEqualTo(840.0));
         expect(
-          tester
-              .getSize(find.byKey(const Key('home_import_photo_button')))
-              .height,
+          tester.getSize(find.byKey(const Key('home_search_button'))).height,
           greaterThanOrEqualTo(48.0),
         );
 

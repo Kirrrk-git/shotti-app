@@ -26,18 +26,14 @@ void main() {
         await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
         await tester.pumpAndSettle();
 
-        expect(find.text('shotti'), findsOneWidget);
-        expect(find.text('Morning Espresso Flatlay'), findsOneWidget);
-        expect(find.text('Open Camera Guide'), findsOneWidget);
-        expect(find.text('Frame next'), findsOneWidget);
+        expect(find.text('Local Guest'), findsOneWidget);
+        expect(find.text('Add story'), findsOneWidget);
+        expect(find.byKey(const Key('home_search_button')), findsOneWidget);
 
         expect(find.byKey(const Key('nav_home')), findsOneWidget);
         expect(find.byKey(const Key('nav_explore')), findsOneWidget);
-        expect(find.byKey(const Key('nav_challenges')), findsNothing);
-        expect(find.byKey(const Key('nav_friends')), findsOneWidget);
+        expect(find.byKey(const Key('nav_challenges')), findsOneWidget);
         expect(find.byKey(const Key('nav_profile')), findsOneWidget);
-        expect(find.byKey(const Key('home_challenges_button')), findsOneWidget);
-        expect(find.byKey(const Key('home_profile_button')), findsOneWidget);
         expect(find.byKey(const Key('nav_capture')), findsOneWidget);
         expect(
           find.descendant(
@@ -67,7 +63,7 @@ void main() {
       });
     });
 
-    testWidgets('Navigates across 4 dock tabs and dedicated Challenges route', (
+    testWidgets('Navigates across 4 dock tabs and Search route', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -78,33 +74,35 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('nav_explore')));
-      await tester.pumpAndSettle();
-      expect(find.text('Portrait'), findsOneWidget);
-      expect(find.textContaining('Saved ('), findsOneWidget);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('Discover'), findsWidgets);
 
-      await tester.tap(find.byKey(const Key('nav_friends')));
-      await tester.pumpAndSettle();
-      expect(find.text('Add Story'), findsOneWidget);
-      expect(find.byKey(const Key('friends_add_button')), findsOneWidget);
-
-      // Dedicated Challenges screen reachable from Friends header
-      await tester.tap(find.byKey(const Key('friends_challenges_shortcut')));
-      await tester.pumpAndSettle();
-      expect(find.text('Challenges'), findsWidgets);
-      expect(find.text('Shoot Entry'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.chevron_left_rounded));
-      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav_challenges')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byKey(const Key('challenges_create_button')), findsOneWidget);
+      expect(find.text('Golden Backlight & Long Shadows'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_profile')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
       expect(find.text('Local Guest'), findsOneWidget);
       expect(find.text('Edit Profile'), findsOneWidget);
-      expect(find.textContaining('Creations ·'), findsOneWidget);
-      expect(find.textContaining('Saved Refs ·'), findsOneWidget);
+      expect(find.text('Creations'), findsOneWidget);
+      expect(find.text('Collections'), findsOneWidget);
+      expect(find.text('Saved'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav_home')));
-      await tester.pumpAndSettle();
-      expect(find.text('Morning Espresso Flatlay'), findsOneWidget);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('Add story'), findsOneWidget);
+
+      // Search route opens ExploreScreen with Saved Lookbook menu
+      await tester.tap(find.byKey(const Key('home_search_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('Search'), findsOneWidget);
     });
 
     testWidgets(
@@ -126,9 +124,9 @@ void main() {
         final PageView pageViewAfterSmall = tester.widget(pagerFinder);
         expect(pageViewAfterSmall.controller?.page?.round(), 0);
 
-        // Large intentional swipe (> 50% viewport width) advances Home -> Explore
+        // Large intentional swipe (> 50% viewport width) advances Home -> Discover
         await tester.drag(pagerFinder, const Offset(-230, 0));
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500));
         final PageView pageViewAfterBig = tester.widget(pagerFinder);
         expect(pageViewAfterBig.controller?.page?.round(), 1);
       },
@@ -169,28 +167,25 @@ void main() {
 
         await tester.tap(find.byIcon(Icons.chevron_left_rounded));
         await tester.pumpAndSettle();
-        expect(find.text('Open Camera Guide'), findsOneWidget);
+        expect(find.text('Add story'), findsOneWidget);
       },
     );
 
-    testWidgets(
-      'Hero Open Camera Guide button on Home screen opens camera route',
-      (tester) async {
-        tester.view.physicalSize = const Size(390, 844);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets('Home Search action opens Explore search studio', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
 
-        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
-        await tester.pumpAndSettle();
+      await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('home_start_shooting_button')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.byKey(const Key('home_search_button')));
+      await tester.pumpAndSettle();
 
-        expect(find.byType(CameraScreen), findsOneWidget);
-        expect(find.byType(BottomModeCarousel), findsOneWidget);
-      },
-    );
+      expect(find.text('Search'), findsOneWidget);
+    });
 
     testWidgets('Adapts to wide screens using 4-tab NavigationRail', (
       tester,
@@ -204,8 +199,8 @@ void main() {
 
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Explore'), findsOneWidget);
-      expect(find.text('Friends'), findsOneWidget);
+      expect(find.text('Discover'), findsOneWidget);
+      expect(find.text('Challenges'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
       expect(find.byTooltip('Start Recreating'), findsOneWidget);
     });
@@ -224,23 +219,30 @@ void main() {
         await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
         await tester.pumpAndSettle();
 
-        expect(find.text('Open Camera Guide'), findsOneWidget);
+        expect(find.text('Add story'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('nav_explore')));
-        await tester.pumpAndSettle();
-        expect(find.text('Portrait'), findsWidgets);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+        expect(find.text('Discover'), findsWidgets);
 
-        await tester.tap(find.byKey(const Key('nav_friends')));
-        await tester.pumpAndSettle();
-        expect(find.text('Add Story'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('nav_challenges')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+        expect(
+          find.byKey(const Key('challenges_create_button')),
+          findsOneWidget,
+        );
 
         await tester.tap(find.byKey(const Key('nav_profile')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
         expect(find.text('Edit Profile'), findsOneWidget);
 
         await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.text('Open Camera Guide'), findsOneWidget);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+        expect(find.text('Add story'), findsOneWidget);
       },
     );
 
@@ -263,7 +265,7 @@ void main() {
         for (final keyName in const [
           'nav_home',
           'nav_explore',
-          'nav_friends',
+          'nav_challenges',
           'nav_profile',
         ]) {
           final rect = tester.getRect(find.byKey(Key(keyName)));
@@ -288,16 +290,16 @@ void main() {
         final exploreCenter = tester
             .getCenter(find.byKey(const Key('nav_explore')))
             .dx;
-        final friendsCenter = tester
-            .getCenter(find.byKey(const Key('nav_friends')))
+        final challengesCenter = tester
+            .getCenter(find.byKey(const Key('nav_challenges')))
             .dx;
         final profileCenter = tester
             .getCenter(find.byKey(const Key('nav_profile')))
             .dx;
         expect(exploreCenter, lessThan(fabRect.left));
-        expect(friendsCenter, greaterThan(fabRect.right));
+        expect(challengesCenter, greaterThan(fabRect.right));
         expect(homeCenter + profileCenter, closeTo(390.0, 1.0));
-        expect(exploreCenter + friendsCenter, closeTo(390.0, 1.0));
+        expect(exploreCenter + challengesCenter, closeTo(390.0, 1.0));
       },
     );
 

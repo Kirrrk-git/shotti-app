@@ -92,7 +92,8 @@ void main() {
         await tester.tap(find.text('Explore studio home instead'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Open Camera Guide'), findsOneWidget);
+        expect(find.text('Local Guest'), findsOneWidget);
+        expect(find.byKey(const Key('home_search_button')), findsOneWidget);
 
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getBool('has_completed_onboarding'), isTrue);
@@ -139,6 +140,47 @@ void main() {
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
         expect(find.text('Ready to shoot'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Settings modal exposes Replay onboarding link below Continue as Guest',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'has_completed_onboarding': true,
+        });
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nav_profile')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byIcon(Icons.settings_outlined));
+        await tester.pumpAndSettle();
+
+        final guestFinder = find.text('Continue as Guest');
+        final replayFinder = find.byKey(
+          const Key('auth_replay_onboarding_button'),
+        );
+        expect(guestFinder, findsOneWidget);
+        expect(replayFinder, findsOneWidget);
+        expect(find.text('Replay onboarding'), findsOneWidget);
+        expect(
+          tester.getTopLeft(replayFinder).dy,
+          greaterThan(tester.getTopLeft(guestFinder).dy),
+        );
+
+        await tester.ensureVisible(replayFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(replayFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Frame. Share. Match.'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

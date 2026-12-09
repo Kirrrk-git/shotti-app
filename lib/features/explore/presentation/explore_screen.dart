@@ -86,119 +86,121 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppTheme.radiusLarge),
-            ),
+        return Material(
+          color: AppColors.surface,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusLarge),
           ),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          clipBehavior: Clip.antiAlias,
           child: SafeArea(
             top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.divider,
-                      borderRadius: BorderRadius.circular(2),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.divider,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Search & Studio Menu',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                  const SizedBox(height: 16),
+                  Text(
+                    'Search & Studio Menu',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.bookmark_outline_rounded,
-                    color: AppColors.primary,
+                  const SizedBox(height: 8),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.bookmark_outline_rounded,
+                      color: AppColors.primary,
+                    ),
+                    title: const Text('Saved Lookbook'),
+                    subtitle: const Text('Filter references you bookmarked'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      setState(() => _selectedCategory = 'Saved');
+                    },
                   ),
-                  title: const Text('Saved Lookbook'),
-                  subtitle: const Text('Filter references you bookmarked'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(sheetCtx).pop();
-                    setState(() => _selectedCategory = 'Saved');
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.people_outline_rounded,
-                    color: AppColors.primary,
+                  const Divider(height: 1),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.people_outline_rounded,
+                      color: AppColors.primary,
+                    ),
+                    title: const Text('Friends & Community'),
+                    subtitle: const Text('See friend shots and suggestions'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      context.push('/friends');
+                    },
                   ),
-                  title: const Text('Friends & Community'),
-                  subtitle: const Text('See friend shots and suggestions'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(sheetCtx).pop();
-                    context.push('/friends');
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.camera_alt_outlined,
-                    color: AppColors.primary,
+                  const Divider(height: 1),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.camera_alt_outlined,
+                      color: AppColors.primary,
+                    ),
+                    title: const Text('Open Camera Studio'),
+                    subtitle: const Text('Start shooting with live guides'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      context.push('/capture');
+                    },
                   ),
-                  title: const Text('Open Camera Studio'),
-                  subtitle: const Text('Start shooting with live guides'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(sheetCtx).pop();
-                    context.push('/capture');
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.refresh_rounded,
-                    color: AppColors.textPrimary,
+                  const Divider(height: 1),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.refresh_rounded,
+                      color: AppColors.textPrimary,
+                    ),
+                    title: const Text('Reset Search & Filters'),
+                    subtitle: const Text('Show all categories and clear query'),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      _searchController.clear();
+                      setState(() {
+                        _selectedCategory = 'All';
+                        _searchQuery = '';
+                      });
+                    },
                   ),
-                  title: const Text('Reset Search & Filters'),
-                  subtitle: const Text('Show all categories and clear query'),
-                  onTap: () {
-                    Navigator.of(sheetCtx).pop();
-                    _searchController.clear();
-                    setState(() {
-                      _selectedCategory = 'All';
-                      _searchQuery = '';
-                    });
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.person_outline_rounded,
-                    color: AppColors.textPrimary,
+                  const Divider(height: 1),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.person_outline_rounded,
+                      color: AppColors.textPrimary,
+                    ),
+                    title: const Text('Account & Cloud Sync'),
+                    subtitle: const Text('Manage Shotti profile and backup'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      AuthModalSheet.show(context);
+                    },
                   ),
-                  title: const Text('Account & Cloud Sync'),
-                  subtitle: const Text('Manage Shotti profile and backup'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(sheetCtx).pop();
-                    AuthModalSheet.show(context);
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );

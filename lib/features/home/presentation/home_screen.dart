@@ -707,6 +707,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             button: true,
             label: 'Open your profile',
             child: SpringPressable(
+              key: const Key('home_profile_button'),
               pressedScale: 0.94,
               onTap: () {
                 HapticFeedback.selectionClick();
@@ -878,10 +879,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget _buildStoriesStrip(BuildContext context) {
     final friends = DemoShowcaseCatalog.demoFriends;
     return SizedBox(
-      height: 104,
+      height: 112,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
         itemCount: friends.length + 1,
         separatorBuilder: (_, _) => const SizedBox(width: 14),
         itemBuilder: (context, index) {
