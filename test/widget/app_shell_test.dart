@@ -1,40 +1,142 @@
 import 'dart:ui' as ui;
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shotti_app/features/inbox/presentation/reference_inbox_controller.dart';
+
+import '../support/in_memory_inbox.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/app/app.dart';
+import 'package:shotti_app/features/camera/data/camera_service.dart';
+import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/camera_screen.dart';
-import 'package:shotti_app/features/camera/presentation/widgets/bottom_mode_carousel.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/reference_shutter_deck.dart';
 import 'package:shotti_app/features/explore/data/demo_showcase_catalog.dart';
+import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
+import 'package:shotti_app/features/recreations/domain/recreation_repository.dart';
+import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
+
+class _ShellFakeCameraService implements BaseCameraService {
+  @override
+  CameraController? get controller => null;
+  @override
+  bool get isInitialized => true;
+  @override
+  Future<List<CameraDescription>> getAvailableCameras() async => const [
+    CameraDescription(
+      name: 'back_cam',
+      lensDirection: CameraLensDirection.back,
+      sensorOrientation: 90,
+    ),
+  ];
+  @override
+  Future<void> initializeCamera(CameraDescription description) async {}
+  @override
+  Future<void> setFlashMode(FlashMode mode) async {}
+  @override
+  Future<double> getMinZoomLevel() async => 1.0;
+  @override
+  Future<double> getMaxZoomLevel() async => 4.0;
+  @override
+  Future<void> setZoomLevel(double zoom) async {}
+  @override
+  Future<double> getMinExposureOffset() async => -2.0;
+  @override
+  Future<double> getMaxExposureOffset() async => 2.0;
+  @override
+  Future<double> setExposureOffset(double offset) async => offset;
+  @override
+  Future<void> setExposureMode(ExposureMode mode) async {}
+  @override
+  Future<void> setExposurePoint(Offset? point) async {}
+  @override
+  Future<void> setFocusMode(FocusMode mode) async {}
+  @override
+  Future<void> setFocusPoint(Offset? point) async {}
+  @override
+  Future<XFile> takePicture() async => XFile('/tmp/test_captured.jpg');
+  @override
+  Future<void> dispose() async {}
+}
+
+class _ShellEmptyRecreationRepository implements RecreationRepository {
+  @override
+  Future<void> deleteRecreation(String id) async {}
+  @override
+  Future<RecreationPair?> getRecreationById(String id) async => null;
+  @override
+  Future<int> getRecreationCount() async => 0;
+  @override
+  Future<List<RecreationPair>> getRecentRecreations({int limit = 20}) async =>
+      const [];
+  @override
+  Future<void> saveRecreation(RecreationPair pair) async {}
+}
+
+Widget _buildTestApp() {
+  return ProviderScope(
+    overrides: [
+      cameraServiceProvider.overrideWithValue(_ShellFakeCameraService()),
+      referenceInboxRepositoryProvider.overrideWithValue(
+        InMemoryReferenceInboxRepository(),
+      ),
+      recreationRepositoryProvider.overrideWithValue(
+        _ShellEmptyRecreationRepository(),
+      ),
+    ],
+    child: const ShottiApp(),
+  );
+}
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({'has_completed_onboarding': true});
   });
 
-  group('AppShell & Navigation Flow Tests', () {
+  group('Option A AppShell & Navigation Flow Tests', () {
     testWidgets(
-      'App renders Home studio with 4 floating dock tabs + camera orb',
+      'App renders Studio workbench with 3 + Camera dock and zero horizontal PageView swipe',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() => tester.view.resetPhysicalSize());
 
-        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpWidget(_buildTestApp());
         await tester.pumpAndSettle();
 
-        expect(find.text('Local Guest'), findsOneWidget);
-        expect(find.text('Add story'), findsOneWidget);
-        expect(find.byKey(const Key('home_search_button')), findsOneWidget);
+        expect(find.text('shotti'), findsOneWidget);
+        expect(find.byKey(const Key('studio_account_button')), findsOneWidget);
+        expect(find.text('Ready to Shoot'), findsOneWidget);
+        expect(find.text('Your Recreations'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Starter Reference Pack'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Starter Reference Pack'), findsOneWidget);
 
-        expect(find.byKey(const Key('nav_home')), findsOneWidget);
-        expect(find.byKey(const Key('nav_explore')), findsOneWidget);
-        expect(find.byKey(const Key('nav_challenges')), findsOneWidget);
-        expect(find.byKey(const Key('nav_profile')), findsOneWidget);
+        // Legacy social chrome stays excluded
+        expect(find.text('Add story'), findsNothing);
+        expect(find.text('Followers'), findsNothing);
+        expect(find.text('Following'), findsNothing);
+        expect(find.text('2.2K'), findsNothing);
+        expect(find.text('3w streak'), findsNothing);
+        expect(find.text('12.3k'), findsNothing);
+
+        // Option A dock: Studio · References · [Camera] · Together
+        expect(find.byKey(const Key('nav_studio')), findsOneWidget);
+        expect(find.byKey(const Key('nav_references')), findsOneWidget);
         expect(find.byKey(const Key('nav_capture')), findsOneWidget);
+        expect(find.byKey(const Key('nav_together')), findsOneWidget);
+        expect(find.byKey(const Key('app_shell_pager')), findsNothing);
+        expect(find.byKey(const Key('nav_home')), findsNothing);
+        expect(find.byKey(const Key('nav_explore')), findsNothing);
+        expect(find.byKey(const Key('nav_challenges')), findsNothing);
+        expect(find.byKey(const Key('nav_profile')), findsNothing);
         expect(
           find.descendant(
             of: find.byKey(const Key('nav_capture')),
@@ -63,96 +165,63 @@ void main() {
       });
     });
 
-    testWidgets('Navigates across 4 dock tabs and Search route', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('nav_explore')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(find.text('Discover'), findsWidgets);
-
-      await tester.tap(find.byKey(const Key('nav_challenges')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(find.byKey(const Key('challenges_create_button')), findsOneWidget);
-      expect(find.text('Golden Backlight & Long Shadows'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('nav_profile')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(find.text('Local Guest'), findsOneWidget);
-      expect(find.text('Edit Profile'), findsOneWidget);
-      expect(find.text('Creations'), findsOneWidget);
-      expect(find.text('Collections'), findsOneWidget);
-      expect(find.text('Saved'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('nav_home')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(find.text('Add story'), findsOneWidget);
-
-      // Search route opens ExploreScreen with Saved Lookbook menu
-      await tester.tap(find.byKey(const Key('home_search_button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(find.text('Search'), findsOneWidget);
-    });
-
     testWidgets(
-      'Requires a big intentional horizontal swipe to change top-level pages',
+      'Navigates across Studio, References, Together, and Account & Settings sheet',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() => tester.view.resetPhysicalSize());
 
-        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpWidget(_buildTestApp());
         await tester.pumpAndSettle();
 
-        final pagerFinder = find.byKey(const Key('app_shell_pager'));
-        expect(pagerFinder, findsOneWidget);
-
-        // Small horizontal drag (~90px < 38% viewport width) must stay on Home
-        await tester.drag(pagerFinder, const Offset(-90, 0));
+        await tester.tap(find.byKey(const Key('nav_references')));
         await tester.pumpAndSettle();
-        final PageView pageViewAfterSmall = tester.widget(pagerFinder);
-        expect(pageViewAfterSmall.controller?.page?.round(), 0);
+        expect(find.text('Search poses, lighting, cafés'), findsOneWidget);
 
-        // Large intentional swipe (> 50% viewport width) advances Home -> Discover
-        await tester.drag(pagerFinder, const Offset(-230, 0));
-        await tester.pump(const Duration(milliseconds: 500));
-        final PageView pageViewAfterBig = tester.widget(pagerFinder);
-        expect(pageViewAfterBig.controller?.page?.round(), 1);
+        await tester.tap(find.byKey(const Key('nav_together')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('together_create_challenge_button')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Golden Hour Shadow Study'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('nav_studio')));
+        await tester.pumpAndSettle();
+        expect(find.text('Your Recreations'), findsOneWidget);
+
+        // Account & Settings sheet exposes "Launch directly to Camera" & "Replay onboarding"
+        await tester.tap(find.byKey(const Key('studio_account_button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('studio_account_sheet')), findsOneWidget);
+        expect(
+          find.byKey(const Key('settings_launch_to_camera_switch')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('settings_replay_onboarding_button')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const Key('settings_launch_to_camera_switch')),
+        );
+        await tester.pumpAndSettle();
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool('launch_directly_to_camera'), isTrue);
       },
     );
 
-    testWidgets('Home profile avatar navigates to Profile tab', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('home_profile_button')));
-      await tester.pumpAndSettle();
-      expect(find.text('Edit Profile'), findsOneWidget);
-    });
-
     testWidgets(
-      'Prominent Capture button navigates to camera viewfinder route',
+      'Prominent Capture orb navigates to CameraScreen and Back returns to Studio',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() => tester.view.resetPhysicalSize());
 
-        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpWidget(_buildTestApp());
         await tester.pumpAndSettle();
 
         final captureFinder = find.byKey(const Key('nav_capture'));
@@ -163,50 +232,34 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         expect(find.byType(CameraScreen), findsOneWidget);
-        expect(find.byType(BottomModeCarousel), findsOneWidget);
+        expect(find.byType(ReferenceShutterDeck), findsOneWidget);
 
-        await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+        await tester.tap(find.byKey(const Key('camera_back_button')));
         await tester.pumpAndSettle();
-        expect(find.text('Add story'), findsOneWidget);
+        expect(find.text('Your Recreations'), findsOneWidget);
       },
     );
 
-    testWidgets('Home Search action opens Explore search studio', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'Adapts to wide screens using 3-tab NavigationRail + Camera FAB',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(_buildTestApp());
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('home_search_button')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Search'), findsOneWidget);
-    });
-
-    testWidgets('Adapts to wide screens using 4-tab NavigationRail', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1200, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(NavigationRail), findsOneWidget);
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Discover'), findsOneWidget);
-      expect(find.text('Challenges'), findsOneWidget);
-      expect(find.text('Profile'), findsOneWidget);
-      expect(find.byTooltip('Start Recreating'), findsOneWidget);
-    });
+        expect(find.byType(NavigationRail), findsOneWidget);
+        expect(find.text('Studio'), findsOneWidget);
+        expect(find.text('References'), findsOneWidget);
+        expect(find.text('Together'), findsOneWidget);
+        expect(find.byTooltip('Start Recreating'), findsOneWidget);
+      },
+    );
 
     testWidgets(
-      'Renders without overflow at compact 360px width and 1.3x text scale and PopScope returns to Home',
+      'Renders without overflow at compact 360px width and 1.3x text scale and PopScope returns to Studio',
       (tester) async {
         tester.view.physicalSize = const Size(360, 640);
         tester.view.devicePixelRatio = 1.0;
@@ -216,57 +269,56 @@ void main() {
           tester.platformDispatcher.clearTextScaleFactorTestValue();
         });
 
-        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpWidget(_buildTestApp());
         await tester.pumpAndSettle();
 
-        expect(find.text('Add story'), findsOneWidget);
+        expect(find.text('shotti'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Your Recreations'),
+          180,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Your Recreations'), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-        await tester.tap(find.byKey(const Key('nav_explore')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 450));
-        expect(find.text('Discover'), findsWidgets);
+        await tester.tap(find.byKey(const Key('nav_references')));
+        await tester.pumpAndSettle();
+        expect(find.text('Search poses, lighting, cafés'), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-        await tester.tap(find.byKey(const Key('nav_challenges')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 450));
+        await tester.tap(find.byKey(const Key('nav_together')));
+        await tester.pumpAndSettle();
         expect(
-          find.byKey(const Key('challenges_create_button')),
+          find.byKey(const Key('together_create_challenge_button')),
           findsOneWidget,
         );
-
-        await tester.tap(find.byKey(const Key('nav_profile')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 450));
-        expect(find.text('Edit Profile'), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
         await tester.binding.handlePopRoute();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 450));
-        expect(find.text('Add story'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.text('Your Recreations'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'Notched bottom nav bar spans full width, centers 58dp FAB, and meets 48dp touch targets',
+      'Option A Floating Blush Studio Pill places 3 symmetric tabs left of the 58dp Camera orb and meets 48dp touch targets',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() => tester.view.resetPhysicalSize());
 
-        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpWidget(_buildTestApp());
         await tester.pumpAndSettle();
 
-        final fabRect = tester.getRect(find.byKey(const Key('nav_capture')));
-        expect(fabRect.width, 58.0);
-        expect(fabRect.height, 58.0);
-        expect(fabRect.center.dx, closeTo(195.0, 0.5));
-        expect(fabRect.bottom, lessThan(844.0));
+        final orbRect = tester.getRect(find.byKey(const Key('nav_capture')));
+        expect(orbRect.width, 58.0);
+        expect(orbRect.height, 58.0);
+        expect(orbRect.bottom, lessThan(844.0));
 
         for (final keyName in const [
-          'nav_home',
-          'nav_explore',
-          'nav_challenges',
-          'nav_profile',
+          'nav_studio',
+          'nav_references',
+          'nav_together',
         ]) {
           final rect = tester.getRect(find.byKey(Key(keyName)));
           expect(
@@ -279,32 +331,27 @@ void main() {
             greaterThanOrEqualTo(48.0),
             reason: '$keyName must meet 48dp min touch target width',
           );
-          // FAB crown must protrude higher than the tab row
-          expect(fabRect.top, lessThan(rect.top));
         }
 
-        // Tabs symmetrically flank the center FAB
-        final homeCenter = tester
-            .getCenter(find.byKey(const Key('nav_home')))
+        // Ordering left to right: Studio -> References -> Together -> [Detached Camera Orb]
+        final studioDx = tester
+            .getCenter(find.byKey(const Key('nav_studio')))
             .dx;
-        final exploreCenter = tester
-            .getCenter(find.byKey(const Key('nav_explore')))
+        final refsDx = tester
+            .getCenter(find.byKey(const Key('nav_references')))
             .dx;
-        final challengesCenter = tester
-            .getCenter(find.byKey(const Key('nav_challenges')))
+        final togetherDx = tester
+            .getCenter(find.byKey(const Key('nav_together')))
             .dx;
-        final profileCenter = tester
-            .getCenter(find.byKey(const Key('nav_profile')))
-            .dx;
-        expect(exploreCenter, lessThan(fabRect.left));
-        expect(challengesCenter, greaterThan(fabRect.right));
-        expect(homeCenter + profileCenter, closeTo(390.0, 1.0));
-        expect(exploreCenter + challengesCenter, closeTo(390.0, 1.0));
+        final orbDx = orbRect.center.dx;
+        expect(studioDx, lessThan(refsDx));
+        expect(refsDx, lessThan(togetherDx));
+        expect(togetherDx, lessThan(orbDx));
       },
     );
 
     testWidgets(
-      'Notched bottom nav bar extends cleanly for bottom viewPadding safe area',
+      'Option A bottom dock extends cleanly above bottom viewPadding safe area',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -314,14 +361,13 @@ void main() {
           tester.view.resetViewPadding();
         });
 
-        await tester.pumpWidget(const ProviderScope(child: ShottiApp()));
+        await tester.pumpWidget(_buildTestApp());
         await tester.pumpAndSettle();
 
-        final fabRect = tester.getRect(find.byKey(const Key('nav_capture')));
-        final homeRect = tester.getRect(find.byKey(const Key('nav_home')));
-        // Labels/tabs must sit cleanly above the 34dp bottom safe-area inset
-        expect(homeRect.bottom, lessThanOrEqualTo(844.0 - 34.0));
-        expect(fabRect.top, lessThan(homeRect.top));
+        final orbRect = tester.getRect(find.byKey(const Key('nav_capture')));
+        final studioRect = tester.getRect(find.byKey(const Key('nav_studio')));
+        expect(studioRect.bottom, lessThanOrEqualTo(844.0 - 34.0));
+        expect(orbRect.bottom, lessThanOrEqualTo(844.0 - 34.0));
       },
     );
   });

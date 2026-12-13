@@ -7,8 +7,10 @@ import 'package:shotti_app/features/review/domain/photo_filter.dart';
 /// Supported viewfinder framing aspect ratios.
 enum CameraAspectRatio {
   full(label: 'Full', portraitAspectRatio: null),
-  ratio16x9(label: '16:9', portraitAspectRatio: 9.0 / 16.0),
-  ratio4x3(label: '4:3', portraitAspectRatio: 3.0 / 4.0),
+  matchRef(label: 'Auto', portraitAspectRatio: null),
+  ratio3x4(label: '3:4', portraitAspectRatio: 3.0 / 4.0),
+  ratio4x5(label: '4:5', portraitAspectRatio: 4.0 / 5.0),
+  ratio9x16(label: '9:16', portraitAspectRatio: 9.0 / 16.0),
   ratio1x1(label: '1:1', portraitAspectRatio: 1.0);
 
   const CameraAspectRatio({
@@ -34,10 +36,8 @@ class CameraState {
     this.selectedFilter = PhotoFilterPreset.original,
     this.aspectRatio = CameraAspectRatio.full,
     this.isGridEnabled = false,
-    this.isLevelerEnabled = true,
     this.isFlashOn = false,
     this.timerSeconds = 0,
-    this.deviceRollAngle = 0.0,
     this.zoomLevel = 1.0,
     this.minZoomLevel = 1.0,
     this.maxZoomLevel = 4.0,
@@ -80,17 +80,11 @@ class CameraState {
   /// Whether rule-of-thirds grid is displayed over the viewfinder.
   final bool isGridEnabled;
 
-  /// Whether accelerometer horizon level indicator is displayed.
-  final bool isLevelerEnabled;
-
   /// True when the camera flash / torch is turned on.
   final bool isFlashOn;
 
   /// Self-timer delay in seconds before capture (0, 3, or 10).
   final int timerSeconds;
-
-  /// Current device roll angle in degrees (-90 to +90).
-  final double deviceRollAngle;
 
   /// Active optical/digital zoom factor (1.0 = standard wide).
   final double zoomLevel;
@@ -132,8 +126,18 @@ class CameraState {
   /// Whether a reference image has been loaded.
   bool get hasReference => referenceImage != null;
 
-  /// Whether device is approximately level (within 1.5 degrees of level horizon).
-  bool get isLevel => deviceRollAngle.abs() <= 1.5;
+  /// Portrait viewfinder aspect ratio, resolving [CameraAspectRatio.matchRef]
+  /// dynamically from [referenceImage] when available.
+  double? get resolvedPortraitAspectRatio {
+    if (aspectRatio == CameraAspectRatio.matchRef) {
+      final ref = referenceImage;
+      if (ref == null || ref.aspectRatio <= 0) {
+        return null;
+      }
+      return ref.aspectRatio.clamp(0.45, 1.5).toDouble();
+    }
+    return aspectRatio.portraitAspectRatio;
+  }
 
   CameraState copyWith({
     bool? isInitialized,
@@ -147,10 +151,8 @@ class CameraState {
     PhotoFilterPreset? selectedFilter,
     CameraAspectRatio? aspectRatio,
     bool? isGridEnabled,
-    bool? isLevelerEnabled,
     bool? isFlashOn,
     int? timerSeconds,
-    double? deviceRollAngle,
     double? zoomLevel,
     double? minZoomLevel,
     double? maxZoomLevel,
@@ -176,10 +178,8 @@ class CameraState {
       selectedFilter: selectedFilter ?? this.selectedFilter,
       aspectRatio: aspectRatio ?? this.aspectRatio,
       isGridEnabled: isGridEnabled ?? this.isGridEnabled,
-      isLevelerEnabled: isLevelerEnabled ?? this.isLevelerEnabled,
       isFlashOn: isFlashOn ?? this.isFlashOn,
       timerSeconds: timerSeconds ?? this.timerSeconds,
-      deviceRollAngle: deviceRollAngle ?? this.deviceRollAngle,
       zoomLevel: zoomLevel ?? this.zoomLevel,
       minZoomLevel: minZoomLevel ?? this.minZoomLevel,
       maxZoomLevel: maxZoomLevel ?? this.maxZoomLevel,

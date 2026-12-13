@@ -40,7 +40,7 @@ abstract final class OnboardingShowcaseData {
     ),
     MatchedPhotoPair(
       id: 'challenge',
-      label: 'Challenges',
+      label: 'Outdoor Garden',
       referenceAsset: 'assets/demo_gallery/demo_floral_portrait.jpg',
       recreatedAsset: 'assets/recreation_pairs/recreated_floral_portrait.jpg',
       caption: 'Full-body pose and outdoor scene match',

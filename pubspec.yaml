@@ -25,7 +25,6 @@ dependencies:
   path: ^1.9.1
   path_drawing: ^1.0.1
   path_provider: ^2.1.6
-  sensors_plus: ^7.1.1
   share_plus: ^13.3.1
   shared_preferences: ^2.5.6
   sqflite: ^2.4.5
@@ -40,16 +39,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   fonts:
-    - family: Nunito
-      fonts:
-        - asset: assets/fonts/Nunito-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Nunito-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/Nunito-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/Nunito-ExtraBold.ttf
-          weight: 800
     - family: PlusJakartaSans
       fonts:
         - asset: assets/fonts/PlusJakartaSans-Regular.ttf

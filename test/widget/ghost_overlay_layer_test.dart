@@ -130,5 +130,83 @@ void main() {
         expect(find.byType(Opacity), findsWidgets);
       },
     );
+
+    testWidgets(
+      'Split mode renders draggable divider handle and REF/LIVE badges',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 800,
+                child: GhostOverlayLayer(
+                  reference: testReference,
+                  transform: const OverlayTransform(
+                    displayMode: OverlayDisplayMode.split,
+                  ),
+                  onOffsetDelta: (dx, dy) {},
+                  onScaleChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('camera_split_divider_handle')),
+          findsOneWidget,
+        );
+        expect(find.text('REF'), findsOneWidget);
+        expect(find.text('LIVE'), findsOneWidget);
+
+        await tester.drag(
+          find.byKey(const Key('camera_split_divider_handle')),
+          const Offset(60, 0),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Enforces IgnorePointer when locked and hides opacity when peeking live',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 800,
+                child: GhostOverlayLayer(
+                  reference: testReference,
+                  transform: const OverlayTransform(
+                    displayMode: OverlayDisplayMode.ghost,
+                    isLocked: true,
+                  ),
+                  isPeekingLive: true,
+                  onOffsetDelta: (dx, dy) {},
+                  onScaleChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final animatedOpacity = tester.widget<AnimatedOpacity>(
+          find.byType(AnimatedOpacity),
+        );
+        expect(animatedOpacity.opacity, 0.0);
+        expect(
+          find.descendant(
+            of: find.byType(GhostOverlayLayer),
+            matching: find.byType(IgnorePointer),
+          ),
+          findsWidgets,
+        );
+      },
+    );
   });
 }

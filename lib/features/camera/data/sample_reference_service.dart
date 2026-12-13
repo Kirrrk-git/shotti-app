@@ -42,7 +42,7 @@ class SampleReferenceService implements BaseSampleReferenceService {
       category: 'Architecture',
       description: 'Street perspective with leading lines and balanced vertical geometry.',
       assetPath: 'assets/sample_references/sample_architecture.jpg',
-      tips: 'Use the horizon leveler to keep vertical lines perpendicular.',
+      tips: 'Align camera framing to keep vertical lines perpendicular.',
       width: 896,
       height: 1200,
     ),

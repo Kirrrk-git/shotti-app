@@ -33,7 +33,7 @@ class RecreationCard extends StatelessWidget {
     final month = months[local.month - 1];
     final hour = local.hour.toString().padLeft(2, '0');
     final minute = local.minute.toString().padLeft(2, '0');
-    return '$month ${local.day}, ${local.year} • $hour:$minute';
+    return '$month ${local.day}, ${local.year}, $hour:$minute';
   }
 
   @override

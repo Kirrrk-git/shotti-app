@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 
-enum StudioNavTab { home, explore, challenges, friends, profile }
+enum StudioNavTab { studio, references, together }
 
 /// Minimalist studio navigation icons across mobile dock and wide rail.
 ///
@@ -16,11 +16,13 @@ class StudioNavIcon extends StatelessWidget {
     required this.tab,
     required this.isSelected,
     this.size = 24,
+    this.activeColor = AppColors.primary,
   });
 
   final StudioNavTab tab;
   final bool isSelected;
   final double size;
+  final Color activeColor;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +33,7 @@ class StudioNavIcon extends StatelessWidget {
         painter: _MinimalNavIconPainter(
           tab: tab,
           isSelected: isSelected,
-          activeColor: AppColors.textPrimary,
+          activeColor: activeColor,
           inactiveColor: AppColors.navInactive,
         ),
       ),
@@ -72,20 +74,14 @@ class _MinimalNavIconPainter extends CustomPainter {
       ..style = PaintingStyle.fill;
 
     switch (tab) {
-      case StudioNavTab.home:
+      case StudioNavTab.studio:
         _paintHome(canvas, w, h, thinStroke, solidFill);
         break;
-      case StudioNavTab.explore:
+      case StudioNavTab.references:
         _paintDiscoverCards(canvas, w, h, thinStroke, solidFill);
         break;
-      case StudioNavTab.challenges:
-        _paintChallenges(canvas, w, h, thinStroke, solidFill);
-        break;
-      case StudioNavTab.friends:
+      case StudioNavTab.together:
         _paintFriends(canvas, w, h, thinStroke, solidFill);
-        break;
-      case StudioNavTab.profile:
-        _paintProfile(canvas, w, h, thinStroke, solidFill);
         break;
     }
   }
@@ -226,79 +222,6 @@ class _MinimalNavIconPainter extends CustomPainter {
     }
   }
 
-  void _paintChallenges(
-    Canvas canvas,
-    double w,
-    double h,
-    Paint thinStroke,
-    Paint solidFill,
-  ) {
-    // Soft-edged minimalist trophy cup for Challenges.
-    final Path cup = Path()
-      ..moveTo(w * 0.31, h * 0.16)
-      ..lineTo(w * 0.69, h * 0.16)
-      ..quadraticBezierTo(w * 0.74, h * 0.16, w * 0.74, h * 0.22)
-      ..lineTo(w * 0.73, h * 0.38)
-      ..cubicTo(w * 0.73, h * 0.55, w * 0.63, h * 0.63, w * 0.50, h * 0.63)
-      ..cubicTo(w * 0.37, h * 0.63, w * 0.27, h * 0.55, w * 0.27, h * 0.38)
-      ..lineTo(w * 0.26, h * 0.22)
-      ..quadraticBezierTo(w * 0.26, h * 0.16, w * 0.31, h * 0.16)
-      ..close();
-
-    final Path leftHandle = Path()
-      ..moveTo(w * 0.26, h * 0.24)
-      ..cubicTo(w * 0.14, h * 0.24, w * 0.13, h * 0.44, w * 0.28, h * 0.46);
-
-    final Path rightHandle = Path()
-      ..moveTo(w * 0.74, h * 0.24)
-      ..cubicTo(w * 0.86, h * 0.24, w * 0.87, h * 0.44, w * 0.72, h * 0.46);
-
-    if (isSelected) {
-      final Paint handlePaint = Paint()
-        ..color = activeColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.75
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-
-      canvas.drawPath(leftHandle, handlePaint);
-      canvas.drawPath(rightHandle, handlePaint);
-      canvas.drawPath(cup, solidFill);
-
-      // Soft stem + rounded base pill.
-      canvas.drawLine(
-        Offset(w * 0.50, h * 0.62),
-        Offset(w * 0.50, h * 0.78),
-        handlePaint..strokeWidth = 2.2,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(w * 0.50, h * 0.81),
-            width: w * 0.38,
-            height: h * 0.10,
-          ),
-          Radius.circular(h * 0.05),
-        ),
-        solidFill,
-      );
-    } else {
-      canvas.drawPath(leftHandle, thinStroke);
-      canvas.drawPath(rightHandle, thinStroke);
-      canvas.drawPath(cup, thinStroke);
-      canvas.drawLine(
-        Offset(w * 0.50, h * 0.63),
-        Offset(w * 0.50, h * 0.81),
-        thinStroke,
-      );
-      canvas.drawLine(
-        Offset(w * 0.33, h * 0.82),
-        Offset(w * 0.67, h * 0.82),
-        thinStroke,
-      );
-    }
-  }
-
   void _paintFriends(
     Canvas canvas,
     double w,
@@ -360,28 +283,6 @@ class _MinimalNavIconPainter extends CustomPainter {
       canvas.drawCircle(frontHead, frontHeadR, thinStroke);
       canvas.drawPath(frontBody, thinStroke);
     }
-  }
-
-  void _paintProfile(
-    Canvas canvas,
-    double w,
-    double h,
-    Paint thinStroke,
-    Paint solidFill,
-  ) {
-    final Offset headCenter = Offset(w * 0.50, h * 0.30);
-    final double headRadius = w * 0.16;
-    final Path shoulders = _buildShoulderDome(
-      centerX: w * 0.50,
-      halfWidth: w * 0.275,
-      topY: h * 0.54,
-      bottomY: h * 0.85,
-      cornerRadius: w * 0.105,
-    );
-
-    final Paint paint = isSelected ? solidFill : thinStroke;
-    canvas.drawCircle(headCenter, headRadius, paint);
-    canvas.drawPath(shoulders, paint);
   }
 
   @override

@@ -12,7 +12,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
-import 'package:shotti_app/features/camera/data/level_sensor_service.dart';
 import 'package:shotti_app/features/camera/data/media_saver_service.dart';
 import 'package:shotti_app/features/camera/data/sample_reference_service.dart';
 import 'package:shotti_app/features/camera/domain/camera_state.dart';
@@ -24,12 +23,6 @@ import 'package:shotti_app/features/review/domain/photo_filter.dart';
 /// Dependency injection providers for camera layer.
 final cameraServiceProvider = Provider<BaseCameraService>((ref) {
   final service = CameraService();
-  ref.onDispose(() => service.dispose());
-  return service;
-});
-
-final levelSensorServiceProvider = Provider<BaseLevelSensorService>((ref) {
-  final service = LevelSensorService();
   ref.onDispose(() => service.dispose());
   return service;
 });
@@ -47,41 +40,30 @@ final sampleReferenceServiceProvider = Provider<BaseSampleReferenceService>((
 final cameraControllerProvider =
     StateNotifierProvider<CameraNotifier, CameraState>((ref) {
       final cameraService = ref.watch(cameraServiceProvider);
-      final levelSensor = ref.watch(levelSensorServiceProvider);
       final sampleService = ref.watch(sampleReferenceServiceProvider);
       return CameraNotifier(
         cameraService: cameraService,
-        levelSensor: levelSensor,
         sampleReferenceService: sampleService,
       );
     });
-
-/// Isolated stream provider for high-frequency horizon leveler rendering without full-screen rebuilds.
-final rollAngleStreamProvider = StreamProvider.autoDispose<double>((ref) {
-  final sensor = ref.watch(levelSensorServiceProvider);
-  return sensor.rollAngleStream;
-});
 
 /// Riverpod state notifier managing the camera lifecycle, overlay gestures, and captures.
 class CameraNotifier extends StateNotifier<CameraState> {
   CameraNotifier({
     required this.cameraService,
-    required this.levelSensor,
     BaseSampleReferenceService? sampleReferenceService,
     ImagePicker? imagePicker,
   }) : _sampleReferenceService =
            sampleReferenceService ?? const SampleReferenceService(),
        _imagePicker = imagePicker ?? ImagePicker(),
        super(const CameraState()) {
-    _initPreferencesAndSensors();
+    _loadPreferences();
   }
 
   final BaseCameraService cameraService;
-  final BaseLevelSensorService levelSensor;
   final BaseSampleReferenceService _sampleReferenceService;
   final ImagePicker _imagePicker;
 
-  StreamSubscription<double>? _sensorSubscription;
   bool _isSettingZoom = false;
   double? _pendingZoom;
   bool _isSettingExposure = false;
@@ -96,16 +78,6 @@ class CameraNotifier extends StateNotifier<CameraState> {
   @visibleForTesting
   void updateStateForTesting(CameraState newState) {
     state = newState;
-  }
-
-  void _initPreferencesAndSensors() {
-    _sensorSubscription = levelSensor.rollAngleStream.listen((angle) {
-      if (mounted) {
-        state = state.copyWith(deviceRollAngle: angle);
-      }
-    });
-
-    _loadPreferences();
   }
 
   /// Cycles self-timer between Off (0s), 3s, and 10s.
@@ -126,6 +98,31 @@ class CameraNotifier extends StateNotifier<CameraState> {
   /// Sets viewfinder framing guide aspect ratio.
   void setAspectRatio(CameraAspectRatio aspectRatio) {
     state = state.copyWith(aspectRatio: aspectRatio);
+  }
+
+  /// Toggles matching the viewfinder aspect ratio to the active reference.
+  void matchReferenceAspectRatio() {
+    final next = state.aspectRatio == CameraAspectRatio.matchRef
+        ? CameraAspectRatio.full
+        : CameraAspectRatio.matchRef;
+    state = state.copyWith(aspectRatio: next);
+  }
+
+  /// Cycles through available viewfinder framing aspect ratios.
+  void cycleAspectRatio() {
+    final options = <CameraAspectRatio>[
+      CameraAspectRatio.full,
+      if (state.hasReference) CameraAspectRatio.matchRef,
+      CameraAspectRatio.ratio3x4,
+      CameraAspectRatio.ratio4x5,
+      CameraAspectRatio.ratio9x16,
+      CameraAspectRatio.ratio1x1,
+    ];
+    final currentIndex = options.indexOf(state.aspectRatio);
+    final nextIndex = currentIndex < 0
+        ? 0
+        : (currentIndex + 1) % options.length;
+    state = state.copyWith(aspectRatio: options[nextIndex]);
   }
 
   /// Selects a live viewfinder color-grading preset.
@@ -299,7 +296,6 @@ class CameraNotifier extends StateNotifier<CameraState> {
       final savedOpacity =
           prefs.getDouble('overlay_opacity') ?? OverlayTransform.defaultOpacity;
       final savedGrid = prefs.getBool('is_grid_enabled') ?? false;
-      final savedLeveler = prefs.getBool('is_leveler_enabled') ?? true;
       final savedRecentGallery = prefs.getString('last_gallery_preview_path');
       final hasValidSavedPreview =
           savedRecentGallery != null &&
@@ -313,7 +309,6 @@ class CameraNotifier extends StateNotifier<CameraState> {
             opacity: savedOpacity,
           ),
           isGridEnabled: savedGrid,
-          isLevelerEnabled: savedLeveler,
           recentGalleryPath: hasValidSavedPreview ? savedRecentGallery : null,
         );
       }
@@ -544,6 +539,47 @@ class CameraNotifier extends StateNotifier<CameraState> {
     }
   }
 
+  /// Loads a local image file (for example from the Reference Inbox) as the
+  /// active reference. Returns false when the file is missing or unreadable.
+  Future<bool> setReferenceFromFile(
+    String path, {
+    required String id,
+    String? title,
+  }) async {
+    final file = File(path);
+    if (!await file.exists()) return false;
+
+    int width = 1080;
+    int height = 1920;
+    ui.Codec? codec;
+    ui.Image? img;
+    try {
+      codec = await ui.instantiateImageCodec(await file.readAsBytes());
+      img = (await codec.getNextFrame()).image;
+      width = img.width;
+      height = img.height;
+    } catch (e) {
+      AppLogger.w('Failed to probe reference dimensions: $e');
+      return false;
+    } finally {
+      img?.dispose();
+      codec?.dispose();
+    }
+
+    if (!mounted) return false;
+    setReferenceImage(
+      ReferenceImage(
+        id: id,
+        filePath: path,
+        width: width > 0 ? width : 1080,
+        height: height > 0 ? height : 1920,
+        importedAt: DateTime.now(),
+        title: title,
+      ),
+    );
+    return true;
+  }
+
   /// Sets an active reference image directly, resetting position/scale cleanly.
   void setReferenceImage(ReferenceImage reference) {
     state = state.copyWith(
@@ -586,6 +622,9 @@ class CameraNotifier extends StateNotifier<CameraState> {
   void clearReference() {
     state = state.copyWith(
       clearReference: true,
+      aspectRatio: state.aspectRatio == CameraAspectRatio.matchRef
+          ? CameraAspectRatio.full
+          : state.aspectRatio,
       overlayTransform: state.overlayTransform.resetGeometry().copyWith(
         isLocked: false,
         isVisible: true,
@@ -711,15 +750,6 @@ class CameraNotifier extends StateNotifier<CameraState> {
     );
   }
 
-  /// Toggles horizon roll angle indicator.
-  void toggleLeveler() {
-    final next = !state.isLevelerEnabled;
-    state = state.copyWith(isLevelerEnabled: next);
-    SharedPreferences.getInstance().then(
-      (prefs) => prefs.setBool('is_leveler_enabled', next),
-    );
-  }
-
   /// Takes picture, preserves reference and overlay configuration for retakes.
   Future<String?> takePicture() async {
     if (state.isCapturing || !state.isInitialized) {
@@ -781,7 +811,6 @@ class CameraNotifier extends StateNotifier<CameraState> {
 
   @override
   void dispose() {
-    _sensorSubscription?.cancel();
     liveZoomNotifier.dispose();
     super.dispose();
   }

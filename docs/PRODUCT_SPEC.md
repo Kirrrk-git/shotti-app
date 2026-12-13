@@ -32,6 +32,8 @@ Do not design the first release for every possible photography workflow. Human p
 
 - As a user, I can open the camera and test a reference image without creating an account.
 - As a user, I can select a reference from my device, preview it over the camera, and adjust opacity, size, and position.
+- As a user, I can maintain a local **To-Shoot Queue** of inspiration shots (saved from References, imported from Photos, or shared into Shotti from another app) and access them directly inside the camera.
+- As a user, I can share an image or social post link (e.g., from TikTok, Instagram, or Facebook) to Shotti so images become shootable references and post links are saved as Reference Bookmarks ready for a screenshot or photo attachment.
 - As a user, I can see grid lines and a level guide while composing the shot.
 - As a user, I can capture a photo where only the camera scene is saved, not the translucent overlay.
 - As a user, I can compare the result with its reference, retake quickly, and keep the setup available.
@@ -46,10 +48,10 @@ Do not design the first release for every possible photography workflow. Human p
 
 - Camera permission flow and state handling.
 - Front/back camera switching where supported.
-- Import a reference using the system photo picker.
-- Adjustable opacity with an accessible control and visible percentage/state.
-- Move and scale reference; reset/center and lock/unlock overlay.
-- Fit/crop behavior that respects the reference aspect ratio.
+- Import a reference using the system photo picker, and switch via an **In-Camera Reference Tray** (`Photos`, `Saved Queue`, `Samples`).
+- Adjustable opacity with an accessible control, visible percentage/state, and hold-to-peek live preview.
+- Move and scale reference; reset/center, explicit lock/unlock separation (unlocked adjusts guide, locked zooms/focuses camera), and horizontal flip.
+- Fit/crop behavior that respects the reference aspect ratio (`Match Ref` ratio option).
 - Optional grid and sensor-based horizon/roll indicator.
 - Capture, review, retake, and accept flow.
 - Capture photo must not contain the overlay.
@@ -58,10 +60,11 @@ Do not design the first release for every possible photography workflow. Human p
 
 ### MVP-B: connected private gallery
 
-- Firebase Authentication (email/password or provider sign-in selected after setup constraints are verified).
+- Firebase Authentication (email/password or provider sign-in selected after setup constraints are verified) with opt-in local-to-cloud backup continuity on sign-up.
 - Profile basics and account deletion path.
 - Cloud Storage for explicit user-selected uploads; Firestore metadata.
-- Personal reference/recreation gallery with private-by-default behavior.
+- Personal reference/recreation gallery (`Studio`) and local **To-Shoot Queue** with private-by-default behavior.
+- **Share-to-Shotti Reference Inbox:** native OS share receiver bypassing the splash screen to show a lightweight `Added to SHOTTI` confirmation sheet (`image/*` direct import to `Ready to Shoot` or Camera with optional quick-crop for screenshots so `Outline` mode avoids social UI chrome; `text/plain` social URL bookmark handled 100% local-first in MVP—no Meta App Review or backend oEmbed proxy required—supporting explicit `Image received`, `URL received`, `Preview available`, `Preview unavailable`, `Screenshot attached`, and `Post unavailable` states, plus 1-tap `Attach Photo / Screenshot` upgrade).
 - Friend requests/invites and friends-only post visibility.
 - Reference/result pair post, reactions, and basic comments.
 - Security Rules and emulator-based tests before shared features are deployed.
@@ -90,36 +93,38 @@ These are future opportunities, gated by core camera usability and user validati
 
 ## 7. Main screens and navigation
 
-Use a bottom navigation pattern with 4 clear destinations and a visually prominent central capture action where platform layout permits:
+Use **Option A (`3 + Camera` + Account Sheet)** — a clean, non-swipeable bottom dock where every tab directly serves `Reference → Recreation`:
 
-- **Home:** primary “Start recreating” action, recent pairs, continue last setup, optional weekly challenge.
-- **Explore:** curated/sample reference ideas grouped by Couples, Solo, Travel, Friends, and Creative. Use only licensed/user-generated media.
-- **Capture:** central primary action opening the camera/selection flow.
-- **Friends / Challenges:** friend activity, invitations, challenge entries. Messaging can be added later.
-- **Profile / Gallery:** user's saved pairs, collections, visibility controls, settings.
+- **Studio (`/studio` — Default Home Workbench):** Primary **`Pick Reference & Shoot`** action, **`Resume Last Setup`** (or **`Try a Sample`** for first-run), horizontal **`Ready to Shoot`** queue (`To-Shoot Queue` + Reference Bookmarks), and **`Your Recreations`** 2-column `Reference → Take` pair archive. Never fabricates follower counts, view counts, or demo social posts inside the user's archive.
+- **References (`/references`):** Unified searchable Reference Book (consolidating discovery and search; no Tinder swipe deck or hidden `/search` route). Category filters, `+ Import`, framing recipe tips, `Save to To-Shoot Queue`, and `Shoot in Camera`.
+- **Camera (`/capture`):** Elevated central primary action opening the Reference Viewfinder.
+- **Together (`/together`):** Consolidated social & prompt space with two segments (`Prompts` for weekly/group recreation challenges created from real photos, and `Friends` for private invite-only friend pairs and `"Recreate this ref"` sends).
+- **Account & Settings (Top-Right Avatar Pill on Studio):** Local-first privacy status, Firebase sign-in/cloud sync, opt-in *"Launch directly to Camera"* preference, and *"Replay onboarding"*.
 
-Avoid overcrowding the bottom bar. A top-right activity icon can handle notifications in the connected phase. Validate whether 4 destinations plus a center capture button fits on small screens; reduce to 4 total destinations if it feels cramped.
+Avoid overcrowding the bottom bar or introducing horizontal tab-swipe physics that conflict with in-screen comparison sliders.
 
 ## 8. Camera-screen specification
 
-The viewfinder is full-screen and dark, prioritizing the image. Controls sit in legible, high-contrast surfaces without covering key subject areas unnecessarily.
+The viewfinder is full-screen and dark (`#0E0E11`), prioritizing the image. Controls sit in legible, high-contrast surfaces without covering key subject areas unnecessarily.
 
-- Top row: back/close, flash if supported, timer, more controls.
-- Main viewfinder: live preview, ghost overlay, optional third/grid lines, level indicator.
-- Overlay affordances: opacity control, drag to reposition, pinch or explicit handles to scale, reset/center, lock toggle, flip reference where useful.
-- Bottom row: reference thumbnail/change reference, camera switch, large shutter, last capture thumbnail.
+- Top instrument bar: close/back, frame ratio (`Auto / Match Ref`, `3:4`, `4:5`, `9:16`, `Full`), timer, grid/level toggles, flash, and camera flip — surfaced cleanly without hiding core guide tools behind a hamburger menu.
+- Main viewfinder: live preview, ghost/outline/split overlay, optional third/grid lines, level indicator.
+- Guide control bar (above shutter when a reference is active): mode switcher (`Ghost`, `Outline`, `Split`, `Off`) + inline opacity slider with `%` readout and **hold-to-peek-live** visibility eye toggle.
+- Active reference strip (contextual top-left): `Lock/Unlock` (clearly separating guide adjustment from camera focus/zoom gestures), `Mirror`, `Match Frame Ratio`, and `Reset`. No accidental drag-to-delete drop zones.
+- Bottom shutter deck: **left** `Reference Slot` (opens the **In-Camera Reference Tray** with `Photos`, `Saved Queue`, and `Samples` tabs), **center** large `Shutter`, **right** `Session Last Take` thumbnail (opens Review). **Do not place a live color-filter carousel around the shutter.**
 - Busy state: show capture progress; disable duplicate shutter presses.
 - Error state: explain camera denial/unavailability and provide a system-settings path when available.
-- On capture: preserve the selected reference and overlay setup so retakes are immediate.
+- On capture: preserve the selected reference and overlay setup so retakes and multi-take sessions are immediate.
 
-Do not show all advanced controls at once. Keep the main shutter and opacity accessible; put infrequent options in a clear bottom sheet.
+Do not show all advanced controls at once. Keep the shutter, reference slot, and guide controls immediately reachable without burying alignment tools.
 
 ## 9. Review and comparison screen
 
-- Show reference and result side by side, with a slider/reveal option on supported layouts.
-- Primary actions: **Retake**, **Use photo**. Secondary actions: **Save**, **Share**, **Export comparison**.
-- “Export comparison” is the only path that deliberately renders the reference into a combined image.
-- Include save/share progress and actionable error states.
+- Default to **Split Wipe** (draggable before/after curtain), with quick mode toggle to **Side by Side**, **Recreation**, and **Reference**.
+- Primary actions: **Retake**, **Save Pair** (saves clean photo to device + `Reference → Take` pair to local Studio).
+- Post-save continuation: transition cleanly to **Done (Studio)**, **Shoot Another**, and **Share / Export Diptych**.
+- Optional **Tone** filter drawer stays collapsed as a secondary utility so post-capture grading never competes with framing comparison.
+- **Export comparison** is an explicit action that renders the reference and recreation into a combined diptych image.
 - Do not claim an AI match score exists in the manual MVP. If a future match indicator is added, explain it as an estimate and expose a non-score alternative.
 
 ## 10. Social interaction

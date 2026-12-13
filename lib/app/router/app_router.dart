@@ -6,17 +6,15 @@ import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/core/widgets/app_error_view.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/camera/presentation/camera_screen.dart';
-import 'package:shotti_app/features/challenges/presentation/challenges_screen.dart';
-import 'package:shotti_app/features/explore/presentation/discover_swipe_screen.dart';
-import 'package:shotti_app/features/explore/presentation/explore_screen.dart';
-import 'package:shotti_app/features/friends_challenges/presentation/friends_challenges_screen.dart';
-import 'package:shotti_app/features/home/presentation/home_screen.dart';
+import 'package:shotti_app/features/inbox/presentation/added_to_shotti_sheet.dart';
 import 'package:shotti_app/features/onboarding/presentation/onboarding_screen.dart';
-import 'package:shotti_app/features/profile_gallery/presentation/profile_gallery_screen.dart';
+import 'package:shotti_app/features/references/presentation/references_screen.dart';
 import 'package:shotti_app/features/review/domain/photo_filter.dart';
 import 'package:shotti_app/features/review/presentation/review_screen.dart';
 import 'package:shotti_app/features/shell/presentation/app_shell.dart';
 import 'package:shotti_app/features/splash/presentation/splash_screen.dart';
+import 'package:shotti_app/features/studio/presentation/studio_screen.dart';
+import 'package:shotti_app/features/together/presentation/together_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'root',
@@ -65,7 +63,8 @@ CustomTransitionPage<void> _buildAppleSheetPage({
   );
 }
 
-/// Riverpod provider for GoRouter configuration.
+/// Riverpod provider for GoRouter configuration implementing Option A
+/// (`Studio · References · [Camera] · Together`).
 final appRouterProvider = Provider<GoRouter>((ref) {
   // Suppress GoRouter's route animation during the very first transition out
   // of `/boot`, since [ShottiApp] owns the coordinated splash outro reveal.
@@ -85,79 +84,61 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
-      StatefulShellRoute(
+      StatefulShellRoute.indexedStack(
         pageBuilder: (context, state, navigationShell) {
           final isBootSwap = !handledInitialBootRoute;
           handledInitialBootRoute = true;
           return _buildAppleSheetPage(
             state: state,
             instant: isBootSwap,
-            child: AppShell(navigationShell: navigationShell),
-          );
-        },
-        navigatorContainerBuilder: (context, navigationShell, children) {
-          return AppShellPager(
-            navigationShell: navigationShell,
-            children: children,
+            child: ShareIntakeHost(
+              child: AppShell(navigationShell: navigationShell),
+            ),
           );
         },
         branches: [
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/home',
-                name: 'home',
-                builder: (context, state) => const HomeScreen(),
+                path: '/studio',
+                name: 'studio',
+                builder: (context, state) => const StudioScreen(),
               ),
             ],
           ),
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/explore',
-                name: 'explore',
-                builder: (context, state) => const DiscoverSwipeScreen(),
+                path: '/references',
+                name: 'references',
+                builder: (context, state) => const ReferencesScreen(),
               ),
             ],
           ),
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/challenges',
-                name: 'challenges',
-                builder: (context, state) => const ChallengesScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/profile',
-                name: 'profile',
-                builder: (context, state) => const ProfileGalleryScreen(),
+                path: '/together',
+                name: 'together',
+                builder: (context, state) => TogetherScreen(
+                  initialTab: state.uri.queryParameters['tab'],
+                ),
               ),
             ],
           ),
         ],
       ),
 
-      GoRoute(
-        path: '/search',
-        name: 'search',
-        parentNavigatorKey: _rootNavigatorKey,
-        pageBuilder: (context, state) =>
-            _buildAppleSheetPage(state: state, child: const ExploreScreen()),
-      ),
-
+      // Legacy route redirects so bookmarks or deep links never 404.
+      GoRoute(path: '/home', redirect: (context, state) => '/studio'),
+      GoRoute(path: '/explore', redirect: (context, state) => '/references'),
+      GoRoute(path: '/search', redirect: (context, state) => '/references'),
+      GoRoute(path: '/challenges', redirect: (context, state) => '/together'),
       GoRoute(
         path: '/friends',
-        name: 'friends',
-        parentNavigatorKey: _rootNavigatorKey,
-        pageBuilder: (context, state) => _buildAppleSheetPage(
-          state: state,
-          child: const FriendsChallengesScreen(),
-        ),
+        redirect: (context, state) => '/together?tab=friends',
       ),
+      GoRoute(path: '/profile', redirect: (context, state) => '/studio'),
 
       GoRoute(
         path: '/capture',
@@ -221,9 +202,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return AppErrorView(
         title: 'Page Not Found',
         message: 'The requested page could not be located.',
-        actionHint: 'Tap below to return to the home screen.',
-        retryLabel: 'Go Home',
-        onRetry: () => context.go('/home'),
+        actionHint: 'Tap below to return to your Studio.',
+        retryLabel: 'Go Studio',
+        onRetry: () => context.go('/studio'),
         isFullScreen: true,
       );
     },

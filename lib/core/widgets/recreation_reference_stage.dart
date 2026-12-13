@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/studio_action_icons.dart';
 
@@ -131,6 +132,7 @@ class _RecreationReferenceStageState extends State<RecreationReferenceStage>
                     onTap: widget.onToggleReference,
                     child: _StackedPrintThumbnail(
                       progress: t,
+                      showingReference: widget.showingReference,
                       referenceImage: widget.referenceWidget,
                       recreationImage: widget.recreationWidget,
                     ),
@@ -194,11 +196,13 @@ class _RecreationReferenceStageState extends State<RecreationReferenceStage>
 class _StackedPrintThumbnail extends StatelessWidget {
   const _StackedPrintThumbnail({
     required this.progress,
+    required this.showingReference,
     required this.referenceImage,
     required this.recreationImage,
   });
 
   final double progress;
+  final bool showingReference;
   final Widget referenceImage;
   final Widget recreationImage;
 
@@ -257,11 +261,38 @@ class _StackedPrintThumbnail extends StatelessWidget {
 
     return SizedBox(
       width: 50,
-      height: 62,
+      height: 68,
       child: Stack(
         alignment: Alignment.center,
         clipBehavior: Clip.none,
-        children: refOnTop ? [recCard, refCard] : [refCard, recCard],
+        children: [
+          if (refOnTop) ...[recCard, refCard] else ...[refCard, recCard],
+          Positioned(
+            bottom: 0,
+            child: Container(
+              key: const Key('stage_state_badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.obsidian.withValues(alpha: 0.80),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.72),
+                  width: 0.9,
+                ),
+              ),
+              child: Text(
+                !showingReference ? 'REF' : 'SHOT',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  height: 1.0,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

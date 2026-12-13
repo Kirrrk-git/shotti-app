@@ -11,7 +11,7 @@ import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/pose_guidance/domain/pose_comparison_result.dart';
 import 'package:shotti_app/features/pose_guidance/domain/pose_landmark.dart';
 
-/// Ghost / Outline overlay layer rendering above the live camera viewfinder.
+/// Ghost / Outline / Split overlay layer rendering above the live camera viewfinder.
 ///
 /// Remains strictly isolated from raw camera captures (`takePicture()`).
 class GhostOverlayLayer extends StatefulWidget {
@@ -22,8 +22,6 @@ class GhostOverlayLayer extends StatefulWidget {
     required this.onOffsetDelta,
     required this.onScaleChanged,
     this.onDragActiveChanged,
-    this.onRemoveZoneHoverChanged,
-    this.onDragEnded,
     this.comparisonResult,
     this.referencePose,
     this.isPeekingLive = false,
@@ -34,8 +32,6 @@ class GhostOverlayLayer extends StatefulWidget {
   final void Function(Offset delta, Size containerSize) onOffsetDelta;
   final ValueChanged<double> onScaleChanged;
   final ValueChanged<bool>? onDragActiveChanged;
-  final ValueChanged<bool>? onRemoveZoneHoverChanged;
-  final ValueChanged<bool>? onDragEnded;
   final PoseComparisonResult? comparisonResult;
   final PoseFrame? referencePose;
   final bool isPeekingLive;
@@ -46,9 +42,9 @@ class GhostOverlayLayer extends StatefulWidget {
 
 class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
   double _baseScale = 1.0;
+  double _splitFraction = 0.5;
   bool _isAdjusting = false;
-  bool _dragThresholdReached = false;
-  bool _isOverRemoveZone = false;
+  bool _dragNotificationSent = false;
   double _dragTravelDistance = 0.0;
   Uint8List? _outlineStencilBytes;
   String? _loadedReferenceKey;
@@ -65,9 +61,9 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.reference.id != widget.reference.id) {
       _baseScale = widget.transform.scale;
+      _splitFraction = 0.5;
       _isAdjusting = false;
-      _dragThresholdReached = false;
-      _isOverRemoveZone = false;
+      _dragNotificationSent = false;
       _dragTravelDistance = 0.0;
     }
     if (oldWidget.reference.id != widget.reference.id ||
@@ -194,66 +190,61 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
             transform.normalizedOffset.dy * (containerSize.height / 2),
           );
 
-          Widget overlayVisual;
-          switch (transform.displayMode) {
-            case OverlayDisplayMode.ghost:
-              overlayVisual = Opacity(
-                opacity: transform.opacity.clamp(0.05, 1.0),
-                child: _buildReferenceVisual(reference),
-              );
-              break;
-
-            case OverlayDisplayMode.outline:
-              overlayVisual = Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (_outlineStencilBytes != null)
-                    Opacity(
-                      opacity: transform.opacity.clamp(0.2, 1.0),
-                      child: Image.memory(
-                        _outlineStencilBytes!,
-                        width: double.infinity,
-                        height: double.infinity,
-                        fit: BoxFit.cover,
-                        color: outlineColor,
-                        colorBlendMode: BlendMode.srcIn,
-                      ),
-                    )
-                  else
-                    Opacity(
-                      opacity: transform.opacity.clamp(0.15, 0.85),
-                      child: ColorFiltered(
-                        colorFilter: const ColorFilter.matrix(<double>[
-                          0.33,
-                          0.33,
-                          0.33,
-                          0,
-                          40,
-                          0.33,
-                          0.33,
-                          0.33,
-                          0,
-                          40,
-                          0.33,
-                          0.33,
-                          0.33,
-                          0,
-                          40,
-                          0,
-                          0,
-                          0,
-                          0.65,
-                          0,
-                        ]),
-                        child: _buildReferenceVisual(reference),
-                      ),
+          final Widget overlayVisual = switch (transform.displayMode) {
+            OverlayDisplayMode.ghost => Opacity(
+              opacity: transform.opacity.clamp(0.05, 1.0),
+              child: _buildReferenceVisual(reference),
+            ),
+            OverlayDisplayMode.split => _buildReferenceVisual(reference),
+            OverlayDisplayMode.outline => Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_outlineStencilBytes != null)
+                  Opacity(
+                    opacity: transform.opacity.clamp(0.2, 1.0),
+                    child: Image.memory(
+                      _outlineStencilBytes!,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      color: outlineColor,
+                      colorBlendMode: BlendMode.srcIn,
                     ),
-                ],
-              );
-              break;
-          }
+                  )
+                else
+                  Opacity(
+                    opacity: transform.opacity.clamp(0.15, 0.85),
+                    child: ColorFiltered(
+                      colorFilter: const ColorFilter.matrix(<double>[
+                        0.33,
+                        0.33,
+                        0.33,
+                        0,
+                        40,
+                        0.33,
+                        0.33,
+                        0.33,
+                        0,
+                        40,
+                        0.33,
+                        0.33,
+                        0.33,
+                        0,
+                        40,
+                        0,
+                        0,
+                        0,
+                        0.65,
+                        0,
+                      ]),
+                      child: _buildReferenceVisual(reference),
+                    ),
+                  ),
+              ],
+            ),
+          };
 
-          final content = Transform(
+          final transformedContent = Transform(
             alignment: Alignment.center,
             transform: Matrix4.identity()
               ..translateByDouble(pixelOffset.dx, pixelOffset.dy, 0.0, 1.0)
@@ -284,76 +275,154 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
             ),
           );
 
+          final Widget clippedContent =
+              transform.displayMode == OverlayDisplayMode.split
+              ? ClipRect(
+                  clipper: _LiveSplitClipper(fraction: _splitFraction),
+                  child: transformedContent,
+                )
+              : transformedContent;
+
+          Widget guideLayer;
           if (transform.isLocked || widget.isPeekingLive) {
-            return IgnorePointer(child: content);
-          }
-
-          return GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onScaleStart: (_) {
-              _baseScale = widget.transform.scale;
-              _dragThresholdReached = false;
-              _isOverRemoveZone = false;
-              _dragTravelDistance = 0.0;
-              setState(() => _isAdjusting = true);
-            },
-            onScaleUpdate: (details) {
-              if (details.scale != 1.0) {
-                final targetScale = (_baseScale * details.scale).clamp(
-                  OverlayTransform.minScale,
-                  OverlayTransform.maxScale,
-                );
-                widget.onScaleChanged(targetScale);
-              }
-              if (details.focalPointDelta != Offset.zero) {
-                widget.onOffsetDelta(details.focalPointDelta, containerSize);
-              }
-
-              if (details.pointerCount == 1) {
-                _dragTravelDistance += details.focalPointDelta.distance;
-                if (!_dragThresholdReached && _dragTravelDistance >= 6.0) {
-                  _dragThresholdReached = true;
-                  widget.onDragActiveChanged?.call(true);
+            guideLayer = IgnorePointer(child: clippedContent);
+          } else {
+            guideLayer = GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onScaleStart: (_) {
+                _baseScale = widget.transform.scale;
+                _dragNotificationSent = false;
+                _dragTravelDistance = 0.0;
+                setState(() => _isAdjusting = true);
+              },
+              onScaleUpdate: (details) {
+                if (details.scale != 1.0) {
+                  final targetScale = (_baseScale * details.scale).clamp(
+                    OverlayTransform.minScale,
+                    OverlayTransform.maxScale,
+                  );
+                  widget.onScaleChanged(targetScale);
                 }
-                if (_dragThresholdReached) {
-                  final centerX = containerSize.width / 2;
-                  final inZone =
-                      (details.localFocalPoint.dx - centerX).abs() <= 96.0 &&
-                      details.localFocalPoint.dy >= containerSize.height - 96.0;
-                  if (inZone != _isOverRemoveZone) {
-                    setState(() => _isOverRemoveZone = inZone);
-                    widget.onRemoveZoneHoverChanged?.call(inZone);
+                if (details.focalPointDelta != Offset.zero) {
+                  widget.onOffsetDelta(details.focalPointDelta, containerSize);
+                }
+                if (details.pointerCount == 1) {
+                  _dragTravelDistance += details.focalPointDelta.distance;
+                  if (!_dragNotificationSent && _dragTravelDistance >= 6.0) {
+                    _dragNotificationSent = true;
+                    widget.onDragActiveChanged?.call(true);
                   }
                 }
-              } else if (_isOverRemoveZone) {
-                setState(() => _isOverRemoveZone = false);
-                widget.onRemoveZoneHoverChanged?.call(false);
-              }
-            },
-            onScaleEnd: (_) {
-              final shouldRemove = _isOverRemoveZone;
-              _dragThresholdReached = false;
-              _dragTravelDistance = 0.0;
-              if (mounted) {
-                setState(() {
-                  _isAdjusting = false;
-                  _isOverRemoveZone = false;
-                });
-              }
-              widget.onRemoveZoneHoverChanged?.call(false);
-              widget.onDragActiveChanged?.call(false);
-              widget.onDragEnded?.call(shouldRemove);
-            },
-            child: AnimatedOpacity(
-              opacity: _isOverRemoveZone ? 0.52 : 1.0,
-              duration: AppMotion.resolveDuration(context, AppMotion.state),
-              child: AnimatedScale(
-                scale: _isOverRemoveZone ? 0.86 : 1.0,
-                duration: AppMotion.resolveDuration(context, AppMotion.state),
-                curve: AppMotion.easeOutExpo,
-                child: content,
+              },
+              onScaleEnd: (_) {
+                _dragNotificationSent = false;
+                _dragTravelDistance = 0.0;
+                if (mounted) {
+                  setState(() => _isAdjusting = false);
+                }
+                widget.onDragActiveChanged?.call(false);
+              },
+              child: clippedContent,
+            );
+          }
+
+          if (transform.displayMode != OverlayDisplayMode.split) {
+            return guideLayer;
+          }
+
+          final dividerX = (containerSize.width * _splitFraction).clamp(
+            24.0,
+            math.max(24.0, containerSize.width - 24.0),
+          );
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              guideLayer,
+              IgnorePointer(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned(
+                      top: 66,
+                      left: 12,
+                      child: _SplitMicroBadge(
+                        label: 'REF',
+                        backgroundColor: Colors.black.withValues(alpha: 0.62),
+                      ),
+                    ),
+                    Positioned(
+                      top: 66,
+                      right: 68,
+                      child: _SplitMicroBadge(
+                        label: 'LIVE',
+                        backgroundColor: AppColors.primary.withValues(
+                          alpha: 0.88,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: dividerX - 1.25,
+                      top: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 2.5,
+                        color: Colors.white.withValues(alpha: 0.92),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              if (!widget.isPeekingLive)
+                Positioned(
+                  left: dividerX - 24,
+                  top: (containerSize.height / 2) - 24,
+                  child: Semantics(
+                    slider: true,
+                    label: 'Live split guide divider',
+                    value:
+                        '${(_splitFraction * 100).round()}% reference visible',
+                    child: GestureDetector(
+                      key: const Key('camera_split_divider_handle'),
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragUpdate: (details) {
+                        if (containerSize.width <= 0) return;
+                        setState(() {
+                          _splitFraction =
+                              (_splitFraction +
+                                      details.delta.dx / containerSize.width)
+                                  .clamp(0.15, 0.85);
+                        });
+                      },
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Center(
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 10,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.compare_arrows_rounded,
+                              color: AppColors.cameraBackground,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           );
         },
       ),
@@ -386,6 +455,49 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
       child: const Text(
         'Reference unavailable',
         style: TextStyle(color: Colors.white, fontSize: 12),
+      ),
+    );
+  }
+}
+
+class _LiveSplitClipper extends CustomClipper<Rect> {
+  const _LiveSplitClipper({required this.fraction});
+
+  final double fraction;
+
+  @override
+  Rect getClip(Size size) {
+    return Rect.fromLTRB(0, 0, size.width * fraction, size.height);
+  }
+
+  @override
+  bool shouldReclip(covariant _LiveSplitClipper oldClipper) {
+    return oldClipper.fraction != fraction;
+  }
+}
+
+class _SplitMicroBadge extends StatelessWidget {
+  const _SplitMicroBadge({required this.label, required this.backgroundColor});
+
+  final String label;
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+        ),
       ),
     );
   }

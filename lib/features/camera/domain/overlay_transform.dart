@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart';
 /// Presentation mode for the reference overlay.
 enum OverlayDisplayMode {
   ghost,
-  outline;
+  outline,
+  split;
 
   String get label {
     switch (this) {
@@ -13,6 +14,8 @@ enum OverlayDisplayMode {
         return 'Ghost';
       case OverlayDisplayMode.outline:
         return 'Outline';
+      case OverlayDisplayMode.split:
+        return 'Split';
     }
   }
 }

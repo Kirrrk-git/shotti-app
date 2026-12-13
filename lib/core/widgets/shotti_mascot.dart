@@ -420,7 +420,10 @@ class _ShottiMascotState extends State<ShottiMascot>
   }
 
   void _syncIdleLoops() {
-    if (widget.animate && !_reduceMotion && !_isTestEnv) {
+    // Head-only avatars are tiny chrome; looping them forces a repaint every
+    // frame for the whole life of the screen, so they stay static.
+    final bool allowIdleLoop = widget._variant != _MascotSceneVariant.avatar;
+    if (widget.animate && allowIdleLoop && !_reduceMotion && !_isTestEnv) {
       if (!_breathController.isAnimating) {
         _breathController.repeat();
       }

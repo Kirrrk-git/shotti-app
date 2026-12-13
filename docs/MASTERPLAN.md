@@ -197,3 +197,73 @@ Do not start until Phase 2/3 camera criteria are met.
 - No secrets or personal test data are committed.
 - Accessibility, loading/error/empty behavior, privacy, and lifecycle paths are considered.
 - The agent reports changed files, commands run, outcomes, and remaining risks.
+
+---
+
+## Option A Rearchitecture Plan (Active Branch: `feat/option-a-studio`)
+
+Following [PRODUCT_CRITIQUE_AND_BLUEPRINT.md](PRODUCT_CRITIQUE_AND_BLUEPRINT.md), the Option A transformation executes in five focused, verifiable phases on branch `feat/option-a-studio` (keeping `main` untouched until reviewed and merged).
+
+### Phase A1 — Purge Fake Social Chrome & Dead Code
+
+**Tasks**
+1. Remove fabricated broadcast metrics and deceptive demo chrome (`12.3k` likes, fake `Followers`/`Following`, fake `2.2K` eye views, fake `3w streak`, fake notifications, `"Add story"`, and placebo snackbar actions such as `"Download image"` and demo `"Send"`).
+2. Remove orphaned/unused UI code and assets (`lib/core/widgets/clay/*`, unused `onboarding_*_beat.dart`, orphaned camera widgets, `capture_placeholder_screen.dart`, unused `Nunito` font weights in `pubspec.yaml`).
+3. Replace synthetic demo padding in user-owned views with honest empty states while keeping curated reference samples clearly labeled as starter inspiration.
+
+**Acceptance criteria**
+- Zero fake follower/view/like/streak numbers appear on user-owned surfaces.
+- `dart format`, `flutter analyze`, and existing/updated widget tests pass cleanly.
+
+### Phase A2 — Reclaim Camera & Review Identity
+
+**Tasks**
+1. Replace `BottomModeCarousel` (live color-filter carousel) with a purpose-built Reference Shutter Deck: **left** `Reference Slot` opening an **In-Camera Reference Tray** (`Photos`, `Saved Queue`, `Samples`), **center** `Shutter`, **right** `Session Last Take` thumbnail.
+2. Surface `Lock/Unlock`, `Mirror`, `Match Frame Ratio`, and `Reset` directly in a compact contextual Guide Strip instead of a top-right hamburger dropdown; expose Grid and Horizon Level toggles cleanly in the top instrument bar.
+3. Enforce clean gesture separation: unlocked allows overlay drag/scale; locked passes touches to focus, exposure, and camera zoom. Wire `isPeekingLive` hold-to-peek-live on the opacity dock and remove the accidental drag-to-delete drop zone.
+4. Upgrade guide modes to `Ghost · Outline · Split · Off` (adding live 50/50 split viewfinder).
+5. Streamline `ReviewScreen`: default to `Split Wipe` with compact switcher (`Split | Side by Side | Photo`), collapse `PhotoFilterStrip` into an optional secondary `Tone` drawer, and add clear post-save actions (`Done`, `Shoot Another`, `Export Diptych`, `Share to Circle`).
+
+**Acceptance criteria**
+- Opening Camera lets users pick from `Photos`, `Saved Queue`, or `Samples` without leaving `/capture`.
+- Normal captures never burn in the overlay; retakes preserve reference and `OverlayTransform`.
+- Camera unit/widget tests cover tray selection, lock/zoom separation, peek-live, and review post-save flow.
+
+### Phase A3 — Option A Shell & `3 + Camera` Consolidation
+
+**Tasks**
+1. Update `app_router.dart` and `AppShell` to **Option A (`Studio · References · [Camera] · Together`)**; disable `AppShellPager` horizontal tab-swipe physics to eliminate gesture collisions.
+2. Build **Studio** (`/studio`) replacing `HomeScreen` and the archive side of `ProfileGalleryScreen`: `Pick Reference & Shoot`, `Resume Last Setup` / `Try a Sample`, horizontal `Ready to Shoot` (`To-Shoot Queue`), and 2-column `Your Recreations` pair grid.
+3. Consolidate `ExploreScreen` (`/search`) into **References** (`/references`) with search, context filters, `+ Import`, framing recipe sheet, and `Save to To-Shoot Queue`; retire `DiscoverSwipeScreen`.
+4. Merge `ChallengesScreen` and hidden `FriendsChallengesScreen` (`/friends`) into **Together** (`/together`) with `Prompts` and private `Friends` segments, replacing raw `https://` URL prompt creation with real photo/reference selection.
+5. Move Account, local privacy status, preferences (including opt-in *"Launch directly to Camera"*), and *"Replay onboarding"* into a clean top-right **Account & Settings** sheet on Studio.
+
+**Acceptance criteria**
+- Every bottom tab directly reinforces `Reference → Recreation` with zero split-brain navigation or buried `/friends` routes.
+- Router, shell, and navigation tests pass cleanly on compact and wide screens.
+
+### Phase A4 — Icon-Matched Visual Unification & 3-Beat Onboarding
+
+**Tasks**
+1. Unify `AppColors`, `AppTheme`, and `StudioBackdrop` around `assets/brand/shotti_app_icon.png`: rich satin pink (`#FA3C86` / `#F82F7C` / `#E11162`, AA text-safe `#C41659` / `#A3193F`), soft light-pink blush (`#FFE0F1` / `#FFF0F7`), warm brown-berry eyes ink (`#3B0B24` / `#2E131B`), and calm static rich-pastel atmospheric washes (eliminating stray purple, Tinder accents, pure-white Profile mismatch, and continuous idle GPU loops).
+2. Add a subtle `REF` / `SHOT` state tag to `RecreationReferenceStage` so the tap-to-reveal thumbnail affordance is unmistakable.
+3. Streamline Onboarding to 3 purposeful, interactive beats (Split Reveal → Interactive Mini-Guide → Actionable Start with `Pick a Photo`, `Try a Sample`, `Open Studio`).
+4. Keep full splash portal for first launch (tap-to-skip) and shorten returning cold launches (`<400ms`).
+
+**Acceptance criteria**
+- All browse screens share one cohesive icon-matched Blush Studio aesthetic with WCAG AA text contrast verified.
+- Onboarding fits compact screens (`360x640` at `1.3x` text scale) with zero overflow.
+
+### Phase A5 — Share-to-Shotti Reference Inbox & Continuity
+
+> **Status (in progress):** Android `ACTION_SEND` (`image/*`, `text/plain`) → local SQLite Reference Inbox → splash bypass → `Added to SHOTTI` sheet → `Ready to Shoot` strip, with attach/remove/delete actions, is implemented and unit/widget tested. **Remaining:** iOS Share Extension (needs macOS/Xcode), 1-tap Quick-Crop, allowlisted public preview fetch (`Preview available` / `Post unavailable` states are modeled but not yet produced), guest-to-account continuity + opt-in cloud backup, and on-device Android verification.
+
+**Tasks**
+1. Implement native Android Intent (`ACTION_SEND` via verified share-intent package or lightweight `MethodChannel` compatible with Dart `^3.13.5`) and iOS Share Extension handling into a local **Reference Inbox**, **bypassing the splash screen** on inbound share launches to display a lightweight `Added to SHOTTI` confirmation sheet:
+   - **Tier 1 (`image/*`):** Save shared image locally straight into `Ready to Shoot` (`To-Shoot Queue`) or open directly in `Camera`, with an optional 1-tap **Quick-Crop** step for shared screenshots so `Outline` mode does not trace social UI chrome.
+   - **Tier 2 (`text/plain` URL from TikTok, Instagram, Facebook, web):** Keep URL parsing and platform detection 100% local-first in MVP (no Meta App Review or backend oEmbed proxy required). Support explicit states (`Image received`, `URL received`, `Preview available`, `Preview unavailable`, `Screenshot attached`, `Post unavailable`); if a public preview thumbnail (such as TikTok's 6-hour TTL cover) is fetched via strictly allowlisted domains, cache it locally as a preview only and never rely on remote preview URLs as permanent references. Provide a 1-tap **`Attach Photo / Screenshot`** upgrade and allow deleting the locally attached image while preserving the `sourceUrl` bookmark.
+2. Add seamless guest-to-account continuity: preserve local SQLite `RecreationPair`s and `To-Shoot Queue` items on sign-up and offer opt-in private cloud backup.
+
+**Acceptance criteria**
+- Sharing an image, screenshot, or social URL into Shotti from external apps bypasses splash, shows the lightweight `Added to SHOTTI` sheet, and adds a clean entry to `Ready to Shoot` across all 6 states without crashes or brittle media scraping.
+- Signing up after guest usage preserves local pairs and offers explicit backup control.

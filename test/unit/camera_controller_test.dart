@@ -1,10 +1,9 @@
-import 'dart:async';
-
 import 'package:camera/camera.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
-import 'package:shotti_app/features/camera/data/level_sensor_service.dart';
+import 'package:shotti_app/features/camera/domain/camera_state.dart';
+import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 
@@ -84,39 +83,20 @@ class FakeCameraService implements BaseCameraService {
   }
 }
 
-class FakeLevelSensorService implements BaseLevelSensorService {
-  final StreamController<double> _controller =
-      StreamController<double>.broadcast();
-
-  @override
-  Stream<double> get rollAngleStream => _controller.stream;
-
-  void emitRoll(double angle) => _controller.add(angle);
-
-  @override
-  void dispose() => _controller.close();
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late FakeCameraService fakeCameraService;
-  late FakeLevelSensorService fakeLevelSensorService;
   late CameraNotifier notifier;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     fakeCameraService = FakeCameraService();
-    fakeLevelSensorService = FakeLevelSensorService();
-    notifier = CameraNotifier(
-      cameraService: fakeCameraService,
-      levelSensor: fakeLevelSensorService,
-    );
+    notifier = CameraNotifier(cameraService: fakeCameraService);
   });
 
   tearDown(() {
     notifier.dispose();
-    fakeLevelSensorService.dispose();
   });
 
   group('CameraNotifier State Unit Tests', () {
@@ -169,20 +149,6 @@ void main() {
       expect(notifier.state.overlayTransform.opacity, 0.55); // Preserved
     });
 
-    test('Level sensor roll angle updates state', () async {
-      fakeLevelSensorService.emitRoll(1.2);
-      await pumpEventQueue();
-
-      expect(notifier.state.deviceRollAngle, 1.2);
-      expect(notifier.state.isLevel, isTrue);
-
-      fakeLevelSensorService.emitRoll(5.5);
-      await pumpEventQueue();
-
-      expect(notifier.state.deviceRollAngle, 5.5);
-      expect(notifier.state.isLevel, isFalse);
-    });
-
     test(
       'Captures photo and preserves reference image and overlay state',
       () async {
@@ -214,14 +180,51 @@ void main() {
       },
     );
 
-    test('Toggles grid and leveler flags', () {
+    test('Toggles grid flag', () {
       final initialGrid = notifier.state.isGridEnabled;
       notifier.toggleGrid();
       expect(notifier.state.isGridEnabled, !initialGrid);
+    });
 
-      final initialLeveler = notifier.state.isLevelerEnabled;
-      notifier.toggleLeveler();
-      expect(notifier.state.isLevelerEnabled, !initialLeveler);
+    test('Cycles timer, aspect ratio, and matches reference aspect ratio', () {
+      expect(notifier.state.timerSeconds, 0);
+      notifier.cycleTimer();
+      expect(notifier.state.timerSeconds, 3);
+      notifier.cycleTimer();
+      expect(notifier.state.timerSeconds, 10);
+      notifier.cycleTimer();
+      expect(notifier.state.timerSeconds, 0);
+
+      // Without reference, matchRef is skipped when cycling
+      expect(notifier.state.aspectRatio, CameraAspectRatio.full);
+      notifier.cycleAspectRatio();
+      expect(notifier.state.aspectRatio, CameraAspectRatio.ratio3x4);
+
+      notifier.setReferenceImage(
+        ReferenceImage(
+          id: 'ref_ratio',
+          filePath: '/tmp/ref_ratio.jpg',
+          width: 800,
+          height: 1000,
+          importedAt: DateTime.now(),
+        ),
+      );
+      notifier.matchReferenceAspectRatio();
+      expect(notifier.state.aspectRatio, CameraAspectRatio.matchRef);
+      expect(notifier.state.resolvedPortraitAspectRatio, closeTo(0.8, 0.001));
+
+      notifier.clearReference();
+      expect(notifier.state.aspectRatio, CameraAspectRatio.full);
+      expect(notifier.state.resolvedPortraitAspectRatio, isNull);
+    });
+
+    test('Supports Ghost, Outline, and Split overlay display modes', () {
+      notifier.setDisplayMode(OverlayDisplayMode.split);
+      expect(
+        notifier.state.overlayTransform.displayMode,
+        OverlayDisplayMode.split,
+      );
+      expect(OverlayDisplayMode.split.label, 'Split');
     });
   });
 }

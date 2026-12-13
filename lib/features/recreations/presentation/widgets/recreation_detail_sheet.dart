@@ -7,28 +7,30 @@ import 'package:go_router/go_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
-import 'package:shotti_app/core/widgets/app_button.dart';
-import 'package:shotti_app/core/widgets/app_icon_button.dart';
+import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
 import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
 
-/// Modal bottom sheet presenting recreation details, comparison,
-/// setup restoration, export, and deletion.
+enum _DetailViewMode { splitWipe, sideBySide }
+
+/// Full-screen obsidian darkroom viewer for a saved [RecreationPair].
+///
+/// Supports interactive draggable `Split Wipe`, `Side by Side` comparison,
+/// telemetry readout, setup restoration, diptych export, cloud backup,
+/// and deletion.
 class RecreationDetailSheet extends ConsumerStatefulWidget {
   const RecreationDetailSheet({super.key, required this.pair});
 
   final RecreationPair pair;
 
   static Future<void> show(BuildContext context, RecreationPair pair) {
-    return showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => RecreationDetailSheet(pair: pair),
+    return Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => RecreationDetailSheet(pair: pair),
+      ),
     );
   }
 
@@ -38,6 +40,8 @@ class RecreationDetailSheet extends ConsumerStatefulWidget {
 }
 
 class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
+  _DetailViewMode _viewMode = _DetailViewMode.splitWipe;
+  double _splitPosition = 0.5;
   bool _isExporting = false;
   bool _isDeleting = false;
   bool _isUploadingToCloud = false;
@@ -225,339 +229,261 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
     }
   }
 
+  Widget _buildMediaImage(String path, {BoxFit fit = BoxFit.cover}) {
+    if (path.startsWith('assets/')) {
+      return Image.asset(
+        path,
+        fit: fit,
+        errorBuilder: (_, _, _) => const Center(
+          child: Icon(Icons.broken_image_outlined, color: Colors.white54),
+        ),
+      );
+    }
+    return Image.file(
+      File(path),
+      fit: fit,
+      errorBuilder: (_, _, _) => const Center(
+        child: Icon(Icons.broken_image_outlined, color: Colors.white54),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-    final maxHeight = mediaQuery.size.height * 0.88;
-
-    return Container(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppTheme.radiusLarge),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
+    return Scaffold(
+      backgroundColor: AppColors.obsidian,
+      body: SafeArea(
         child: Column(
           children: [
-            Center(
-              child: Container(
-                margin: const EdgeInsets.only(top: 10, bottom: 6),
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTheme.space20,
-                vertical: AppTheme.space8,
-              ),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               child: Row(
                 children: [
+                  _DarkIconButton(
+                    icon: Icons.arrow_back_rounded,
+                    semanticLabel: 'Back to Studio',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           widget.pair.referenceTitle ?? 'Recreation Details',
-                          style: Theme.of(context).textTheme.titleLarge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         Text(
-                          'Saved locally on this device',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          widget.pair.isCloudBackedUp
+                              ? 'Backed up to cloud'
+                              : 'Saved locally on this device',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.65),
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  AppIconButton(
-                    icon: Icons.close_rounded,
-                    semanticLabel: 'Close details',
-                    onPressed: () => Navigator.of(context).pop(),
+                  _DarkIconButton(
+                    icon: Icons.share_outlined,
+                    semanticLabel: 'Share recreation photo',
+                    onPressed: _handleShare,
+                  ),
+                  const SizedBox(width: 6),
+                  _DarkIconButton(
+                    icon: Icons.delete_outline_rounded,
+                    semanticLabel: 'Delete this recreation',
+                    iconColor: AppColors.errorOnDark,
+                    onPressed: _isDeleting ? null : _handleDelete,
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1),
 
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(AppTheme.space20),
-                children: [
-                  Container(
-                    height: 240,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceSoft,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-                      border: Border.all(color: AppColors.divider),
-                    ),
-                    padding: const EdgeInsets.all(AppTheme.space8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surface,
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusFull,
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Reference',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusMedium,
-                                  ),
-                                  child: Image.file(
-                                    File(widget.pair.referenceImagePath),
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (context, error, stack) =>
-                                        const Center(
-                                          child: Icon(
-                                            Icons.broken_image_outlined,
-                                          ),
-                                        ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: AppTheme.space8),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryTint,
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusFull,
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Recreation',
-                                  style: TextStyle(
-                                    color: AppColors.primary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusMedium,
-                                  ),
-                                  child: Image.file(
-                                    File(widget.pair.recreationImagePath),
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (context, error, stack) =>
-                                        const Center(
-                                          child: Icon(
-                                            Icons.broken_image_outlined,
-                                          ),
-                                        ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+            // Mode switcher pills
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppColors.obsidianElevated,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.10),
                   ),
-
-                  const SizedBox(height: AppTheme.space16),
-
-                  Container(
-                    padding: const EdgeInsets.all(AppTheme.space16),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceSoft,
-                      borderRadius: BorderRadius.circular(
-                        AppTheme.radiusMedium,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _DarkModePill(
+                      label: 'Split Wipe',
+                      selected: _viewMode == _DetailViewMode.splitWipe,
+                      onTap: () =>
+                          setState(() => _viewMode = _DetailViewMode.splitWipe),
+                    ),
+                    _DarkModePill(
+                      label: 'Side by Side',
+                      selected: _viewMode == _DetailViewMode.sideBySide,
+                      onTap: () => setState(
+                        () => _viewMode = _DetailViewMode.sideBySide,
                       ),
-                      border: Border.all(color: AppColors.divider),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Overlay Setup Snapshot',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: AppTheme.space12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            _SnapshotBadge(
-                              label: 'Opacity',
-                              value:
-                                  '${(widget.pair.overlayOpacity * 100).round()}%',
-                              icon: Icons.opacity_rounded,
-                            ),
-                            _SnapshotBadge(
-                              label: 'Scale',
-                              value:
-                                  '${widget.pair.overlayScale.toStringAsFixed(1)}x',
-                              icon: Icons.zoom_in_rounded,
-                            ),
-                            _SnapshotBadge(
-                              label: 'Flipped',
-                              value: widget.pair.isFlippedHorizontally
-                                  ? 'Yes'
-                                  : 'No',
-                              icon: Icons.flip_rounded,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  if (widget.pair.notes != null &&
-                      widget.pair.notes!.isNotEmpty) ...[
-                    const SizedBox(height: AppTheme.space16),
-                    Text(
-                      'Notes',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.pair.notes!,
-                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],
+                ),
+              ),
+            ),
 
-                  const SizedBox(height: AppTheme.space24),
+            // Interactive photographic stage
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _viewMode == _DetailViewMode.splitWipe
+                    ? _buildSplitWipeStage()
+                    : _buildSideBySideStage(),
+              ),
+            ),
 
-                  AppButton(
-                    label: 'Recreate again with this setup',
-                    icon: Icons.camera_alt_rounded,
-                    isFullWidth: true,
-                    onPressed: _handleRecreateAgain,
-                  ),
-                  const SizedBox(height: AppTheme.space12),
-
-                  Row(
+            // Telemetry + Notes
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Expanded(
-                        child: AppButton(
-                          label: 'Share photo',
-                          icon: Icons.share_outlined,
-                          variant: AppButtonVariant.secondary,
-                          onPressed: _handleShare,
-                        ),
-                      ),
-                      const SizedBox(width: AppTheme.space12),
-                      Expanded(
-                        child: AppButton(
-                          label: 'Export pair',
-                          icon: Icons.dashboard_customize_outlined,
-                          variant: AppButtonVariant.secondary,
-                          isLoading: _isExporting,
-                          onPressed: _handleExportComparison,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppTheme.space12),
-
-                  if (widget.pair.isCloudBackedUp)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppTheme.space12,
-                        vertical: AppTheme.space8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.successTint,
-                        borderRadius: BorderRadius.circular(
-                          AppTheme.radiusMedium,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.cloud_done_rounded,
-                            color: AppColors.success,
-                            size: 20,
+                      for (final stat in [
+                        'Opacity ${(widget.pair.overlayOpacity * 100).round()}%',
+                        'Scale ${widget.pair.overlayScale.toStringAsFixed(1)}x',
+                        widget.pair.isFlippedHorizontally
+                            ? 'Mirrored'
+                            : 'Standard',
+                      ])
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
                           ),
-                          const SizedBox(width: AppTheme.space8),
-                          const Expanded(
-                            child: Text(
-                              'Backed up to cloud',
-                              style: TextStyle(
-                                color: AppColors.success,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
+                          decoration: BoxDecoration(
+                            color: AppColors.obsidianElevated,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.08),
                             ),
                           ),
-                          TextButton(
-                            onPressed: () {
-                              Clipboard.setData(
-                                ClipboardData(
-                                  text: widget.pair.cloudRecreationUrl!,
-                                ),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Cloud link copied.'),
-                                ),
-                              );
-                            },
-                            child: const Text('Copy URL'),
+                          child: Text(
+                            stat,
+                            style: AppTypography.monoTelemetry(
+                              color: Colors.white.withValues(alpha: 0.82),
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (widget.pair.notes != null &&
+                      widget.pair.notes!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      widget.pair.notes!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            // Bottom darkroom action bar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SpringPressable(
+                    pressedScale: 0.97,
+                    onTap: _handleRecreateAgain,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 50),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.camera_alt_rounded,
+                            size: 19,
+                            color: AppColors.primary,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Shoot Again',
+                            style: TextStyle(
+                              color: AppColors.obsidian,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ],
                       ),
-                    )
-                  else
-                    AppButton(
-                      label: 'Back up photo to cloud',
-                      icon: Icons.cloud_upload_outlined,
-                      variant: AppButtonVariant.secondary,
-                      isFullWidth: true,
-                      isLoading: _isUploadingToCloud,
-                      onPressed: _handleCloudBackup,
                     ),
-                  const SizedBox(height: AppTheme.space12),
-
-                  Center(
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.error,
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _DarkActionPill(
+                          icon: Icons.dashboard_customize_outlined,
+                          label: 'Export Diptych',
+                          isLoading: _isExporting,
+                          onTap: _handleExportComparison,
+                        ),
                       ),
-                      onPressed: _isDeleting ? null : _handleDelete,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: Text(
-                        _isDeleting ? 'Deleting...' : 'Delete this recreation',
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: widget.pair.isCloudBackedUp
+                            ? _DarkActionPill(
+                                icon: Icons.cloud_done_rounded,
+                                label: 'Copy Cloud Link',
+                                iconColor: AppColors.studioMint,
+                                onTap: () {
+                                  Clipboard.setData(
+                                    ClipboardData(
+                                      text: widget.pair.cloudRecreationUrl!,
+                                    ),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Cloud link copied.'),
+                                    ),
+                                  );
+                                },
+                              )
+                            : _DarkActionPill(
+                                icon: Icons.cloud_upload_outlined,
+                                label: 'Cloud Backup',
+                                isLoading: _isUploadingToCloud,
+                                onTap: _handleCloudBackup,
+                              ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -567,39 +493,273 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
       ),
     );
   }
+
+  Widget _buildSplitWipeStage() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final splitX = (width * _splitPosition).clamp(24.0, width - 24.0);
+
+          return GestureDetector(
+            onHorizontalDragUpdate: (details) {
+              setState(() {
+                _splitPosition = (details.localPosition.dx / width).clamp(
+                  0.08,
+                  0.92,
+                );
+              });
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildMediaImage(widget.pair.recreationImagePath),
+                ClipRect(
+                  clipper: _WidthSplitClipper(_splitPosition),
+                  child: _buildMediaImage(widget.pair.referenceImagePath),
+                ),
+                Positioned(
+                  left: splitX - 1,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(width: 2, color: Colors.white),
+                ),
+                Positioned(
+                  left: splitX - 18,
+                  top: constraints.maxHeight / 2 - 18,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.obsidian.withValues(alpha: 0.85),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                    child: const Icon(
+                      Icons.compare_arrows_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ),
+                ),
+                const Positioned(left: 12, top: 12, child: _TagPill('REF')),
+                const Positioned(right: 12, top: 12, child: _TagPill('SHOT')),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSideBySideStage() {
+    return Row(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildMediaImage(
+                  widget.pair.referenceImagePath,
+                  fit: BoxFit.cover,
+                ),
+                const Positioned(left: 10, top: 10, child: _TagPill('REF')),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildMediaImage(
+                  widget.pair.recreationImagePath,
+                  fit: BoxFit.cover,
+                ),
+                const Positioned(left: 10, top: 10, child: _TagPill('SHOT')),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class _SnapshotBadge extends StatelessWidget {
-  const _SnapshotBadge({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
+class _WidthSplitClipper extends CustomClipper<Rect> {
+  const _WidthSplitClipper(this.fraction);
+  final double fraction;
 
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * fraction, size.height);
+
+  @override
+  bool shouldReclip(_WidthSplitClipper oldClipper) =>
+      oldClipper.fraction != fraction;
+}
+
+class _TagPill extends StatelessWidget {
+  const _TagPill(this.label);
   final String label;
-  final String value;
-  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, size: 18, color: AppColors.textSecondary),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-            fontFeatures: AppTypography.tabularFigures,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.obsidian.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.6,
+        ),
+      ),
+    );
+  }
+}
+
+class _DarkIconButton extends StatelessWidget {
+  const _DarkIconButton({
+    required this.icon,
+    required this.semanticLabel,
+    required this.onPressed,
+    this.iconColor = Colors.white,
+  });
+
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback? onPressed;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: Material(
+        color: AppColors.obsidianElevated,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: AppTheme.minTouchTarget,
+            height: AppTheme.minTouchTarget,
+            child: Icon(icon, color: iconColor, size: 21),
           ),
         ),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+      ),
+    );
+  }
+}
+
+class _DarkModePill extends StatelessWidget {
+  const _DarkModePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? Colors.white : Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? AppColors.obsidian : Colors.white70,
+            ),
+          ),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _DarkActionPill extends StatelessWidget {
+  const _DarkActionPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.isLoading = false,
+    this.iconColor = Colors.white,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool isLoading;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return SpringPressable(
+      pressedScale: 0.97,
+      onTap: isLoading ? null : onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: AppTheme.minTouchTarget),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.obsidianElevated,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        child: isLoading
+            ? const Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 17, color: iconColor),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }

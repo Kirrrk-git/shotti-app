@@ -12,6 +12,7 @@ import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/onboarding/presentation/onboarding_preferences.dart';
 import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
+import 'package:shotti_app/features/studio/presentation/studio_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 /// Measured normalized inner oval of the `'o'` aperture in `shotti_splash_v2.mp4`
@@ -116,6 +117,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   static const String _posterAsset = 'assets/media/shotti_splash_poster.png';
   static const Duration _fallbackDuration = Duration(milliseconds: 2400);
   static const Duration _reducedHold = Duration(milliseconds: 650);
+  static const Duration _returningHold = Duration(milliseconds: 280);
   static const Duration _videoInitTimeout = Duration(milliseconds: 4500);
   static const Duration _destinationWarmTimeout = Duration(milliseconds: 400);
   static const Duration _firstFrameTimeout = Duration(milliseconds: 3500);
@@ -190,6 +192,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   double _fallbackRevealStartMs = _irisStartMs;
 
   bool? _onboardingCompleted;
+  bool _launchDirectlyToCamera = false;
   bool _preparedDestination = false;
   bool _isVideoReady = false;
   bool _videoFailed = false;
@@ -227,19 +230,26 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   Future<void> _preloadOnboardingState() async {
     bool completed = false;
+    bool launchToCamera = false;
     try {
       final preloaded = AppBootstrap.peekOnboardingCompleted();
-      completed = preloaded != null
-          ? await preloaded
-          : await ref
-                .read(onboardingPreferencesProvider)
-                .isOnboardingCompleted();
+      final onboardingFuture =
+          preloaded ??
+          ref.read(onboardingPreferencesProvider).isOnboardingCompleted();
+      final launchFuture = ref
+          .read(studioPreferencesProvider)
+          .getLaunchDirectlyToCamera();
+      final results = await Future.wait<bool>([onboardingFuture, launchFuture]);
+      completed = results[0];
+      launchToCamera = results[1];
     } catch (_) {
       completed = false;
+      launchToCamera = false;
     }
 
     if (!mounted) return;
     _onboardingCompleted = completed;
+    _launchDirectlyToCamera = launchToCamera;
 
     // Mount the destination immediately behind the opaque cream splash while
     // native ExoPlayer initializes on a separate thread. Because TickerMode is
@@ -253,12 +263,19 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     }
   }
 
+  String _resolvedDestination(bool completed, bool launchToCamera) {
+    if (!completed) return '/onboarding';
+    return launchToCamera ? '/capture' : '/studio';
+  }
+
   void _dispatchPrepareDestination() {
     if (_preparedDestination || !mounted) return;
     final bool? completed = _onboardingCompleted;
     if (completed == null) return;
     _preparedDestination = true;
-    widget.onPrepareDestination?.call(completed ? '/home' : '/onboarding');
+    widget.onPrepareDestination?.call(
+      _resolvedDestination(completed, _launchDirectlyToCamera),
+    );
   }
 
   Future<void> _waitNextFrame() {
@@ -279,6 +296,24 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   Future<void> _startSplashSequence() async {
+    // Wait briefly for persisted onboarding status so returning launches can
+    // skip the 3.2s video and land in <400ms.
+    if (_onboardingCompleted == null) {
+      await _destinationReadyCompleter.future.timeout(
+        _destinationWarmTimeout,
+        onTimeout: () {},
+      );
+      if (!mounted || _hasNavigated) return;
+    }
+
+    if (_onboardingCompleted == true) {
+      _videoFailed = true;
+      AppBootstrap.startDeferredServices();
+      _dispatchPrepareDestination();
+      _scheduleFallback(_returningHold);
+      return;
+    }
+
     final bool reduce = AppMotion.reduceMotion(context);
     if (reduce) {
       AppBootstrap.startDeferredServices();
@@ -595,21 +630,28 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     final bool? cached = _onboardingCompleted;
     if (cached != null) {
-      GoRouter.maybeOf(context)?.go(cached ? '/home' : '/onboarding');
+      GoRouter.maybeOf(context)
+          ?.go(_resolvedDestination(cached, _launchDirectlyToCamera));
       return;
     }
 
     bool completed = false;
+    bool launchToCamera = false;
     try {
-      completed = await ref
-          .read(onboardingPreferencesProvider)
-          .isOnboardingCompleted();
+      final results = await Future.wait<bool>([
+        ref.read(onboardingPreferencesProvider).isOnboardingCompleted(),
+        ref.read(studioPreferencesProvider).getLaunchDirectlyToCamera(),
+      ]);
+      completed = results[0];
+      launchToCamera = results[1];
     } catch (_) {
       completed = false;
+      launchToCamera = false;
     }
 
     if (!mounted) return;
-    GoRouter.maybeOf(context)?.go(completed ? '/home' : '/onboarding');
+    GoRouter.maybeOf(context)
+        ?.go(_resolvedDestination(completed, launchToCamera));
   }
 
   @override
@@ -703,20 +745,25 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         child: Semantics(
           label: 'Shotti',
           container: true,
-          child: IgnorePointer(
-            ignoring: _isExiting,
-            child: ValueListenableBuilder<_IrisFrame>(
-              valueListenable: _irisFrame,
-              builder: (context, frame, child) {
-                // Keep ClipPath permanently mounted from frame 0 so VideoPlayer
-                // never detaches/remounts when the `'o'` opening begins at
-                // 2.35s and the even-odd stencil shader warms up before play().
-                return ClipPath(
-                  clipper: _DynamicOClipper(frame: frame),
-                  child: child,
-                );
-              },
-              child: videoLayer,
+          child: GestureDetector(
+            key: const Key('splash_tap_to_skip'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _beginFallbackReveal,
+            child: IgnorePointer(
+              ignoring: _isExiting,
+              child: ValueListenableBuilder<_IrisFrame>(
+                valueListenable: _irisFrame,
+                builder: (context, frame, child) {
+                  // Keep ClipPath permanently mounted from frame 0 so VideoPlayer
+                  // never detaches/remounts when the `'o'` opening begins at
+                  // 2.35s and the even-odd stencil shader warms up before play().
+                  return ClipPath(
+                    clipper: _DynamicOClipper(frame: frame),
+                    child: child,
+                  );
+                },
+                child: videoLayer,
+              ),
             ),
           ),
         ),

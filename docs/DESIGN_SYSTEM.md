@@ -2,42 +2,50 @@
 
 ## 1. Visual direction
 
-**Direction:** warm editorial photography studio ("Heartbeat"), blending a sunlit milk-cream gallery canvas, neutral carbon camera viewfinder, affectionate coral-berry primary accent, lively watermelon-rose highlights, and golden marigold sparks. The experience should feel lively, warm, affectionate, and built for shared memories—not like a generic admin template or an Instagram clone.
+**Direction:** **"Shotti Blush Studio"** — an icon-matched pastel editorial photography studio grounded directly in `assets/brand/shotti_app_icon.png`. It blends the icon's **rich satin pink `S`** (`#FA3C86` / `#F82F7C` / `#E11162`), **soft light-pink blush** (`#FFE0F1` / `#FFF0F7`), and **warm brown-berry winking-eyes ink** (`#3B0B24` / `#2E131B`) over a sunlit porcelain-cream canvas (`#FFFBF7`) with **subtle, calm rich-pastel gradient washes** (blush-rose, warm peach-cream, petal-mist). Camera and Review routes switch strictly to neutral carbon charcoal (`#0E0E11`) so live photographs and skin tones stay color-accurate.
 
-Avoid excessive gradients, giant decorative illustrations, glassmorphism everywhere, unnecessary card containers, dense social metrics, and animations that interrupt capturing.
+The experience should feel easy on the eye, playful yet calm, tactile, and unmistakably built for `Reference → Recreation` — not like a generic admin template, dating swipe deck, or Instagram/TikTok clone.
 
-## 2. "Heartbeat" colour tokens & psychology
+**Strict visual bans:**
+- No stray off-brand purple (`#6B3EC7`), Tinder scarlet/yellow/magenta, or cold pure-black/gray UI chrome.
+- No continuous idle GPU-draining background gradient animation loops on browse screens; keep pastel washes static or transition-only.
+- No excessive glassmorphism everywhere, unnecessary card nesting, dense vanity metrics (`Followers`, `2.2K` views, `12.3k` likes), or animations that interrupt capturing.
+
+## 2. Icon-Matched "Shotti Blush Studio" colour tokens & psychology
 
 **Colour psychology rationale:**
-- **Coral-Berry / Watermelon Rose (`#C92450` / `#FF4D79`)**: Affection, warmth, closeness, and Shotti's pocket-camera buddy identity; serves as the primary brand accent.
-- **Golden Marigold (`#FFB046`)**: Playful energy, golden-hour warmth, and liveliness for sparks, streaks, and helpful nudges.
-- **Mint Teal (`#0F7A6F` / `#35D6C0`)**: Calm steadiness, horizon precision, and saved trust.
-- **Sunlit Milk-Cream Canvas (`#FFFBF7` / `#FFFFFF`)**: Warm, inviting backdrop that stays neutral enough not to tint user photographs.
+- **Rich Satin Pink (`#FA3C86` / `#F82F7C` / `#E11162`, AA text-safe `#C41659` / `#A3193F`)**: Directly sampled from the 3D `S` mark in `assets/brand/shotti_app_icon.png` — playful, affectionate, tactile brand energy for primary controls, active rings, and brand accents.
+- **Soft Light-Pink Blush & Pastel Washes (`#FFE0F1` / `#FFF0F7` / `#FFE4D1`)**: Directly sampled from the icon backdrop and onboarding atmosphere — gentle, airy warmth that makes browse screens approachable and easy on the eyes without competing with photographs.
+- **Warm Brown-Berry Eyes Ink (`#3B0B24` / `#2E131B` / `#6B4C56`)**: Directly sampled from the icon's winking eyes — rich warm espresso-berry ink for display headlines, body text, and mascot contrast instead of harsh cold black or generic gray.
+- **Golden Marigold (`#FFB046`)**: Playful golden-hour sparks, lighting tips, and optional opt-in weekly rhythm highlights.
+- **Mint Teal (`#0F7A6F` / `#35D6C0`)**: Calm steadiness, horizon-level lock, and verified local/cloud saves.
+- **Sunlit Porcelain Cream (`#FFFBF7` / `#FFFFFF`)**: Neutral warm gallery backdrop that keeps user photographs clean and un-tinted.
 - **Neutral Carbon Charcoal (`#0E0E11`)**: Colour-neutral dark camera viewfinder preserving contrast around white controls and live framing guides.
 
 | Token | Value | Use |
 |---|---|---|
-| Background | `#FFFBF7` | Main app canvas, sunlit milk-cream |
+| Background | `#FFFBF7` | Main app canvas, sunlit porcelain-cream (every browse screen) |
 | Surface | `#FFFFFF` | Primary sheet/card surface |
-| Surface soft | `#FBF0EA` | Secondary warm peach-cream panels and chips |
-| Primary tint | `#FFEAF0` | Soft rose active callouts & badges |
+| Surface soft | `#FFF0F7` / `#FBF0EA` | Soft light-pink blush and warm peach-cream panels and chips |
+| Pastel wash top | `#FFE0F1` | Subtle static radial pastel wash behind headers/hero zones |
+| Pastel wash warm | `#FFE8D8` | Soft warm peach secondary ambient wash (static, easy on the eyes) |
+| Primary tint | `#FFE0F1` | Soft blush active callouts, icon halos & badges |
 | Rose tint | `#FFEAF0` | Affection & bonding highlights |
-| Warning tint | `#FFF1DC` | Warm marigold tips & streak chips |
+| Warning tint | `#FFF1DC` | Warm marigold tips & opt-in prompt chips |
 | Divider | `#EFE0DA` | Subtle warm rose-sand boundaries |
-| Text primary | `#23181C` | Primary espresso-plum text (16.73:1 on bg) |
-| Text secondary | `#615157` | Helper warm cocoa text (7.22:1 on bg) |
-| Text muted | `#736268` | Tertiary warm taupe captions (5.55:1 on bg) |
-| Primary | `#C92450` | Brand coral-berry actions & selected state (5.45:1 white text) |
-| Primary pressed | `#A3193F` | Pressed/focused primary state & 3D tactile button lip (7.59:1 white text) |
-| Primary vibrant (`coralVibrant`) | `#FF4D79` | Lively non-text icons, rings, gradients, dark HUD highlights |
-| Rose | `#C92450` | Text-safe affection & bonding accent (5.29:1 on bg) |
-| Marigold (`sunbeam`) | `#FFB046` | Playful golden-hour sparks, streaks, dark HUD accents |
+| Text primary (Eyes Ink) | `#2E131B` / `#3B0B24` | Primary brown-berry espresso ink (WCAG AAA on `#FFFBF7` & `#FFFFFF`) |
+| Text secondary | `#6B4C56` | Helper warm cocoa-berry text (WCAG AA on `#FFFBF7`) |
+| Text muted | `#7D5F69` | Tertiary warm taupe-rose captions (WCAG AA >= 4.5:1 on `#FFFBF7`) |
+| Primary (AA text/button) | `#C41659` / `#C92450` | AA-safe satin pink for white-text buttons & small text links (>= 4.5:1) |
+| Primary pressed / lip | `#A3193F` / `#E11162` | Pressed/focused state & tactile 3D lip |
+| Satin Pink (`clayHighlight` / `clayBody`) | `#FA3C86` / `#F82F7C` | Rich icon-matched satin pink for non-text icons, rings, gradients, and dark HUD accents (never use for small text on light backgrounds) |
+| Marigold (`sunbeam`) | `#FFB046` | Playful golden-hour sparks, lighting cues, dark HUD accents |
 | Blush | `#FFA8C8` | Mascot cheeks & soft shutter accents |
 | Success | `#0F7A6F` | Saved/complete state (5.06:1 on bg) |
 | Studio mint | `#35D6C0` | Dark camera HUD level & alignment lock |
 | Warning | `#8C4D00` | Warning text on marigold-tinted surfaces (5.94:1 on `#FFF1DC`) |
 | Error | `#BA2D25` | Errors and destructive warnings (5.70:1 on bg) |
-| Mascot tokens | `#E81856` / `#FB396D` / `#C20F47` / `#FFF3F8` / `#FFB6D4` / `#3B0B24` | `mascotBody`, `mascotHighlight`, `mascotShadow`, `mascotFaceplate`, `mascotShutter`, `mascotInk` |
+| Mascot tokens | `#FA3C86` / `#F82F7C` / `#E11162` / `#FFF3F8` / `#FFB6D4` / `#3B0B24` | `mascotHighlight`, `mascotBody`, `mascotShadow`, `mascotFaceplate`, `mascotShutter`, `mascotInk` |
 | Camera background | `#0E0E11` | Neutral dark camera route/viewfinder outside preview |
 
 Use a clear light theme for browse/gallery screens. A full-dark camera route should preserve contrast around white camera controls. Provide dark mode support later if it does not delay MVP; do not let theme work delay camera reliability.
@@ -54,9 +62,9 @@ Use a clear light theme for browse/gallery screens. A full-dark camera route sho
 ## 3. Typography and icons
 
 - Use Material 3 `TextTheme` with a deliberate type scale; avoid ad hoc per-widget font sizes.
-- Suggested font direction: Manrope or Plus Jakarta Sans for a friendly modern product. If selected, bundle a licensed font asset and its license for reliable offline rendering. Do not rely on an internet font fetch for the app's first render.
-- Use built-in Material icons initially for dependency stability; keep stroke/filled styles consistent. A dedicated icon package is optional, not a prerequisite.
-- Use sentence case. Prefer concise action labels (“Use photo”, “Retake”, “Adjust opacity”) over vague labels (“Done”, “Okay”) when context is not obvious.
+- Primary typeface: bundled `PlusJakartaSans` for clean human warmth and geometric clarity; pair with bundled `JetBrainsMono` (`tabularFigures`) exclusively for optical/camera telemetry (`35%`, `3:4`, `0.0°`, `3s`). Do not rely on internet font fetches or keep unused font families (e.g., unused `Nunito` assets should be removed).
+- Use a single consistent button and card grammar (`AppButton` / unified satin-pink pills) across browse screens rather than mixing conflicting button systems.
+- Use sentence case. Prefer concise action labels (“Shoot Reference”, “Use photo”, “Retake”, “Adjust opacity”) over vague labels (“Done”, “Okay”) when context is not obvious.
 
 ## 4. Shape, spacing, motion
 
@@ -69,51 +77,54 @@ Use a clear light theme for browse/gallery screens. A full-dark camera route sho
 
 ## 5. Navigation and information architecture
 
-Home provides the most direct path to “Start recreating”. Capture is the primary task; it should never be buried in a menu. Use a bottom navigation bar with a small number of stable destinations. On very narrow screens, prefer four destinations and a prominent central/primary capture action rather than five equally weighted tabs.
+Use **Option A (`3 + Camera` + Account Sheet)**:
+- **Studio (`/studio`)**: Default workbench with `Pick Reference & Shoot`, `Resume Last Setup` (or `Try a Sample`), `Ready to Shoot` queue, and `Your Recreations` pair archive.
+- **References (`/references`)**: Unified Reference Book with search, context categories, `+ Import`, and `Save to To-Shoot Queue`.
+- **Camera (`/capture`)**: Elevated central primary action opening the Reference Viewfinder.
+- **Together (`/together`)**: Consolidated `Prompts` (weekly & group challenges created from real photos) and private `Friends` recreation circle.
+- **Account & Settings (Top-Right Avatar Pill on Studio)**: Local privacy status, sign-in/cloud sync, preferences (including opt-in *"Launch directly to Camera"*), and *"Replay guide"*.
 
-Recommended destinations: Home, Explore, Friends/Challenges, Profile/Gallery. Capture is a prominent central action. Activity notifications can be a top-bar action after Firebase integration.
+Do not use horizontal tab-swipe paging on the main shell (prevents gesture conflicts with comparison curtains and horizontal strips).
 
 ## 6. Key screens and composition
 
-### Home
+### Studio (Home Workbench)
 
-- Warm, uncluttered canvas.
-- Clear header and a high-emphasis “Start recreating” action.
-- Recent pairs or “Continue your last setup”.
-- Optional weekly prompt; keep it secondary.
-- First-run state should offer “Try with a sample photo” and “Choose from photos”. Do not force signup before the camera works.
+- Calm `#FFFBF7` canvas with subtle static light-pink pastel atmospheric wash.
+- Clean `shotti` header + top-right Account/Sync pill (no fake greetings or unread notification dots).
+- High-emphasis **`Pick Reference & Shoot`** action + **`Resume Last Setup`** or **`Try a Sample`**.
+- **`Ready to Shoot`** horizontal filmstrip (To-Shoot Queue & shared reference bookmarks).
+- **`Your Recreations`** 2-column grid of real user `Reference → Take` pairs with explicit `REF`/`SHOT` affordance — never padded with demo posts or fake view/follower counts.
 
-### Reference selection
+### References (Unified Reference Book)
 
-- Use the platform photo picker, not a bespoke gallery permission request unless necessary.
-- Show a selected reference preview and its aspect ratio.
-- Provide a clear continue action and Cancel/Back.
-- Add sample references only if the assets are licensed/created for this app.
+- Header `"References"` + **`+ Import`** pill.
+- Search bar + single-row context chips (`All`, `Portraits`, `Couples`, `Cafés`, `Travel`, `Angles`, `Saved`).
+- Clean photography masonry showing framing tags (`3:4 · Backlight`), without Tinder swipe physics or fake like counts.
+- Tapping any reference opens a Recipe Sheet with 1–2 framing cues, **`Shoot in Camera`**, and **`Save to To-Shoot Queue`**.
 
 ### Camera / viewfinder
 
-- Dark, full-bleed preview. Ensure overlays/controls do not obstruct the subject's most important area.
-- Default overlay opacity around 30–40%, configurable. Persist user preference across sessions.
-- Visible opacity control should remain reachable; label it for assistive technologies and show its current value.
-- Grid and horizon-level controls have obvious on/off states.
-- Place shutter in the thumb-friendly lower region and make it the most prominent control.
-- Reference selection, flip camera, and recent capture use consistent positions.
-- Use safe areas, account for camera preview crop, and verify on short/tall aspect ratios.
-- Provide a way to hide the overlay temporarily for live preview without discarding the alignment setup.
+- Dark (`#0E0E11`), full-bleed preview that can auto-match the active reference's aspect ratio (`Match Ref`).
+- Top instrument bar: close, frame ratio, timer, grid/level, flash, flip lens — no hamburger menu hiding core guide controls.
+- Default overlay opacity around 35%, configurable (`10%–100%`) with visible `%` readout and **hold-to-peek-live** eye toggle.
+- Explicit `Lock/Unlock` separation: unlocked drags/scales the guide; locked lets touches pass cleanly to focus, exposure, and camera zoom. No accidental drag-to-delete drop target.
+- Guide mode rail above shutter (`Ghost · Outline · Split · Off`).
+- Bottom shutter deck: **left** `Reference Slot` (opens **In-Camera Reference Tray**: `Photos`, `Saved Queue`, `Samples`), **center** prominent `Shutter`, **right** `Session Last Take`. Never place a color-filter carousel around the shutter.
 
 ### Review / compare
 
-- Lead with the result and reference; use side-by-side or swipe reveal.
-- Make Retake and Use photo the two clearest decisions.
-- Saving/sharing must provide progress and a clear completion result.
-- Export comparison must be a separate explicit action to avoid accidentally burning in the overlay.
+- Default to **Split Wipe** (draggable before/after curtain) with quick mode toggle (`Split | Side by Side | Photo`).
+- Make **`Retake`** and **`Save Pair`** the two clearest decisions, transitioning cleanly post-save to **`Done (Studio)`**, **`Shoot Another`**, and **`Share / Export Diptych`**.
+- Keep optional `Tone` filters collapsed as a secondary drawer.
+- `Export comparison` remains an explicit action so normal captures never burn in the overlay.
 
-### Galleries and social posts (later phases)
+### Together (Prompts & Private Circle)
 
-- A recreation post should clearly indicate which image is the reference and which is the captured result.
+- A recreation post always indicates clearly which image is `REF` and which is `SHOT` (preserving `RecreationReferenceStage` with crisp `REF`/`SHOT` micro-tag) plus 1-tap **`Recreate this ref`**.
 - Keep privacy/visibility near the share action, not hidden several screens away.
-- Avoid public follower/like counts as the central product hierarchy.
-- Provide friendly empty states such as “Your recreations will live here” with a useful next action.
+- Zero public follower counts, view counts, or algorithmic clout metrics.
+- Friendly, honest empty states with a direct next action (`"Invite a close friend to shoot together"`, `"Pick a prompt to shoot"`).
 
 ## 7. HCI principles to apply
 

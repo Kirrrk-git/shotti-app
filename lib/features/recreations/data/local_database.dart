@@ -9,8 +9,9 @@ class LocalDatabase {
   LocalDatabase({this.db});
 
   static const String databaseName = 'shotti_local.db';
-  static const int databaseVersion = 1;
+  static const int databaseVersion = 2;
   static const String tableRecreations = 'recreations';
+  static const String tableReferenceInbox = 'reference_inbox';
 
   Database? db;
 
@@ -73,6 +74,25 @@ class LocalDatabase {
     await db.execute(
       'CREATE INDEX idx_recreations_created_at ON $tableRecreations (created_at DESC)',
     );
+    await _createReferenceInboxTable(db);
+  }
+
+  static Future<void> _createReferenceInboxTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableReferenceInbox (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        source_url TEXT,
+        image_path TEXT,
+        preview_state TEXT NOT NULL,
+        title TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_reference_inbox_created_at ON $tableReferenceInbox (created_at DESC)',
+    );
   }
 
   static Future<void> onUpgrade(
@@ -84,7 +104,9 @@ class LocalDatabase {
       'Upgrading SQLite database from $oldVersion to $newVersion',
       component: 'LocalDatabase',
     );
-    // Future database schema migrations will be handled incrementally here.
+    if (oldVersion < 2) {
+      await _createReferenceInboxTable(db);
+    }
   }
 
   Future<void> close() async {

@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shotti_app/app/router/app_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
+import 'package:shotti_app/features/inbox/domain/inbox_reference.dart';
+import 'package:shotti_app/features/inbox/domain/shared_url_parser.dart';
+import 'package:shotti_app/features/inbox/presentation/reference_inbox_controller.dart';
 import 'package:shotti_app/features/splash/presentation/splash_screen.dart';
 
 /// Root application widget for Shotti.
@@ -18,19 +23,66 @@ class ShottiApp extends ConsumerStatefulWidget {
   ConsumerState<ShottiApp> createState() => _ShottiAppState();
 }
 
-class _ShottiAppState extends ConsumerState<ShottiApp> {
+class _ShottiAppState extends ConsumerState<ShottiApp>
+    with WidgetsBindingObserver {
   final ValueNotifier<double> _portalProgress = ValueNotifier<double>(0.0);
   bool _showSplashOverlay = true;
   bool _navigatedFromBoot = false;
   bool _pauseDestinationTickers = false;
+  StreamSubscription<SharedPayload>? _shareSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_startShareIntake());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(referenceInboxProvider.notifier).reload());
+    }
+  }
+
+  /// Wires Share-to-Shotti. A share that launches the app skips the splash and
+  /// lands on Studio with the `Added to SHOTTI` sheet; shares received while
+  /// running just queue the sheet over the current screen.
+  Future<void> _startShareIntake() async {
+    final source = ref.read(shareIntentSourceProvider);
+    _shareSubscription = source.shares.listen(_ingestShare);
+
+    final initial = await source.getInitialShare();
+    if (initial == null || !mounted) return;
+
+    if (!_navigatedFromBoot) {
+      _navigatedFromBoot = true;
+      setState(() => _showSplashOverlay = false);
+      ref.read(appRouterProvider).go('/studio');
+    }
+    await _ingestShare(initial);
+  }
+
+  Future<void> _ingestShare(SharedPayload payload) async {
+    if (payload.imagePaths.isNotEmpty) {
+      await ref
+          .read(referenceInboxProvider.notifier)
+          .ingestAndAnnounce(payload);
+      return;
+    }
+    final url = SharedUrlParser.extractFirstUrl(payload.text);
+    if (url != null) {
+      ref.read(pendingUrlShareProvider.notifier).stage(url);
+    }
+  }
 
   void _handlePrepareDestination(String route) {
     if (_navigatedFromBoot || !mounted) return;
     _navigatedFromBoot = true;
     // Pause background tickers only for animated routes (onboarding) for the
-    // entire splash duration; never toggle TickerMode mid-video so HomeScreen
-    // never suffers a didChangeDependencies/RepaintBoundary rebuild mid-zoom.
-    if (route != '/home') {
+    // entire splash duration; never toggle TickerMode mid-video so Studio or
+    // Camera never suffers a didChangeDependencies/RepaintBoundary rebuild.
+    if (route != '/studio' && route != '/capture') {
       setState(() => _pauseDestinationTickers = true);
     }
     ref.read(appRouterProvider).go(route);
@@ -47,6 +99,8 @@ class _ShottiAppState extends ConsumerState<ShottiApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _shareSubscription?.cancel();
     _portalProgress.dispose();
     super.dispose();
   }

@@ -5,21 +5,23 @@ import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
 
-/// Minimal horizontal guide-opacity slider with a quick visibility eye toggle
-/// at the start and a crisp `%` readout bubble tracking above the thumb.
+/// Minimal horizontal guide-opacity slider with a transient `%` bubble while
+/// dragging and a right hold-to-peek-live button.
 class GhostOpacityDock extends StatefulWidget {
   const GhostOpacityDock({
     super.key,
     required this.transform,
     required this.onOpacityChanged,
-    required this.onToggleVisibility,
     this.onOpacityChangeEnd,
+    this.isPeekingLive = false,
+    this.onPeekLiveChanged,
   });
 
   final OverlayTransform transform;
   final ValueChanged<double> onOpacityChanged;
-  final VoidCallback onToggleVisibility;
   final ValueChanged<double>? onOpacityChangeEnd;
+  final bool isPeekingLive;
+  final ValueChanged<bool>? onPeekLiveChanged;
 
   @override
   State<GhostOpacityDock> createState() => _GhostOpacityDockState();
@@ -27,6 +29,7 @@ class GhostOpacityDock extends StatefulWidget {
 
 class _GhostOpacityDockState extends State<GhostOpacityDock> {
   int _lastHapticPercent = -1;
+  bool _isSliding = false;
 
   void _handleOpacityChanged(double value) {
     widget.onOpacityChanged(value);
@@ -40,83 +43,17 @@ class _GhostOpacityDockState extends State<GhostOpacityDock> {
   @override
   Widget build(BuildContext context) {
     final pct = (widget.transform.opacity * 100).round();
-    final isVisible = widget.transform.isVisible;
+    final sliderOpacity = (widget.transform.isVisible && !widget.isPeekingLive)
+        ? 1.0
+        : 0.45;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
       child: SizedBox(
-        height: 62,
+        height: 44,
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Semantics(
-              button: true,
-              toggled: !isVisible,
-              label: isVisible
-                  ? 'Hide reference guide'
-                  : 'Show reference guide',
-              child: Tooltip(
-                message: isVisible ? 'Hide guide' : 'Show guide',
-                child: Material(
-                  type: MaterialType.transparency,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: const Key('camera_opacity_eye_button'),
-                    customBorder: const CircleBorder(),
-                    canRequestFocus: false,
-                    focusColor: Colors.transparent,
-                    hoverColor: Colors.transparent,
-                    highlightColor: Colors.transparent,
-                    splashColor: Colors.white.withValues(alpha: 0.18),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      widget.onToggleVisibility();
-                    },
-                    child: SizedBox(
-                      width: 44,
-                      height: 48,
-                      child: Center(
-                        child: AnimatedContainer(
-                          duration: AppMotion.resolveDuration(
-                            context,
-                            AppMotion.state,
-                          ),
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isVisible
-                                ? const Color(0x7828282C)
-                                : AppColors.coralVibrant.withValues(
-                                    alpha: 0.22,
-                                  ),
-                            border: Border.all(
-                              color: isVisible
-                                  ? Colors.white.withValues(alpha: 0.12)
-                                  : AppColors.coralVibrant.withValues(
-                                      alpha: 0.65,
-                                    ),
-                              width: 0.8,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            isVisible
-                                ? Icons.visibility_rounded
-                                : Icons.visibility_off_rounded,
-                            size: 17,
-                            color: isVisible
-                                ? Colors.white.withValues(alpha: 0.94)
-                                : AppColors.coralVibrant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -138,51 +75,41 @@ class _GhostOpacityDockState extends State<GhostOpacityDock> {
                   );
 
                   return SizedBox(
-                    height: 62,
+                    height: 44,
                     child: Stack(
                       clipBehavior: Clip.none,
-                      alignment: Alignment.bottomCenter,
+                      alignment: Alignment.center,
                       children: [
-                        Positioned(
-                          top: 0,
-                          left: bubbleLeft,
-                          child: IgnorePointer(
-                            child: AnimatedOpacity(
-                              opacity: isVisible ? 1.0 : 0.45,
-                              duration: AppMotion.resolveDuration(
-                                context,
-                                AppMotion.state,
-                              ),
+                        if (_isSliding)
+                          Positioned(
+                            top: -24,
+                            left: bubbleLeft,
+                            child: IgnorePointer(
                               child: _FloatingPercentBubble(percent: pct),
                             ),
                           ),
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          height: 48,
+                        Positioned.fill(
                           child: Center(
                             child: AnimatedOpacity(
-                              opacity: isVisible ? 1.0 : 0.45,
+                              opacity: sliderOpacity,
                               duration: AppMotion.resolveDuration(
                                 context,
                                 AppMotion.state,
                               ),
                               child: SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
-                                  trackHeight: 4.0,
-                                  activeTrackColor: AppColors.lavender400,
+                                  trackHeight: 3.5,
+                                  activeTrackColor: AppColors.clayHighlight,
                                   inactiveTrackColor: Colors.white.withValues(
                                     alpha: 0.24,
                                   ),
                                   thumbColor: Colors.white,
                                   thumbShape: const RoundSliderThumbShape(
-                                    enabledThumbRadius: 8.5,
-                                    elevation: 3,
+                                    enabledThumbRadius: 8.0,
+                                    elevation: 2,
                                   ),
                                   overlayShape: const RoundSliderOverlayShape(
-                                    overlayRadius: 18.0,
+                                    overlayRadius: 16.0,
                                   ),
                                 ),
                                 child: Slider(
@@ -192,8 +119,14 @@ class _GhostOpacityDockState extends State<GhostOpacityDock> {
                                   max: OverlayTransform.maxOpacity,
                                   semanticFormatterCallback: (v) =>
                                       '${(v * 100).round()}% guide opacity',
+                                  onChangeStart: (_) {
+                                    setState(() => _isSliding = true);
+                                  },
                                   onChanged: _handleOpacityChanged,
-                                  onChangeEnd: widget.onOpacityChangeEnd,
+                                  onChangeEnd: (value) {
+                                    setState(() => _isSliding = false);
+                                    widget.onOpacityChangeEnd?.call(value);
+                                  },
                                 ),
                               ),
                             ),
@@ -205,7 +138,60 @@ class _GhostOpacityDockState extends State<GhostOpacityDock> {
                 },
               ),
             ),
-            const SizedBox(width: 44),
+            Semantics(
+              button: true,
+              toggled: widget.isPeekingLive,
+              label: 'Hold to peek live camera without guide',
+              child: Tooltip(
+                message: 'Hold to peek live',
+                child: Listener(
+                  key: const Key('camera_peek_live_button'),
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (_) {
+                    HapticFeedback.selectionClick();
+                    widget.onPeekLiveChanged?.call(true);
+                  },
+                  onPointerUp: (_) => widget.onPeekLiveChanged?.call(false),
+                  onPointerCancel: (_) => widget.onPeekLiveChanged?.call(false),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: AppMotion.resolveDuration(
+                          context,
+                          AppMotion.state,
+                        ),
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: widget.isPeekingLive
+                              ? AppColors.studioMint.withValues(alpha: 0.26)
+                              : const Color(0x7828282C),
+                          border: Border.all(
+                            color: widget.isPeekingLive
+                                ? AppColors.studioMint.withValues(alpha: 0.85)
+                                : Colors.white.withValues(alpha: 0.14),
+                            width: 0.8,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          widget.isPeekingLive
+                              ? Icons.visibility_off_rounded
+                              : Icons.visibility_rounded,
+                          size: 17,
+                          color: widget.isPeekingLive
+                              ? AppColors.studioMint
+                              : Colors.white.withValues(alpha: 0.94),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

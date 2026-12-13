@@ -11,13 +11,15 @@ abstract class BaseLocalMediaStorage {
 
 /// Manages app-owned persistent media files in the application documents directory.
 class LocalMediaStorage implements BaseLocalMediaStorage {
-  const LocalMediaStorage();
+  const LocalMediaStorage({this.folderName = 'recreations'});
 
-  static const String _folderName = 'recreations';
+  /// Sub-folder under app documents. Inbox uses its own folder so deleting an
+  /// inbox entry never removes a file owned by a saved recreation pair.
+  final String folderName;
 
   Future<Directory> _getStorageDirectory() async {
     final docsDir = await getApplicationDocumentsDirectory();
-    final folder = Directory(p.join(docsDir.path, _folderName));
+    final folder = Directory(p.join(docsDir.path, folderName));
     if (!await folder.exists()) {
       await folder.create(recursive: true);
     }

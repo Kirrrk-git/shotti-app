@@ -20,11 +20,11 @@ abstract final class AppColors {
   /// Primary elevated ivory paper card and sheet surface (#FFFFFF).
   static const Color surface = Color(0xFFFFFFFF);
 
-  /// Secondary warm peach-cream surface for chips and inset containers (#FBF0EA).
-  static const Color surfaceSoft = Color(0xFFFBF0EA);
+  /// Secondary soft blush surface for chips and inset containers (#FFF0F7).
+  static const Color surfaceSoft = Color(0xFFFFF0F7);
 
-  /// Soft rose-blush tint for active selections and highlighted callouts (#FFEAF0).
-  static const Color primaryTint = Color(0xFFFFEAF0);
+  /// Soft rose-blush tint for active selections and highlighted callouts (#FFE0F1).
+  static const Color primaryTint = Color(0xFFFFE0F1);
 
   /// Subtle teal tint for verified / ready status pills (#E5F5F2).
   static const Color successTint = Color(0xFFE5F5F2);
@@ -32,17 +32,23 @@ abstract final class AppColors {
   /// Subtle golden-marigold tint for warm tips and streak indicators (#FFF1DC).
   static const Color warningTint = Color(0xFFFFF1DC);
 
-  /// Soft rose tint for affection, bonding, and friend highlights (#FFEAF0).
-  static const Color roseTint = Color(0xFFFFEAF0);
+  /// Soft rose tint for affection, bonding, and studio highlights (#FFF0F7).
+  static const Color roseTint = Color(0xFFFFF0F7);
 
-  /// Hairline warm rose-sand boundary (#EFE0DA).
-  static const Color divider = Color(0xFFEFE0DA);
+  /// Top icon-matched soft pink blush wash for StudioBackdrop & Onboarding (#FFE0F1).
+  static const Color pastelWashTop = Color(0xFFFFE0F1);
+
+  /// Warm sunlit peach-blush wash paired across StudioBackdrop & Onboarding (#FFE8D8).
+  static const Color pastelWashWarm = Color(0xFFFFE8D8);
+
+  /// Hairline warm rose-sand boundary (#F2DCE6).
+  static const Color divider = Color(0xFFF2DCE6);
 
   /// Warm studio paper ground (#FAF6F0) for secondary nested shelves.
   static const Color studioPaper = Color(0xFFFAF6F0);
 
-  /// Crisp editorial hairline border (#E9DDD6).
-  static const Color studioBorder = Color(0xFFE9DDD6);
+  /// Crisp editorial hairline border (#EED8E2).
+  static const Color studioBorder = Color(0xFFEED8E2);
 
   /// Exact warm studio cream backdrop tones sampled from `assets/media/shotti_splash.mp4`.
   static const Color splashVideoBg = Color(0xFFEEECE2);
@@ -52,31 +58,37 @@ abstract final class AppColors {
 
   // --- Ink & Text Roles (WCAG AA Verified against #FFFBF7 & #FFFFFF) ---
 
-  /// High-emphasis espresso-plum ink (#23181C — 16.73:1 on #FFFBF7).
-  static const Color textPrimary = Color(0xFF23181C);
+  /// High-emphasis warm brown-berry ink (#2E131B — matched to Shotti icon eyes, >=15:1 on #FFFBF7).
+  static const Color textPrimary = Color(0xFF2E131B);
 
-  /// Medium-emphasis warm cocoa ink (#615157 — 7.22:1 on #FFFBF7).
-  static const Color textSecondary = Color(0xFF615157);
+  /// Deep obsidian ink for high-contrast darkroom surfaces & primary tactile pills (#171216).
+  static const Color obsidian = Color(0xFF171216);
 
-  /// Muted warm taupe ink (#736268 — 5.55:1 on #FFFBF7).
-  static const Color textMuted = Color(0xFF736268);
+  /// Elevated obsidian card/bar surface for darkroom viewers (#231B21).
+  static const Color obsidianElevated = Color(0xFF231B21);
+
+  /// Medium-emphasis warm plum-cocoa ink (#6B4C56 — >=7:1 on #FFFBF7).
+  static const Color textSecondary = Color(0xFF6B4C56);
+
+  /// Muted warm mauve ink (#7D5F69 — >=5:1 on #FFFBF7).
+  static const Color textMuted = Color(0xFF7D5F69);
 
   // --- Lively Brand & Bonding Accents ---
 
-  /// Primary Affection Coral-Berry (#C92450 — 5.45:1 white text, 5.29:1 on #FFFBF7, 4.75:1 on #FFEAF0).
-  static const Color primary = Color(0xFFC92450);
+  /// Primary Icon Satin Pink (#C41659 — >=5.2:1 white text, >=5.0:1 on #FFFBF7).
+  static const Color primary = Color(0xFFC41659);
 
   /// Deep Berry pressed / 3D tactile button lip (#A3193F — 7.59:1 white text).
   static const Color primaryPressed = Color(0xFFA3193F);
 
-  /// Lively Watermelon Rose for gradients, active rings, and non-text highlights (#FF4D79).
-  static const Color primaryVibrant = Color(0xFFFF4D79);
+  /// Lively Satin-Pink Highlight for gradients, active rings, and non-text highlights (#FA3C86).
+  static const Color primaryVibrant = Color(0xFFFA3C86);
 
-  /// Text-safe Affection Rose (#C92450 — 5.29:1 on #FFFBF7).
-  static const Color rose = Color(0xFFC92450);
+  /// Text-safe Satin Berry Rose (#C41659 — >=5.0:1 on #FFFBF7).
+  static const Color rose = Color(0xFFC41659);
 
-  /// Vibrant Rose for non-text icons, rings, and dark-surface highlights (#FF4D79).
-  static const Color coralVibrant = Color(0xFFFF4D79);
+  /// Vibrant Satin Pink for non-text icons, rings, and dark-surface highlights (#F82F7C).
+  static const Color coralVibrant = Color(0xFFF82F7C);
 
   /// Calm Studio Teal for success, verified saves, and level confirmation (#0F7A6F — 5.06:1 on #FFFBF7).
   static const Color success = Color(0xFF0F7A6F);
@@ -101,14 +113,14 @@ abstract final class AppColors {
 
   // --- Mascot Clay & Blush Tokens ---
 
-  /// Core coral-magenta clay body tone (#E81856).
-  static const Color mascotBody = Color(0xFFE81856);
+  /// Core satin-pink clay body tone (#F82F7C).
+  static const Color mascotBody = Color(0xFFF82F7C);
 
-  /// Top clay highlight tone (#FB396D).
-  static const Color mascotHighlight = Color(0xFFFB396D);
+  /// Top satin clay highlight tone (#FA3C86).
+  static const Color mascotHighlight = Color(0xFFFA3C86);
 
-  /// Soft lower clay shadow tone (#C20F47).
-  static const Color mascotShadow = Color(0xFFC20F47);
+  /// Soft lower clay lip shadow tone (#E11162).
+  static const Color mascotShadow = Color(0xFFE11162);
 
   /// Pale blush faceplate tone (#FFF3F8).
   static const Color mascotFaceplate = Color(0xFFFFF3F8);
@@ -125,13 +137,8 @@ abstract final class AppColors {
   /// Mid rose-coral shading accent (#FF8BB4).
   static const Color coralSoft = Color(0xFFFF8BB4);
 
-  /// Alias tokens preserved for existing camera controls.
-  static const Color lavender50 = blushWash;
-  static const Color lavender200 = blushBorder;
-  static const Color lavender400 = coralSoft;
-
-  /// Warm sand/linen pill fill used in explore/home utility chips (#F3ECE6).
-  static const Color surfaceWarm = Color(0xFFF3ECE6);
+  /// Warm pink-linen pill fill used in explore/home utility chips (#F9EDF3).
+  static const Color surfaceWarm = Color(0xFFF9EDF3);
 
   /// Warm sand shadow lip under onboarding cards (#E6D4CC).
   static const Color warmLip = Color(0xFFE6D4CC);
@@ -139,8 +146,8 @@ abstract final class AppColors {
   /// High-contrast plum body/search ink over warm fills (#5E5256).
   static const Color inkMutedStrong = Color(0xFF5E5256);
 
-  /// Accessible navigation label & subtle chrome ink (#6B5D62, >5.2:1 on paper).
-  static const Color navInactive = Color(0xFF6B5D62);
+  /// Accessible navigation label & subtle chrome ink (#6B4C56, >6.8:1 on paper).
+  static const Color navInactive = Color(0xFF6B4C56);
 
   /// Accessible warm amber accent for streaks on light surfaces (#9E5800).
   static const Color streakAmber = Color(0xFF9E5800);
