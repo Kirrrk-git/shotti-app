@@ -26,6 +26,9 @@ abstract class AuthRepository {
     required String displayName,
   });
 
+  /// Signs in with a Google account via Firebase OAuth provider flow.
+  Future<UserProfile> signInWithGoogle();
+
   /// Signs out of the active session.
   Future<void> signOut();
 }

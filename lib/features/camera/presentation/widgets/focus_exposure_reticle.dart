@@ -36,11 +36,11 @@ class FocusExposureReticle extends StatelessWidget {
   final VoidCallback onToggleLock;
 
   static const double _reticleSize = 62.0;
-  static const double _sliderColWidth = 44.0;
+  static const double _sliderColWidth = 48.0;
   static const double _colGap = 10.0;
   static const double _trackHeight = 118.0;
   static const double _thumbSize = 18.0;
-  static const double _lockBtnSize = 32.0;
+  static const double _lockBtnSize = 48.0;
   static const double _lockGap = 4.0;
   static const double _lockHeaderHeight = _lockBtnSize + _lockGap;
   static const double _totalHeight = _lockHeaderHeight + _trackHeight;
@@ -144,61 +144,71 @@ class FocusExposureReticle extends StatelessWidget {
                   )
                 : const SizedBox.shrink(),
           ),
-          GestureDetector(
-            key: const Key('camera_exposure_slider'),
-            behavior: HitTestBehavior.opaque,
-            onVerticalDragDown: (_) => onDragStateChanged(true),
-            onVerticalDragStart: (_) => onDragStateChanged(true),
-            onVerticalDragUpdate: (details) {
-              // Fine, gradual incremental control (~220px per EV half-range).
-              final delta = -details.delta.dy / 220.0;
-              onExposureDelta(delta);
-            },
-            onVerticalDragEnd: (_) => onDragStateChanged(false),
-            onVerticalDragCancel: () => onDragStateChanged(false),
-            child: SizedBox(
-              width: _sliderColWidth,
-              height: _trackHeight,
-              child: Builder(
-                builder: (context) {
-                  final t = ((1.0 - exposureNormalized) / 2.0).clamp(0.0, 1.0);
-                  final thumbTop = t * (_trackHeight - _thumbSize);
-                  final showLine =
-                      isActivelyDragging || exposureNormalized.abs() > 0.02;
-                  // Rotate sun rays smoothly across full 360° per half-EV span.
-                  final rayAngleRadians = -exposureNormalized * math.pi * 2.0;
+          Semantics(
+            slider: true,
+            label: 'Exposure compensation',
+            value: '${(exposureNormalized * 2.0).toStringAsFixed(1)} EV',
+            onIncrease: () => onExposureDelta(0.1),
+            onDecrease: () => onExposureDelta(-0.1),
+            child: GestureDetector(
+              key: const Key('camera_exposure_slider'),
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragDown: (_) => onDragStateChanged(true),
+              onVerticalDragStart: (_) => onDragStateChanged(true),
+              onVerticalDragUpdate: (details) {
+                // Fine, gradual incremental control (~220px per EV half-range).
+                final delta = -details.delta.dy / 220.0;
+                onExposureDelta(delta);
+              },
+              onVerticalDragEnd: (_) => onDragStateChanged(false),
+              onVerticalDragCancel: () => onDragStateChanged(false),
+              child: SizedBox(
+                width: _sliderColWidth,
+                height: _trackHeight,
+                child: Builder(
+                  builder: (context) {
+                    final t = ((1.0 - exposureNormalized) / 2.0).clamp(
+                      0.0,
+                      1.0,
+                    );
+                    final thumbTop = t * (_trackHeight - _thumbSize);
+                    final showLine =
+                        isActivelyDragging || exposureNormalized.abs() > 0.02;
+                    // Rotate sun rays smoothly across full 360° per half-EV span.
+                    final rayAngleRadians = -exposureNormalized * math.pi * 2.0;
 
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Opacity(
-                        opacity: showLine ? 0.92 : 0.44,
-                        child: SizedBox(
-                          width: _sliderColWidth,
-                          height: _trackHeight,
-                          child: CustomPaint(
-                            painter: _SplitSliderTrackPainter(
-                              thumbTop: thumbTop,
-                              thumbSize: _thumbSize,
+                    return Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Opacity(
+                          opacity: showLine ? 0.92 : 0.44,
+                          child: SizedBox(
+                            width: _sliderColWidth,
+                            height: _trackHeight,
+                            child: CustomPaint(
+                              painter: _SplitSliderTrackPainter(
+                                thumbTop: thumbTop,
+                                thumbSize: _thumbSize,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      Positioned(
-                        top: thumbTop,
-                        child: SizedBox(
-                          width: _thumbSize,
-                          height: _thumbSize,
-                          child: CustomPaint(
-                            painter: _ContrastSunPainter(
-                              rayAngleRadians: rayAngleRadians,
+                        Positioned(
+                          top: thumbTop,
+                          child: SizedBox(
+                            width: _thumbSize,
+                            height: _thumbSize,
+                            child: CustomPaint(
+                              painter: _ContrastSunPainter(
+                                rayAngleRadians: rayAngleRadians,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),

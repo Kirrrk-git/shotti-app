@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,7 +11,10 @@ import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/core/widgets/app_empty_state.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/responsive_studio_bounds.dart';
+import 'package:shotti_app/core/widgets/shotti_soft_icons.dart';
+import 'package:shotti_app/core/widgets/shotti_toast.dart';
 import 'package:shotti_app/core/widgets/studio_backdrop.dart';
+import 'package:shotti_app/core/widgets/studio_page_header.dart';
 import 'package:shotti_app/features/camera/domain/sample_reference_item.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/explore/data/demo_showcase_catalog.dart';
@@ -27,24 +32,37 @@ class ReferencesScreen extends ConsumerStatefulWidget {
   ConsumerState<ReferencesScreen> createState() => _ReferencesScreenState();
 }
 
-class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
-  static const List<String> _baseCategories = [
-    'All',
-    'Portrait',
-    'Aesthetic',
-    'Looks',
-  ];
-
+class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
+    with TickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
+  final GlobalKey _savedButtonKey = GlobalKey();
+  late final AnimationController _savedCatchController;
   Timer? _searchDebounce;
-  String _selectedCategory = 'All';
+  final Set<String> _exitingIds = <String>{};
+  final Set<String> _collapsingIds = <String>{};
+  final List<Timer> _pendingTimers = <Timer>[];
   bool _showSavedOnly = false;
+  bool _isCompactGrid = false;
   String _searchQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _savedCatchController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 440),
+    );
+  }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    for (final timer in _pendingTimers) {
+      timer.cancel();
+    }
+    _pendingTimers.clear();
     _searchController.dispose();
+    _savedCatchController.dispose();
     super.dispose();
   }
 
@@ -62,13 +80,15 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
     Set<String> hiddenIds,
   ) {
     return DemoShowcaseCatalog.exploreItems.where((item) {
-      if (hiddenIds.contains(item.sample.id)) return false;
+      final id = item.sample.id;
+      if (hiddenIds.contains(id)) return false;
 
       if (_showSavedOnly) {
-        if (!savedIds.contains(item.sample.id)) return false;
-      } else if (_selectedCategory != 'All' &&
-          item.displayCategory != _selectedCategory) {
-        return false;
+        if (!savedIds.contains(id)) return false;
+      } else {
+        if (savedIds.contains(id) && !_exitingIds.contains(id)) {
+          return false;
+        }
       }
 
       if (_searchQuery.isEmpty) return true;
@@ -93,36 +113,187 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
     HapticFeedback.selectionClick();
     final id = item.sample.id;
     ref.read(hiddenExploreProvider.notifier).hide(id);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Hidden "${item.sample.title}"'),
-          action: SnackBarAction(
-            label: 'Undo',
-            textColor: AppColors.coralVibrant,
-            onPressed: () {
-              ref.read(hiddenExploreProvider.notifier).restore(id);
-            },
-          ),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    ShottiToast.show(
+      context,
+      message: 'Hidden "${item.sample.title}"',
+      type: ShottiToastType.info,
+      actionLabel: 'Undo',
+      onAction: () => ref.read(hiddenExploreProvider.notifier).restore(id),
+    );
   }
 
-  void _toggleSaved(String id, String title) {
+  void _toggleSaved(
+    String id,
+    String title, {
+    BuildContext? cardContext,
+    String? assetPath,
+  }) {
     HapticFeedback.selectionClick();
     final notifier = ref.read(savedLookbookProvider.notifier);
     notifier.toggle(id);
     final isNowSaved = notifier.isSaved(id);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(isNowSaved ? 'Saved "$title"' : 'Removed "$title"'),
-          duration: const Duration(seconds: 2),
+    final reduceMotion = AppMotion.reduceMotion(context);
+
+    if (isNowSaved &&
+        !_showSavedOnly &&
+        cardContext != null &&
+        assetPath != null) {
+      if (reduceMotion) {
+        _savedCatchController.forward(from: 0);
+      } else {
+        setState(() {
+          _exitingIds.add(id);
+        });
+        _launchFlyToSaved(cardContext, assetPath);
+        final Timer collapseTimer = Timer(
+          const Duration(milliseconds: 120),
+          () {
+            if (!mounted) return;
+            setState(() => _collapsingIds.add(id));
+          },
+        );
+        final Timer cleanupTimer = Timer(const Duration(milliseconds: 580), () {
+          if (!mounted) return;
+          setState(() {
+            _exitingIds.remove(id);
+            _collapsingIds.remove(id);
+          });
+        });
+        _pendingTimers
+          ..add(collapseTimer)
+          ..add(cleanupTimer);
+      }
+    } else if (isNowSaved && !reduceMotion) {
+      _savedCatchController.forward(from: 0);
+    }
+    ShottiToast.show(
+      context,
+      message: isNowSaved
+          ? 'Saved "$title" to Saved'
+          : 'Removed "$title" from Saved',
+      type: isNowSaved ? ShottiToastType.success : ShottiToastType.info,
+    );
+  }
+
+  void _launchFlyToSaved(BuildContext cardContext, String assetPath) {
+    if (AppMotion.reduceMotion(context)) return;
+    final cardBox = cardContext.findRenderObject() as RenderBox?;
+    final savedBox =
+        _savedButtonKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (cardBox == null ||
+        savedBox == null ||
+        overlay == null ||
+        !cardBox.hasSize ||
+        !savedBox.hasSize) {
+      _savedCatchController.forward(from: 0);
+      return;
+    }
+
+    final Offset startCenter =
+        cardBox.localToGlobal(Offset.zero) + cardBox.size.center(Offset.zero);
+    final Offset targetCenter =
+        savedBox.localToGlobal(Offset.zero) + savedBox.size.center(Offset.zero);
+    final Size startSize = cardBox.size;
+
+    final controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 720),
+    );
+    bool catchTriggered = false;
+    late OverlayEntry entry;
+
+    controller.addListener(() {
+      if (!catchTriggered && controller.value >= 0.74) {
+        catchTriggered = true;
+        if (mounted) _savedCatchController.forward(from: 0);
+      }
+    });
+    controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed ||
+          status == AnimationStatus.dismissed) {
+        entry.remove();
+        controller.dispose();
+      }
+    });
+
+    entry = OverlayEntry(
+      builder: (_) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) {
+            final double t = Curves.easeInOutCubic.transform(controller.value);
+            final Offset p0 = startCenter;
+            final Offset p2 = targetCenter;
+            final Offset p1 = Offset(
+              ui.lerpDouble(p0.dx, p2.dx, 0.35)!,
+              math.min(p0.dy, p2.dy) - 46.0,
+            );
+            final double oneMinusT = 1.0 - t;
+            final Offset pos = Offset(
+              oneMinusT * oneMinusT * p0.dx +
+                  2 * oneMinusT * t * p1.dx +
+                  t * t * p2.dx,
+              oneMinusT * oneMinusT * p0.dy +
+                  2 * oneMinusT * t * p1.dy +
+                  t * t * p2.dy,
+            );
+            final double scale = t < 0.12
+                ? ui.lerpDouble(1.0, 1.035, t / 0.12)!
+                : ui.lerpDouble(
+                    1.035,
+                    0.16,
+                    Curves.easeInOutCubic.transform((t - 0.12) / 0.88),
+                  )!;
+            final double tilt = 0.13 * math.sin(t * math.pi * 0.8);
+            final double opacity = t > 0.78
+                ? ((1.0 - t) / 0.22).clamp(0.0, 1.0)
+                : 1.0;
+
+            return Stack(
+              children: [
+                Positioned(
+                  left: pos.dx - startSize.width / 2,
+                  top: pos.dy - startSize.height / 2,
+                  width: startSize.width,
+                  height: startSize.height,
+                  child: Opacity(
+                    opacity: opacity,
+                    child: Transform.scale(
+                      scale: scale,
+                      child: Transform.rotate(
+                        angle: tilt,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x28171216),
+                                blurRadius: 20,
+                                offset: Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.asset(
+                            assetPath,
+                            fit: BoxFit.cover,
+                            cacheWidth: 320,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-      );
+      ),
+    );
+
+    overlay.insert(entry);
+    controller.forward();
   }
 
   void _showPinPopover(
@@ -155,13 +326,16 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
             screenSize.height - estimatedHeight - 24.0,
           );
 
+    final reduceMotion = AppMotion.reduceMotion(context);
     showGeneralDialog<void>(
       context: context,
       useRootNavigator: true,
       barrierDismissible: true,
       barrierLabel: 'Close reference actions',
       barrierColor: Colors.black.withValues(alpha: 0.14),
-      transitionDuration: const Duration(milliseconds: 170),
+      transitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 170),
       pageBuilder: (dialogCtx, _, _) {
         return Stack(
           children: [
@@ -207,9 +381,14 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
                         },
                       ),
                       _PopoverMenuRow(
-                        icon: isSaved
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_outline_rounded,
+                        icon: Icons.bookmark_rounded,
+                        iconWidget: ShottiBookmarkIcon(
+                          filled: isSaved,
+                          size: 20,
+                          color: isSaved
+                              ? AppColors.obsidian
+                              : AppColors.textPrimary,
+                        ),
                         label: isSaved ? 'Unsave' : 'Save for later',
                         isHighlighted: isSaved,
                         onTap: () {
@@ -235,6 +414,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
         );
       },
       transitionBuilder: (_, animation, _, child) {
+        if (reduceMotion) return child;
         final curved = CurvedAnimation(
           parent: animation,
           curve: AppMotion.easeOutExpo,
@@ -257,6 +437,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
       ReferencePreviewPage.sample(
         item: item,
         heroTag: 'ref_sample_${item.sample.id}',
+        sourceBorderRadius: _isCompactGrid ? 14.0 : 20.0,
         onRecreate: () => _launchSampleInCamera(item.sample),
         onToggleSaved: () => _toggleSaved(item.sample.id, item.sample.title),
       ),
@@ -281,87 +462,125 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
                 bottom: AppTheme.floatingNavBottomClearance,
               ),
               children: [
-                // Compact Pinterest-style top bar with pinned Saved filter
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTheme.space24,
-                  ),
-                  child: Row(
+                StudioPageHeader(
+                  title: 'Discover',
+                  padding: const EdgeInsets.fromLTRB(24, 10, 20, 12),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'References',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.4,
+                      Semantics(
+                        button: true,
+                        toggled: _isCompactGrid,
+                        label: _isCompactGrid
+                            ? 'Switch to 2-column gallery'
+                            : 'Switch to compact contact sheet',
+                        child: Tooltip(
+                          message: 'Switch grid density',
+                          child: SpringPressable(
+                            key: const Key('references_density_toggle_button'),
+                            pressedScale: 0.92,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _isCompactGrid = !_isCompactGrid);
+                            },
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Color(0x142E131B),
+                                    blurRadius: 12,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                _isCompactGrid
+                                    ? Icons.grid_view_rounded
+                                    : Icons.apps_rounded,
+                                size: 22,
                                 color: AppColors.textPrimary,
                               ),
+                            ),
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 10),
                       Semantics(
                         button: true,
                         selected: _showSavedOnly,
                         label: 'Saved references',
-                        child: SpringPressable(
-                          key: const Key('references_saved_filter_button'),
-                          pressedScale: 0.94,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _showSavedOnly = !_showSavedOnly);
+                        child: AnimatedBuilder(
+                          animation: _savedCatchController,
+                          builder: (context, child) {
+                            final double catchScale =
+                                1.0 +
+                                0.10 *
+                                    math.sin(
+                                      _savedCatchController.value * math.pi,
+                                    );
+                            return Transform.scale(
+                              scale: catchScale,
+                              child: child,
+                            );
                           },
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minHeight: AppTheme.minTouchTarget,
-                            ),
-                            child: Center(
-                              widthFactor: 1.0,
-                              child: AnimatedContainer(
-                                duration: AppMotion.resolveDuration(
-                                  context,
-                                  AppMotion.state,
-                                ),
-                                curve: AppMotion.easeOutExpo,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _showSavedOnly
-                                      ? AppColors.textPrimary
-                                      : AppColors.surfaceWarm,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      _showSavedOnly
-                                          ? Icons.bookmark_rounded
-                                          : Icons.bookmark_border_rounded,
-                                      size: 16,
+                          child: SpringPressable(
+                            key: const Key('references_saved_filter_button'),
+                            pressedScale: 0.94,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _showSavedOnly = !_showSavedOnly);
+                            },
+                            child: AnimatedContainer(
+                              key: _savedButtonKey,
+                              duration: AppMotion.resolveDuration(
+                                context,
+                                AppMotion.state,
+                              ),
+                              curve: AppMotion.easeOutExpo,
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _showSavedOnly
+                                    ? AppColors.obsidian
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(999),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x142E131B),
+                                    blurRadius: 12,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ShottiBookmarkIcon(
+                                    filled: _showSavedOnly,
+                                    size: 19,
+                                    color: _showSavedOnly
+                                        ? Colors.white
+                                        : AppColors.textPrimary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Saved',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
                                       color: _showSavedOnly
                                           ? Colors.white
                                           : AppColors.textPrimary,
                                     ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      savedIds.isNotEmpty
-                                          ? 'Saved (${savedIds.length})'
-                                          : 'Saved',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: _showSavedOnly
-                                            ? Colors.white
-                                            : AppColors.textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -371,28 +590,28 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 12),
-
-                // Pinterest-style full-pill search bar
+                // Sleek borderless frosted search pill
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTheme.space24,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   child: Container(
-                    constraints: const BoxConstraints(
-                      minHeight: AppTheme.minTouchTarget,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    height: 46,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceWarm,
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(999),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x0E171216),
+                          blurRadius: 14,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
                     ),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.search_rounded,
+                        const ShottiSearchIcon(
                           color: AppColors.inkMutedStrong,
-                          size: 20,
+                          size: 21,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -428,7 +647,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
                             ),
                             icon: const Icon(
                               Icons.close_rounded,
-                              size: 18,
+                              size: 20,
                               color: AppColors.inkMutedStrong,
                             ),
                             onPressed: () {
@@ -441,125 +660,84 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 12),
-
-                // Pinterest-style minimal text tabs (no pill boxes, short active bar)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTheme.space24,
-                  ),
-                  physics: const ClampingScrollPhysics(),
-                  child: Row(
-                    children: List.generate(_baseCategories.length, (index) {
-                      final category = _baseCategories[index];
-                      final isSelected =
-                          !_showSavedOnly && _selectedCategory == category;
-                      return Padding(
-                        padding: EdgeInsets.only(
-                          right: index == _baseCategories.length - 1 ? 0 : 24,
-                        ),
-                        child: Semantics(
-                          button: true,
-                          selected: isSelected,
-                          label: '$category category',
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() {
-                                _showSavedOnly = false;
-                                _selectedCategory = category;
-                              });
-                            },
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minHeight: AppTheme.minTouchTarget,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    category,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: isSelected
-                                          ? AppColors.textPrimary
-                                          : AppColors.textMuted,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  AnimatedContainer(
-                                    duration: AppMotion.resolveDuration(
-                                      context,
-                                      AppMotion.state,
-                                    ),
-                                    curve: AppMotion.easeOutExpo,
-                                    width: isSelected ? 22 : 0,
-                                    height: 2.5,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.textPrimary,
-                                      borderRadius: BorderRadius.circular(2),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
                 if (items.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppTheme.space24,
                       vertical: AppTheme.space16,
                     ),
-                    child: AppEmptyState(
-                      icon: _showSavedOnly
-                          ? Icons.bookmark_border_rounded
-                          : Icons.collections_outlined,
-                      title: _showSavedOnly
-                          ? 'No saved looks yet'
-                          : 'No matching looks',
-                      description: _showSavedOnly
-                          ? 'Bookmark any reference photo to keep it ready here.'
-                          : 'Try another filter or clear your search.',
-                      actionLabel: 'Browse All',
-                      onActionPressed: () {
-                        _searchController.clear();
-                        setState(() {
-                          _showSavedOnly = false;
-                          _selectedCategory = 'All';
-                          _searchQuery = '';
-                        });
-                      },
-                    ),
+                    child:
+                        (!_showSavedOnly &&
+                            _searchQuery.isEmpty &&
+                            savedIds.isNotEmpty)
+                        ? AppEmptyState(
+                            icon: Icons.bookmark_added_rounded,
+                            title: 'All looks saved',
+                            description: 'Every reference here is waiting in your Saved collection.',
+                            actionLabel: 'View Saved',
+                            onActionPressed: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _showSavedOnly = true);
+                            },
+                          )
+                        : AppEmptyState(
+                            icon: _showSavedOnly
+                                ? Icons.bookmark_border_rounded
+                                : Icons.collections_outlined,
+                            title: _showSavedOnly
+                                ? 'No saved looks yet'
+                                : 'No matching looks',
+                            description: _showSavedOnly
+                                ? 'Bookmark any reference photo to keep it ready here.'
+                                : 'Try another filter or clear your search.',
+                            actionLabel: 'Browse All',
+                            onActionPressed: () {
+                              _searchController.clear();
+                              setState(() {
+                                _showSavedOnly = false;
+                                _searchQuery = '';
+                              });
+                            },
+                          ),
                   )
                 else
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTheme.space24,
-                    ),
-                    child: _CleanMasonryGrid(
-                      items: items,
-                      savedIds: savedIds,
-                      onTapItem: (item) => _showRecipeSheet(context, item),
-                      onToggleBookmark: (item) =>
-                          _toggleSaved(item.sample.id, item.sample.title),
-                      onOpenMenu: (btnContext, item) => _showPinPopover(
-                        btnContext,
-                        item,
-                        savedIds.contains(item.sample.id),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: AnimatedSwitcher(
+                      duration: AppMotion.resolveDuration(
+                        context,
+                        const Duration(milliseconds: 240),
+                      ),
+                      switchInCurve: AppMotion.easeOutExpo,
+                      child: KeyedSubtree(
+                        key: ValueKey<bool>(_isCompactGrid),
+                        child: _CleanMasonryGrid(
+                          items: items,
+                          savedIds: savedIds,
+                          exitingIds: _exitingIds,
+                          collapsingIds: _collapsingIds,
+                          stableColumnSource:
+                              (!_showSavedOnly && _searchQuery.isEmpty)
+                              ? DemoShowcaseCatalog.exploreItems
+                                    .where(
+                                      (i) => !hiddenIds.contains(i.sample.id),
+                                    )
+                                    .toList()
+                              : null,
+                          isCompact: _isCompactGrid,
+                          onTapItem: (item) => _showRecipeSheet(context, item),
+                          onToggleBookmark: (cardCtx, item) => _toggleSaved(
+                            item.sample.id,
+                            item.sample.title,
+                            cardContext: cardCtx,
+                            assetPath: item.sample.assetPath,
+                          ),
+                          onOpenMenu: (btnContext, item) => _showPinPopover(
+                            btnContext,
+                            item,
+                            savedIds.contains(item.sample.id),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -575,6 +753,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen> {
 class _PopoverMenuRow extends StatelessWidget {
   const _PopoverMenuRow({
     required this.icon,
+    this.iconWidget,
     required this.label,
     required this.onTap,
     this.isHighlighted = false,
@@ -582,6 +761,7 @@ class _PopoverMenuRow extends StatelessWidget {
   });
 
   final IconData icon;
+  final Widget? iconWidget;
   final String label;
   final VoidCallback onTap;
   final bool isHighlighted;
@@ -589,7 +769,7 @@ class _PopoverMenuRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = isHighlighted ? AppColors.primary : AppColors.textPrimary;
+    final fg = isHighlighted ? AppColors.obsidian : AppColors.textPrimary;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -600,11 +780,11 @@ class _PopoverMenuRow extends StatelessWidget {
             ? const BorderRadius.vertical(bottom: Radius.circular(20))
             : BorderRadius.zero,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 46),
+          constraints: const BoxConstraints(minHeight: AppTheme.minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              Icon(icon, size: 20, color: fg),
+              iconWidget ?? Icon(icon, size: 20, color: fg),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
@@ -629,6 +809,10 @@ class _CleanMasonryGrid extends StatelessWidget {
   const _CleanMasonryGrid({
     required this.items,
     required this.savedIds,
+    required this.exitingIds,
+    required this.collapsingIds,
+    required this.stableColumnSource,
+    required this.isCompact,
     required this.onTapItem,
     required this.onToggleBookmark,
     required this.onOpenMenu,
@@ -636,47 +820,79 @@ class _CleanMasonryGrid extends StatelessWidget {
 
   final List<DemoShowcaseItem> items;
   final Set<String> savedIds;
+  final Set<String> exitingIds;
+  final Set<String> collapsingIds;
+  final List<DemoShowcaseItem>? stableColumnSource;
+  final bool isCompact;
   final ValueChanged<DemoShowcaseItem> onTapItem;
-  final ValueChanged<DemoShowcaseItem> onToggleBookmark;
+  final void Function(BuildContext cardContext, DemoShowcaseItem item)
+  onToggleBookmark;
   final void Function(BuildContext triggerContext, DemoShowcaseItem item)
   onOpenMenu;
 
   @override
   Widget build(BuildContext context) {
     Widget buildTile(DemoShowcaseItem item) {
-      return _MasonryPhotoTile(
-        item: item,
-        isSaved: savedIds.contains(item.sample.id),
-        onTap: () => onTapItem(item),
-        onToggleBookmark: () => onToggleBookmark(item),
-        onOpenMenu: (btnCtx) => onOpenMenu(btnCtx, item),
+      final id = item.sample.id;
+      return _AnimatedMasonrySlot(
+        key: ValueKey<String>(id),
+        isExiting: exitingIds.contains(id),
+        isCollapsed: collapsingIds.contains(id),
+        child: _MasonryPhotoTile(
+          item: item,
+          isSaved: savedIds.contains(id),
+          isCompact: isCompact,
+          onTap: () => onTapItem(item),
+          onToggleBookmark: (cardCtx) => onToggleBookmark(cardCtx, item),
+          onOpenMenu: (btnCtx) => onOpenMenu(btnCtx, item),
+        ),
       );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final colCount = StudioLayoutMetrics.columnsForWidth(
+        final int baseCols = StudioLayoutMetrics.columnsForWidth(
           constraints.maxWidth,
           maxColumns: 3,
           targetItemWidth: 230,
         );
+        final int colCount = isCompact
+            ? (baseCols < 3 ? 3 : baseCols)
+            : baseCols;
         final columns = List.generate(colCount, (_) => <DemoShowcaseItem>[]);
-        final weights = List<double>.filled(colCount, 0.0);
 
-        for (final item in items) {
-          var shortest = 0;
-          for (var c = 1; c < colCount; c++) {
-            if (weights[c] < weights[shortest]) shortest = c;
+        if (stableColumnSource != null) {
+          final Map<String, int> colById = <String, int>{};
+          final weights = List<double>.filled(colCount, 0.0);
+          for (final item in stableColumnSource!) {
+            var shortest = 0;
+            for (var c = 1; c < colCount; c++) {
+              if (weights[c] < weights[shortest]) shortest = c;
+            }
+            colById[item.sample.id] = shortest;
+            weights[shortest] += 1.0 / item.masonryAspectRatio;
           }
-          columns[shortest].add(item);
-          weights[shortest] += 1.0 / item.masonryAspectRatio;
+          for (final item in items) {
+            final int col = colById[item.sample.id] ?? 0;
+            columns[col.clamp(0, colCount - 1)].add(item);
+          }
+        } else {
+          final weights = List<double>.filled(colCount, 0.0);
+          for (final item in items) {
+            var shortest = 0;
+            for (var c = 1; c < colCount; c++) {
+              if (weights[c] < weights[shortest]) shortest = c;
+            }
+            columns[shortest].add(item);
+            weights[shortest] += 1.0 / item.masonryAspectRatio;
+          }
         }
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var c = 0; c < colCount; c++) ...[
-              if (c > 0) const SizedBox(width: 16),
+              if (c > 0) SizedBox(width: isCompact ? 8 : 10),
               Expanded(
                 child: Column(children: columns[c].map(buildTile).toList()),
               ),
@@ -688,10 +904,42 @@ class _CleanMasonryGrid extends StatelessWidget {
   }
 }
 
+class _AnimatedMasonrySlot extends StatelessWidget {
+  const _AnimatedMasonrySlot({
+    super.key,
+    required this.isExiting,
+    required this.isCollapsed,
+    required this.child,
+  });
+
+  final bool isExiting;
+  final bool isCollapsed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSize(
+      duration: AppMotion.resolveDuration(
+        context,
+        const Duration(milliseconds: 420),
+      ),
+      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      alignment: Alignment.topCenter,
+      child: isCollapsed
+          ? const SizedBox(width: double.infinity, height: 0)
+          : IgnorePointer(
+              ignoring: isExiting,
+              child: Opacity(opacity: isExiting ? 0.0 : 1.0, child: child),
+            ),
+    );
+  }
+}
+
 class _MasonryPhotoTile extends StatelessWidget {
   const _MasonryPhotoTile({
     required this.item,
     required this.isSaved,
+    required this.isCompact,
     required this.onTap,
     required this.onToggleBookmark,
     required this.onOpenMenu,
@@ -699,119 +947,133 @@ class _MasonryPhotoTile extends StatelessWidget {
 
   final DemoShowcaseItem item;
   final bool isSaved;
+  final bool isCompact;
   final VoidCallback onTap;
-  final VoidCallback onToggleBookmark;
+  final ValueChanged<BuildContext> onToggleBookmark;
   final ValueChanged<BuildContext> onOpenMenu;
 
   @override
   Widget build(BuildContext context) {
+    final double radius = isCompact ? 14 : 20;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(bottom: isCompact ? 8 : 10),
       child: Builder(
         builder: (tileContext) => GestureDetector(
           key: Key('references_pin_more_${item.sample.id}'),
           onLongPress: () => onOpenMenu(tileContext),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SpringPressable(
-                pressedScale: 0.97,
-                onTap: onTap,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: AspectRatio(
-                    aspectRatio: item.masonryAspectRatio,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Hero(
-                          tag: 'ref_sample_${item.sample.id}',
-                          child: Image.asset(
-                            item.sample.assetPath,
-                            fit: BoxFit.cover,
-                            cacheWidth: 460,
+          child: SpringPressable(
+            pressedScale: 0.97,
+            onTap: onTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: AspectRatio(
+                aspectRatio: item.masonryAspectRatio,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Hero(
+                      tag: 'ref_sample_${item.sample.id}',
+                      createRectTween: (begin, end) =>
+                          RectTween(begin: begin, end: end),
+                      child: Image.asset(
+                        item.sample.assetPath,
+                        fit: BoxFit.cover,
+                        cacheWidth: isCompact ? 320 : 460,
+                      ),
+                    ),
+                    if (!isCompact) ...[
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: IgnorePointer(
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(12, 30, 12, 11),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  AppColors.obsidian.withValues(alpha: 0.78),
+                                ],
+                              ),
+                            ),
+                            child: Text(
+                              item.sample.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.1,
+                                height: 1.25,
+                              ),
+                            ),
                           ),
                         ),
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          child: Semantics(
-                            button: true,
-                            label: isSaved
-                                ? 'Remove ${item.sample.title} bookmark'
-                                : 'Save ${item.sample.title}',
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: onToggleBookmark,
-                              child: Container(
-                                width: AppTheme.minTouchTarget,
-                                height: AppTheme.minTouchTarget,
-                                decoration: const BoxDecoration(
-                                  gradient: RadialGradient(
-                                    center: Alignment(0.2, -0.2),
-                                    radius: 0.65,
-                                    stops: [0.0, 0.45, 1.0],
-                                    colors: [
-                                      Color(0x520E0B0D),
-                                      Color(0x1E0E0B0D),
-                                      Color(0x000E0B0D),
-                                    ],
-                                  ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: Semantics(
+                          button: true,
+                          label: isSaved
+                              ? 'Remove ${item.sample.title} bookmark'
+                              : 'Save ${item.sample.title}',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => onToggleBookmark(tileContext),
+                            child: Container(
+                              width: AppTheme.minTouchTarget,
+                              height: AppTheme.minTouchTarget,
+                              decoration: const BoxDecoration(
+                                gradient: RadialGradient(
+                                  center: Alignment(0.2, -0.2),
+                                  radius: 0.65,
+                                  stops: [0.0, 0.45, 1.0],
+                                  colors: [
+                                    Color(0x520E0B0D),
+                                    Color(0x1E0E0B0D),
+                                    Color(0x000E0B0D),
+                                  ],
                                 ),
-                                child: Center(
-                                  child: AnimatedScale(
-                                    scale: isSaved ? 1.1 : 1.0,
-                                    duration: AppMotion.resolveDuration(
-                                      context,
-                                      AppMotion.press,
-                                    ),
-                                    child: Icon(
-                                      isSaved
-                                          ? Icons.bookmark_rounded
-                                          : Icons.bookmark_border_rounded,
-                                      color: isSaved
-                                          ? AppColors.clayHighlight
-                                          : Colors.white,
-                                      size: 24,
-                                      shadows: const [
-                                        Shadow(
-                                          color: Color(0x880E0B0D),
-                                          blurRadius: 8,
-                                          offset: Offset(0, 1.5),
-                                        ),
-                                      ],
-                                    ),
+                              ),
+                              child: Center(
+                                child: AnimatedScale(
+                                  scale: isSaved ? 1.1 : 1.0,
+                                  duration: AppMotion.resolveDuration(
+                                    context,
+                                    AppMotion.press,
+                                  ),
+                                  child: ShottiBookmarkIcon(
+                                    filled: isSaved,
+                                    color: Colors.white,
+                                    size: 23,
+                                    shadowColor: const Color(0x880E0B0D),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    ] else if (isSaved)
+                      const Positioned(
+                        right: 7,
+                        top: 7,
+                        child: ShottiBookmarkIcon(
+                          filled: true,
+                          color: Colors.white,
+                          size: 17,
+                          shadowColor: Color(0x990E0B0D),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8, left: 2, right: 2),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onTap,
-                  child: Text(
-                    item.sample.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.1,
-                      height: 1.25,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

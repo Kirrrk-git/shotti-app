@@ -68,6 +68,19 @@ class CameraViewfinder extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontSize: 14),
               ),
+              if (errorMessage != null &&
+                  errorMessage!.toLowerCase().contains('permission')) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'If blocked earlier, allow Camera access for Shotti in your device Settings.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
               if (onRetry != null) ...[
                 const SizedBox(height: 20),
                 AppButton(

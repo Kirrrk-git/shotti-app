@@ -50,10 +50,25 @@ class _GhostOpacityDockState extends State<GhostOpacityDock> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18),
       child: SizedBox(
-        height: 44,
+        height: 48,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            SizedBox(
+              width: 36,
+              child: Text(
+                '$pct%',
+                maxLines: 1,
+                softWrap: false,
+                style: AppTypography.monoTelemetry(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: widget.isPeekingLive
+                      ? AppColors.studioMint
+                      : Colors.white.withValues(alpha: 0.78),
+                ),
+              ),
+            ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -142,49 +157,56 @@ class _GhostOpacityDockState extends State<GhostOpacityDock> {
               button: true,
               toggled: widget.isPeekingLive,
               label: 'Hold to peek live camera without guide',
-              child: Tooltip(
-                message: 'Hold to peek live',
-                child: Listener(
-                  key: const Key('camera_peek_live_button'),
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: (_) {
-                    HapticFeedback.selectionClick();
-                    widget.onPeekLiveChanged?.call(true);
-                  },
-                  onPointerUp: (_) => widget.onPeekLiveChanged?.call(false),
-                  onPointerCancel: (_) => widget.onPeekLiveChanged?.call(false),
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Center(
-                      child: AnimatedContainer(
-                        duration: AppMotion.resolveDuration(
-                          context,
-                          AppMotion.state,
-                        ),
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: widget.isPeekingLive
-                              ? AppColors.studioMint.withValues(alpha: 0.26)
-                              : const Color(0x7828282C),
-                          border: Border.all(
-                            color: widget.isPeekingLive
-                                ? AppColors.studioMint.withValues(alpha: 0.85)
-                                : Colors.white.withValues(alpha: 0.14),
-                            width: 0.8,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                widget.onPeekLiveChanged?.call(!widget.isPeekingLive);
+              },
+              child: ExcludeSemantics(
+                child: Tooltip(
+                  message: 'Hold to peek live',
+                  child: Listener(
+                    key: const Key('camera_peek_live_button'),
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (_) {
+                      HapticFeedback.selectionClick();
+                      widget.onPeekLiveChanged?.call(true);
+                    },
+                    onPointerUp: (_) => widget.onPeekLiveChanged?.call(false),
+                    onPointerCancel: (_) =>
+                        widget.onPeekLiveChanged?.call(false),
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            AppMotion.state,
                           ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          widget.isPeekingLive
-                              ? Icons.visibility_off_rounded
-                              : Icons.visibility_rounded,
-                          size: 17,
-                          color: widget.isPeekingLive
-                              ? AppColors.studioMint
-                              : Colors.white.withValues(alpha: 0.94),
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: widget.isPeekingLive
+                                ? AppColors.studioMint.withValues(alpha: 0.26)
+                                : const Color(0x7828282C),
+                            border: Border.all(
+                              color: widget.isPeekingLive
+                                  ? AppColors.studioMint.withValues(alpha: 0.85)
+                                  : Colors.white.withValues(alpha: 0.14),
+                              width: 0.8,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            widget.isPeekingLive
+                                ? Icons.visibility_off_rounded
+                                : Icons.visibility_rounded,
+                            size: 17,
+                            color: widget.isPeekingLive
+                                ? AppColors.studioMint
+                                : Colors.white.withValues(alpha: 0.94),
+                          ),
                         ),
                       ),
                     ),
@@ -228,11 +250,10 @@ class _FloatingPercentBubble extends StatelessWidget {
             '$percent%',
             maxLines: 1,
             softWrap: false,
-            style: const TextStyle(
+            style: AppTypography.monoTelemetry(
               color: AppColors.textPrimary,
               fontSize: 11,
-              fontWeight: FontWeight.w800,
-              fontFeatures: AppTypography.tabularFigures,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),

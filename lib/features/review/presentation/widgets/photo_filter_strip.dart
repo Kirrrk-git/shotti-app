@@ -91,11 +91,10 @@ class PhotoFilterStrip extends StatelessWidget {
                   child: Text(
                     '$pct%',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: AppTypography.monoTelemetry(
                       color: Colors.white,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      fontFeatures: AppTypography.tabularFigures,
                     ),
                   ),
                 ),

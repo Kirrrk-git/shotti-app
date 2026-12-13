@@ -311,6 +311,10 @@ void main() {
     await tester.tap(find.byKey(const Key('studio_delete_selected_button')));
     await tester.pumpAndSettle();
 
+    expect(find.text('Delete 1 item?'), findsOneWidget);
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+
     expect(find.byKey(const Key('studio_inbox_m0')), findsNothing);
   });
 

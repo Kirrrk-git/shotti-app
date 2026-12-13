@@ -87,7 +87,7 @@ class _CameraModeBarState extends State<CameraModeBar> {
       onHorizontalDragEnd: _onDragEnd,
       onHorizontalDragCancel: () => _dragDeltaX = 0.0,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 312, minHeight: 44),
+        constraints: const BoxConstraints(maxWidth: 312, minHeight: 48),
         child: Center(
           child: Container(
             height: 38,

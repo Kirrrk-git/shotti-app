@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/app_icon_button.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/responsive_studio_bounds.dart';
+import 'package:shotti_app/core/widgets/shotti_soft_icons.dart';
 import 'package:shotti_app/core/widgets/studio_backdrop.dart';
 import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
 import 'package:shotti_app/features/auth/presentation/widgets/auth_modal_sheet.dart';
@@ -22,7 +24,7 @@ class StudioAccountSheet extends ConsumerWidget {
 
   static Future<void> show(BuildContext context) {
     final reduceMotion = AppMotion.reduceMotion(context);
-    return Navigator.of(context, rootNavigator: true).push<void>(
+    return Navigator.of(context).push<void>(
       PageRouteBuilder<void>(
         transitionDuration: reduceMotion
             ? Duration.zero
@@ -69,6 +71,7 @@ class StudioAccountSheet extends ConsumerWidget {
       backgroundColor: AppColors.background,
       body: StudioBackdrop(
         child: SafeArea(
+          bottom: false,
           child: StudioContentFrame(
             child: Column(
               children: [
@@ -78,7 +81,7 @@ class StudioAccountSheet extends ConsumerWidget {
                     children: [
                       AppIconButton(
                         icon: Icons.arrow_back_rounded,
-                        semanticLabel: 'Back to Studio',
+                        semanticLabel: 'Back to Vault',
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                       const SizedBox(width: 8),
@@ -99,19 +102,24 @@ class StudioAccountSheet extends ConsumerWidget {
                 ),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+                    padding: const EdgeInsets.fromLTRB(
+                      24,
+                      12,
+                      24,
+                      AppTheme.floatingNavBottomClearance + 24,
+                    ),
                     children: [
-                      // Account card (unified 20dp radius, subtle borderless elevation)
+                      // Account card (unified 22dp radius, whisper-soft elevation)
                       Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(22),
                           boxShadow: const [
                             BoxShadow(
-                              color: Color(0x0A171216),
-                              blurRadius: 16,
-                              offset: Offset(0, 4),
+                              color: Color(0x07171216),
+                              blurRadius: 18,
+                              offset: Offset(0, 6),
                             ),
                           ],
                         ),
@@ -195,14 +203,14 @@ class StudioAccountSheet extends ConsumerWidget {
                       ),
 
                       const SizedBox(height: 24),
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4, bottom: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
                         child: Text(
                           'CAMERA & LAUNCH',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
+                          style: AppTypography.monoTelemetry(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.1,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -211,12 +219,12 @@ class StudioAccountSheet extends ConsumerWidget {
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(22),
                           boxShadow: const [
                             BoxShadow(
-                              color: Color(0x0A171216),
-                              blurRadius: 16,
-                              offset: Offset(0, 4),
+                              color: Color(0x07171216),
+                              blurRadius: 18,
+                              offset: Offset(0, 6),
                             ),
                           ],
                         ),
@@ -256,32 +264,32 @@ class StudioAccountSheet extends ConsumerWidget {
                       ),
 
                       const SizedBox(height: 24),
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4, bottom: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
                         child: Text(
                           'PRIVACY & GUIDE',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
+                          style: AppTypography.monoTelemetry(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.1,
                             color: AppColors.textSecondary,
                           ),
                         ),
                       ),
                       DecoratedBox(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(22),
                           boxShadow: const [
                             BoxShadow(
-                              color: Color(0x0A171216),
-                              blurRadius: 16,
-                              offset: Offset(0, 4),
+                              color: Color(0x07171216),
+                              blurRadius: 18,
+                              offset: Offset(0, 6),
                             ),
                           ],
                         ),
                         child: Material(
                           color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(22),
                           clipBehavior: Clip.antiAlias,
                           child: Column(
                             children: [
@@ -310,10 +318,13 @@ class StudioAccountSheet extends ConsumerWidget {
                                   ),
                                 ),
                               ),
-                              const Divider(
+                              Divider(
                                 height: 1,
                                 indent: 20,
                                 endIndent: 20,
+                                color: AppColors.divider.withValues(
+                                  alpha: 0.55,
+                                ),
                               ),
                               ListTile(
                                 key: const Key(
@@ -373,19 +384,22 @@ class _SlidingStartSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = AppMotion.resolveDuration(context, AppMotion.state);
+    final duration = AppMotion.resolveDuration(
+      context,
+      const Duration(milliseconds: 290),
+    );
     return Container(
       height: AppTheme.minTouchTarget + 8,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.surfaceWarm,
+        color: const Color(0xFFE9EAEE),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Stack(
         children: [
           AnimatedAlign(
             duration: duration,
-            curve: AppMotion.easeOutExpo,
+            curve: const Cubic(0.25, 0.85, 0.35, 1.0),
             alignment: launchToCamera
                 ? Alignment.centerRight
                 : Alignment.centerLeft,
@@ -394,13 +408,13 @@ class _SlidingStartSelector extends StatelessWidget {
               heightFactor: 1.0,
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(999),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x14171216),
-                      blurRadius: 8,
-                      offset: Offset(0, 2),
+                      color: Color(0x16171216),
+                      blurRadius: 10,
+                      offset: Offset(0, 3),
                     ),
                   ],
                 ),
@@ -412,7 +426,7 @@ class _SlidingStartSelector extends StatelessWidget {
               Expanded(
                 child: _StartScreenSegment(
                   key: const Key('settings_start_screen_studio'),
-                  label: 'Studio',
+                  label: 'Vault',
                   selected: !launchToCamera,
                   onTap: () => onChanged(false),
                 ),
@@ -467,7 +481,7 @@ class _ProfileCircleAvatar extends StatelessWidget {
       height: 52,
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.primaryTint,
+        color: Color(0xFFE9EAEE),
       ),
       alignment: Alignment.center,
       child: initial.isNotEmpty
@@ -476,14 +490,10 @@ class _ProfileCircleAvatar extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 19,
                 fontWeight: FontWeight.w800,
-                color: AppColors.primary,
+                color: AppColors.obsidian,
               ),
             )
-          : const Icon(
-              Icons.person_outline_rounded,
-              size: 24,
-              color: AppColors.primary,
-            ),
+          : const ShottiProfileIcon(size: 26, color: AppColors.obsidian),
     );
   }
 }

@@ -14,8 +14,8 @@ import 'package:flutter/material.dart';
 abstract final class AppColors {
   // --- Light Studio Surfaces ---
 
-  /// Main sunlit milk-cream editorial canvas (#FFFBF7).
-  static const Color background = Color(0xFFFFFBF7);
+  /// Main neutral alabaster canvas (#F4F4F6) unified across all pages.
+  static const Color background = Color(0xFFF4F4F6);
 
   /// Primary elevated ivory paper card and sheet surface (#FFFFFF).
   static const Color surface = Color(0xFFFFFFFF);

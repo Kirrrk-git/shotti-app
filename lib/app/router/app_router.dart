@@ -107,6 +107,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            preload: true,
             routes: [
               GoRoute(
                 path: '/references',
@@ -116,6 +117,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            preload: true,
             routes: [
               GoRoute(
                 path: '/together',
@@ -156,6 +158,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           String imagePath = '';
           var initialFilter = PhotoFilterPreset.original;
+          var isUnsavedCapture = true;
           if (extra is String) {
             imagePath = extra;
           } else if (extra is Map<String, Object?>) {
@@ -164,12 +167,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             if (maybeFilter is PhotoFilterPreset) {
               initialFilter = maybeFilter;
             }
+            final maybeUnsaved = extra['isUnsavedCapture'];
+            if (maybeUnsaved is bool) {
+              isUnsavedCapture = maybeUnsaved;
+            }
           }
           return _buildAppleSheetPage(
             state: state,
             child: ReviewScreen(
               capturedImagePath: imagePath,
               initialFilter: initialFilter,
+              isUnsavedCapture: isUnsavedCapture,
             ),
           );
         },

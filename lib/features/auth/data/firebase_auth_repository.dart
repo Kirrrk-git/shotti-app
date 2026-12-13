@@ -115,6 +115,28 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<UserProfile> signInWithGoogle() async {
+    final auth = _firebaseAuth;
+    if (auth == null) {
+      throw StateError('Firebase Auth is offline or not configured.');
+    }
+    try {
+      final provider = fb_auth.GoogleAuthProvider();
+      provider.setCustomParameters(const {'prompt': 'select_account'});
+      final credential = await auth.signInWithProvider(provider);
+      final user = credential.user;
+      if (user == null) {
+        throw Exception('Google sign-in produced a null user.');
+      }
+      AppLogger.i('Signed in with Google: ${user.email} (${user.uid})');
+      return _mapFirebaseUser(user)!;
+    } catch (e, st) {
+      AppLogger.e('Failed to sign in with Google', error: e, stackTrace: st);
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     final auth = _firebaseAuth;
     if (auth == null) return;

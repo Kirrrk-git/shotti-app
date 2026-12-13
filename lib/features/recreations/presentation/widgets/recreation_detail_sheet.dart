@@ -29,7 +29,10 @@ class RecreationDetailSheet extends ConsumerStatefulWidget {
   static Future<void> show(BuildContext context, RecreationPair pair) {
     return Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => RecreationDetailSheet(pair: pair),
+        builder: (_) => Theme(
+          data: AppTheme.cameraDarkTheme,
+          child: RecreationDetailSheet(pair: pair),
+        ),
       ),
     );
   }
@@ -84,12 +87,14 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
           ),
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() => _isUploadingToCloud = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to upload photo: $e'),
+          const SnackBar(
+            content: Text(
+              'Could not back up photo right now. Check your connection and try again.',
+            ),
             backgroundColor: AppColors.error,
           ),
         );
@@ -98,10 +103,12 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
   }
 
   Future<void> _handleRecreateAgain() async {
-    Navigator.of(context).pop();
+    final pair = widget.pair;
+    final refPath = pair.referenceImagePath;
+    final isAssetRef = refPath.startsWith('assets/');
 
-    final refFile = File(widget.pair.referenceImagePath);
-    if (!refFile.existsSync()) {
+    if (!isAssetRef && !await File(refPath).exists()) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Original reference photo is no longer available.'),
@@ -111,26 +118,44 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
       return;
     }
 
-    final restoredReference = ReferenceImage(
-      id: widget.pair.referenceId,
-      filePath: widget.pair.referenceImagePath,
-      width: 1080,
-      height: 1920,
-      importedAt: widget.pair.createdAt,
-      title: widget.pair.referenceTitle,
-    );
-
     final restoredTransform = OverlayTransform(
-      opacity: widget.pair.overlayOpacity,
-      scale: widget.pair.overlayScale,
-      normalizedOffset: Offset(widget.pair.overlayDx, widget.pair.overlayDy),
-      isFlippedHorizontally: widget.pair.isFlippedHorizontally,
+      opacity: pair.overlayOpacity,
+      scale: pair.overlayScale,
+      normalizedOffset: Offset(pair.overlayDx, pair.overlayDy),
+      isFlippedHorizontally: pair.isFlippedHorizontally,
     );
 
     final cameraNotifier = ref.read(cameraControllerProvider.notifier);
-    cameraNotifier.setReferenceImage(restoredReference);
-    cameraNotifier.updateOverlayTransform(restoredTransform);
+    if (isAssetRef) {
+      final restoredReference = ReferenceImage(
+        id: pair.referenceId,
+        filePath: refPath,
+        width: 1080,
+        height: 1440,
+        importedAt: pair.createdAt,
+        title: pair.referenceTitle,
+      );
+      cameraNotifier.setReferenceImage(restoredReference);
+    } else {
+      final loaded = await cameraNotifier.setReferenceFromFile(
+        refPath,
+        id: pair.referenceId,
+        title: pair.referenceTitle,
+      );
+      if (!loaded && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not load original reference photo.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+    }
 
+    cameraNotifier.updateOverlayTransform(restoredTransform);
+    if (!mounted) return;
+    Navigator.of(context).pop();
     context.push('/capture');
   }
 
@@ -502,50 +527,61 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
           final width = constraints.maxWidth;
           final splitX = (width * _splitPosition).clamp(24.0, width - 24.0);
 
-          return GestureDetector(
-            onHorizontalDragUpdate: (details) {
-              setState(() {
-                _splitPosition = (details.localPosition.dx / width).clamp(
-                  0.08,
-                  0.92,
-                );
-              });
-            },
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _buildMediaImage(widget.pair.recreationImagePath),
-                ClipRect(
-                  clipper: _WidthSplitClipper(_splitPosition),
-                  child: _buildMediaImage(widget.pair.referenceImagePath),
-                ),
-                Positioned(
-                  left: splitX - 1,
-                  top: 0,
-                  bottom: 0,
-                  child: Container(width: 2, color: Colors.white),
-                ),
-                Positioned(
-                  left: splitX - 18,
-                  top: constraints.maxHeight / 2 - 18,
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.obsidian.withValues(alpha: 0.85),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                    child: const Icon(
-                      Icons.compare_arrows_rounded,
-                      color: Colors.white,
-                      size: 18,
+          return Semantics(
+            slider: true,
+            label: 'Before and after split wipe position',
+            value: '${(_splitPosition * 100).round()}%',
+            onIncrease: () => setState(() {
+              _splitPosition = (_splitPosition + 0.1).clamp(0.08, 0.92);
+            }),
+            onDecrease: () => setState(() {
+              _splitPosition = (_splitPosition - 0.1).clamp(0.08, 0.92);
+            }),
+            child: GestureDetector(
+              onHorizontalDragUpdate: (details) {
+                setState(() {
+                  _splitPosition = (details.localPosition.dx / width).clamp(
+                    0.08,
+                    0.92,
+                  );
+                });
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildMediaImage(widget.pair.recreationImagePath),
+                  ClipRect(
+                    clipper: _WidthSplitClipper(_splitPosition),
+                    child: _buildMediaImage(widget.pair.referenceImagePath),
+                  ),
+                  Positioned(
+                    left: splitX - 1,
+                    top: 0,
+                    bottom: 0,
+                    child: Container(width: 2, color: Colors.white),
+                  ),
+                  Positioned(
+                    left: splitX - 18,
+                    top: constraints.maxHeight / 2 - 18,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.obsidian.withValues(alpha: 0.85),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: const Icon(
+                        Icons.compare_arrows_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                     ),
                   ),
-                ),
-                const Positioned(left: 12, top: 12, child: _TagPill('REF')),
-                const Positioned(right: 12, top: 12, child: _TagPill('SHOT')),
-              ],
+                  const Positioned(left: 12, top: 12, child: _TagPill('REF')),
+                  const Positioned(right: 12, top: 12, child: _TagPill('SHOT')),
+                ],
+              ),
             ),
           );
         },
@@ -685,8 +721,10 @@ class _DarkModePill extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          alignment: Alignment.center,
           child: Text(
             label,
             style: TextStyle(

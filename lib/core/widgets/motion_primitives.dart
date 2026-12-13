@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shotti_app/app/theme/app_colors.dart';
+import 'package:shotti_app/app/theme/app_theme.dart';
 
 /// Canonical Apple-inspired motion tokens and reduced-motion utilities for Shotti.
 abstract final class AppMotion {
@@ -212,6 +215,256 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
           final dy = reduce ? 0.0 : widget.offsetY * (1.0 - _curved.value);
           return Transform.translate(offset: Offset(0, dy), child: child);
         },
+      ),
+    );
+  }
+}
+
+/// Segment descriptor for [LiquidRubberSwitcher].
+class LiquidSegmentItem<T> {
+  const LiquidSegmentItem({
+    required this.value,
+    required this.label,
+    this.badgeCount,
+    this.showDot = false,
+    this.key,
+    this.semanticLabel,
+  });
+
+  final T value;
+  final String label;
+  final int? badgeCount;
+  final bool showDot;
+  final Key? key;
+  final String? semanticLabel;
+}
+
+/// Tactile liquid-glass segmented switcher inspired by `21st.dev` Liquid Glass
+/// and `reactbits.dev` RubberSegment physics.
+///
+/// Slides a crisp floating capsule across evenly divided segments using
+/// [AppMotion.easeOutExpo], collapses the capsule cleanly when [selectedValue]
+/// is `null`, supports darkroom frosted glass and light studio linen surfaces,
+/// guarantees `>= 48dp` touch targets, and scales labels cleanly at `1.3x` text.
+class LiquidRubberSwitcher<T> extends StatelessWidget {
+  const LiquidRubberSwitcher({
+    super.key,
+    required this.items,
+    required this.selectedValue,
+    required this.onChanged,
+    this.darkMode = false,
+    this.height = 48.0,
+    this.padding = const EdgeInsets.all(3),
+  });
+
+  final List<LiquidSegmentItem<T>> items;
+  final T? selectedValue;
+  final ValueChanged<T> onChanged;
+  final bool darkMode;
+  final double height;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    assert(items.isNotEmpty, 'LiquidRubberSwitcher requires at least 1 item.');
+    final int selectedIndex = selectedValue == null
+        ? -1
+        : items.indexWhere((item) => item.value == selectedValue);
+    final bool hasSelection = selectedIndex >= 0;
+    final int count = items.length;
+    final Duration duration = AppMotion.resolveDuration(
+      context,
+      const Duration(milliseconds: 290),
+    );
+    const Curve glideCurve = Cubic(0.25, 0.85, 0.35, 1.0);
+    final double alignmentX = count <= 1
+        ? 0.0
+        : -1.0 + (2.0 * (hasSelection ? selectedIndex : 0) / (count - 1));
+
+    final Widget innerContent = Container(
+      constraints: BoxConstraints(
+        minHeight: height < AppTheme.minTouchTarget
+            ? AppTheme.minTouchTarget
+            : height,
+      ),
+      height: height,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: darkMode ? const Color(0xB818171D) : const Color(0xFFE9EAEE),
+        borderRadius: BorderRadius.circular(999),
+        border: darkMode
+            ? Border.all(
+                color: Colors.white.withValues(alpha: 0.14),
+                width: 0.6,
+              )
+            : null,
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedOpacity(
+            duration: duration,
+            curve: glideCurve,
+            opacity: hasSelection ? 1.0 : 0.0,
+            child: AnimatedAlign(
+              duration: duration,
+              curve: glideCurve,
+              alignment: Alignment(alignmentX, 0.0),
+              child: FractionallySizedBox(
+                widthFactor: 1.0 / count,
+                heightFactor: 1.0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: darkMode
+                        ? Colors.white.withValues(alpha: 0.16)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                    border: darkMode
+                        ? Border(
+                            top: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.24),
+                              width: 0.7,
+                            ),
+                          )
+                        : null,
+                    boxShadow: darkMode
+                        ? null
+                        : const [
+                            BoxShadow(
+                              color: Color(0x16171216),
+                              blurRadius: 10,
+                              offset: Offset(0, 3),
+                            ),
+                          ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: items.map((item) {
+              final bool isSelected = item.value == selectedValue;
+              final Color labelColor = darkMode
+                  ? (isSelected ? Colors.white : Colors.white70)
+                  : (isSelected
+                        ? AppColors.textPrimary
+                        : AppColors.textSecondary);
+              return Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: isSelected,
+                  label: item.semanticLabel ?? item.label,
+                  child: GestureDetector(
+                    key: item.key,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onChanged(item.value);
+                    },
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minHeight: AppTheme.minTouchTarget,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      alignment: Alignment.center,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            AnimatedDefaultTextStyle(
+                              duration: duration,
+                              curve: glideCurve,
+                              style: DefaultTextStyle.of(context).style
+                                  .copyWith(
+                                    fontSize: 13,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    letterSpacing: -0.15,
+                                    color: labelColor,
+                                  ),
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
+                            ),
+                            if (item.badgeCount != null &&
+                                item.badgeCount! > 0) ...[
+                              const SizedBox(width: 6),
+                              AnimatedContainer(
+                                duration: duration,
+                                curve: glideCurve,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: darkMode
+                                      ? Colors.white.withValues(
+                                          alpha: isSelected ? 0.22 : 0.12,
+                                        )
+                                      : (isSelected
+                                            ? AppColors.obsidian.withValues(
+                                                alpha: 0.08,
+                                              )
+                                            : AppColors.textPrimary.withValues(
+                                                alpha: 0.06,
+                                              )),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  item.badgeCount! > 99
+                                      ? '99+'
+                                      : '${item.badgeCount}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.0,
+                                    color: darkMode
+                                        ? Colors.white
+                                        : (isSelected
+                                              ? AppColors.obsidian
+                                              : AppColors.textSecondary),
+                                  ),
+                                ),
+                              ),
+                            ] else if (item.showDot) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                width: 6.5,
+                                height: 6.5,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.obsidian,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+
+    if (!darkMode) {
+      return innerContent;
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: innerContent,
       ),
     );
   }

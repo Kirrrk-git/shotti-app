@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,9 +55,7 @@ class InboxThumbnail extends StatelessWidget {
   );
 }
 
-/// Platform-tinted gradient card with centered frosted medallion.
-/// TikTok cards render a subtle 3-tone dark east gradient (white, semi-magenta,
-/// cyan over deep black) and the custom TikTok musical-note silhouette.
+/// Minimalist, edge-to-edge platform link card with authentic vector brand marks.
 class PlatformGradientCard extends StatelessWidget {
   const PlatformGradientCard({
     super.key,
@@ -69,104 +68,67 @@ class PlatformGradientCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final medallionSize = (size * 0.44).clamp(28.0, 50.0);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(gradient: _gradientFor(platform)),
-        ),
-        if (platform == SharedPlatform.tiktok) ...[
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0.95, -0.55),
-                radius: 1.05,
-                colors: [
-                  Colors.white.withValues(alpha: 0.08),
-                  Colors.transparent,
-                ],
-              ),
+    final double glyphSize = (size * 0.44).clamp(24.0, 44.0);
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: _gradientFor(platform)),
+      child: Center(
+        child: switch (platform) {
+          SharedPlatform.tiktok => CustomPaint(
+            size: Size.square(glyphSize),
+            painter: const _TikTokLogoPainter(),
+          ),
+          SharedPlatform.instagram => CustomPaint(
+            size: Size.square(glyphSize),
+            painter: const _InstagramLogoPainter(),
+          ),
+          SharedPlatform.facebook => CustomPaint(
+            size: Size.square(glyphSize),
+            painter: const _FacebookLogoPainter(),
+          ),
+          SharedPlatform.web => Transform.rotate(
+            angle: -math.pi / 4,
+            child: Icon(
+              Icons.link_rounded,
+              color: Colors.white,
+              size: glyphSize * 0.92,
             ),
           ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0.90, 0.15),
-                radius: 1.0,
-                colors: [
-                  const Color(0xFFFE2C55).withValues(alpha: 0.16),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0.85, 0.78),
-                radius: 1.0,
-                colors: [
-                  const Color(0xFF25F4EE).withValues(alpha: 0.14),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-        ],
-        Center(
-          child: Container(
-            width: medallionSize,
-            height: medallionSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.12),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-            ),
-            alignment: Alignment.center,
-            child: platform == SharedPlatform.tiktok
-                ? CustomPaint(
-                    size: Size.square(medallionSize * 0.56),
-                    painter: const _TikTokLogoPainter(),
-                  )
-                : Icon(
-                    platformIcon(platform),
-                    color: Colors.white,
-                    size: medallionSize * 0.52,
-                  ),
-          ),
-        ),
-      ],
+        },
+      ),
     );
   }
 
   static LinearGradient _gradientFor(SharedPlatform platform) =>
       switch (platform) {
         SharedPlatform.tiktok => const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          stops: [0.0, 0.55, 1.0],
-          colors: [Color(0xFF0B0B0E), Color(0xFF101116), Color(0xFF181219)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0C0C10), Color(0xFF17141B)],
         ),
         SharedPlatform.instagram => const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF3B152A), Color(0xFF8C1D52), Color(0xFFD95B43)],
+          begin: Alignment.bottomLeft,
+          end: Alignment.topRight,
+          colors: [
+            Color(0xFFFEDA75),
+            Color(0xFFFA7E1E),
+            Color(0xFFD62976),
+            Color(0xFF962FBF),
+          ],
         ),
         SharedPlatform.facebook => const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF17243D), Color(0xFF28457A)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF1877F2), Color(0xFF0E5AC0)],
         ),
         SharedPlatform.web => const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2B141E), Color(0xFF59243A)],
+          colors: [Color(0xFF231D22), Color(0xFF362832)],
         ),
       };
 }
 
-/// Custom vector TikTok musical-note emblem with cyan/magenta chroma offset.
+/// Bold vector TikTok note emblem with crisp cyan/magenta chroma offset.
 class _TikTokLogoPainter extends CustomPainter {
   const _TikTokLogoPainter();
 
@@ -174,63 +136,121 @@ class _TikTokLogoPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final strokeWidth = w * 0.16;
+    final strokeWidth = w * 0.19;
 
-    Path buildNote(double dx, double dy) {
-      final path = Path();
-      // Lower J-hook bowl
-      path.moveTo(w * 0.42 + dx, h * 0.52 + dy);
-      path.cubicTo(
-        w * 0.20 + dx,
-        h * 0.52 + dy,
-        w * 0.16 + dx,
-        h * 0.84 + dy,
-        w * 0.40 + dx,
-        h * 0.86 + dy,
-      );
-      path.cubicTo(
-        w * 0.54 + dx,
-        h * 0.87 + dy,
-        w * 0.58 + dx,
-        h * 0.74 + dy,
-        w * 0.58 + dx,
-        h * 0.64 + dy,
-      );
-      // Vertical stem up to top flag
-      path.lineTo(w * 0.58 + dx, h * 0.15 + dy);
-      // Top sweeping flag
-      path.cubicTo(
-        w * 0.60 + dx,
-        h * 0.29 + dy,
-        w * 0.72 + dx,
-        h * 0.37 + dy,
-        w * 0.85 + dx,
-        h * 0.37 + dy,
-      );
-      return path;
+    void drawLayer(double dx, double dy, Color color) {
+      final Paint strokePaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+
+      final Path path = Path()
+        ..moveTo(w * 0.44 + dx, h * 0.52 + dy)
+        ..cubicTo(
+          w * 0.18 + dx,
+          h * 0.52 + dy,
+          w * 0.14 + dx,
+          h * 0.85 + dy,
+          w * 0.39 + dx,
+          h * 0.87 + dy,
+        )
+        ..cubicTo(
+          w * 0.54 + dx,
+          h * 0.88 + dy,
+          w * 0.58 + dx,
+          h * 0.74 + dy,
+          w * 0.58 + dx,
+          h * 0.64 + dy,
+        )
+        ..lineTo(w * 0.58 + dx, h * 0.14 + dy)
+        ..cubicTo(
+          w * 0.60 + dx,
+          h * 0.29 + dy,
+          w * 0.73 + dx,
+          h * 0.37 + dy,
+          w * 0.86 + dx,
+          h * 0.37 + dy,
+        );
+      canvas.drawPath(path, strokePaint);
     }
 
-    Paint paintWith(Color color) => Paint()
-      ..color = color
+    final double offset = w * 0.055;
+    drawLayer(-offset, -offset * 0.7, const Color(0xFF25F4EE));
+    drawLayer(offset, offset * 0.7, const Color(0xFFFE2C55));
+    drawLayer(0, 0, Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TikTokLogoPainter oldDelegate) => false;
+}
+
+/// Clean vector Instagram camera emblem in pure white.
+class _InstagramLogoPainter extends CustomPainter {
+  const _InstagramLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final double strokeWidth = w * 0.105;
+
+    final Paint strokePaint = Paint()
+      ..color = Colors.white
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    final offset = w * 0.055;
-    canvas.drawPath(
-      buildNote(-offset, -offset * 0.7),
-      paintWith(const Color(0xFF25F4EE)),
+    final Paint fillPaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.10, h * 0.10, w * 0.80, h * 0.80),
+        Radius.circular(w * 0.24),
+      ),
+      strokePaint,
     );
-    canvas.drawPath(
-      buildNote(offset, offset * 0.7),
-      paintWith(const Color(0xFFFE2C55)),
-    );
-    canvas.drawPath(buildNote(0, 0), paintWith(Colors.white));
+    canvas.drawCircle(Offset(w * 0.50, h * 0.50), w * 0.20, strokePaint);
+    canvas.drawCircle(Offset(w * 0.72, h * 0.28), w * 0.055, fillPaint);
   }
 
   @override
-  bool shouldRepaint(covariant _TikTokLogoPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _InstagramLogoPainter oldDelegate) => false;
+}
+
+/// Bold vector Facebook lowercase `f` emblem in pure white.
+class _FacebookLogoPainter extends CustomPainter {
+  const _FacebookLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final Paint strokePaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.175
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final Path stem = Path()
+      ..moveTo(w * 0.50, h * 0.88)
+      ..lineTo(w * 0.50, h * 0.28)
+      ..cubicTo(w * 0.50, h * 0.14, w * 0.58, h * 0.10, w * 0.72, h * 0.11);
+    canvas.drawPath(stem, strokePaint);
+    canvas.drawLine(
+      Offset(w * 0.34, h * 0.46),
+      Offset(w * 0.68, h * 0.46),
+      strokePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FacebookLogoPainter oldDelegate) => false;
 }
 
 /// Interactive import sheet for a shared URL: tries fetching public post
@@ -261,12 +281,21 @@ class _ShareUrlImportSheetState extends ConsumerState<ShareUrlImportSheet> {
   LinkPreviewResult? _result;
   bool _loading = true;
   bool _saving = false;
+  bool _savedChosenPhoto = false;
   int _selectedIndex = 0;
 
   @override
   void initState() {
     super.initState();
     unawaited(_fetch());
+  }
+
+  @override
+  void dispose() {
+    if (!_savedChosenPhoto && (_result?.imagePaths.isNotEmpty ?? false)) {
+      unawaited(_cleanupUnused(_result!.imagePaths));
+    }
+    super.dispose();
   }
 
   Future<void> _fetch() async {
@@ -301,6 +330,7 @@ class _ShareUrlImportSheetState extends ConsumerState<ShareUrlImportSheet> {
     final saved = await ref
         .read(referenceInboxProvider.notifier)
         .saveImageFile(chosen);
+    _savedChosenPhoto = saved != null;
     await _cleanupUnused(paths, keep: saved?.imagePath);
 
     if (!mounted) return;
@@ -441,23 +471,28 @@ class _ShareUrlImportSheetState extends ConsumerState<ShareUrlImportSheet> {
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (_, index) {
                       final selected = index == _selectedIndex;
-                      return GestureDetector(
-                        onTap: () => setState(() => _selectedIndex = index),
-                        child: Container(
-                          width: 58,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: selected
-                                  ? AppColors.primary
-                                  : AppColors.studioBorder,
-                              width: selected ? 2.4 : 1,
+                      return Semantics(
+                        button: true,
+                        selected: selected,
+                        label: 'Image option ${index + 1}',
+                        child: GestureDetector(
+                          onTap: () => setState(() => _selectedIndex = index),
+                          child: Container(
+                            width: 58,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected
+                                    ? AppColors.primary
+                                    : AppColors.studioBorder,
+                                width: selected ? 2.4 : 1,
+                              ),
                             ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Image.file(
-                            File(paths[index]),
-                            fit: BoxFit.cover,
+                            clipBehavior: Clip.antiAlias,
+                            child: Image.file(
+                              File(paths[index]),
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                       );
@@ -579,7 +614,7 @@ class AddedToShottiSheet extends ConsumerWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  'Added to SHOTTI',
+                  'Added to Shotti',
                   key: const Key('added_to_shotti_title'),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w800,

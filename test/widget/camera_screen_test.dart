@@ -607,5 +607,40 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'InCameraReferenceTray Saved Queue surfaces shootable inbox photos',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final inboxRepo = InMemoryReferenceInboxRepository();
+        final added = await inboxRepo.addImage('/tmp/shared_ref.jpg');
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cameraServiceProvider.overrideWithValue(TestFakeCameraService()),
+              sampleReferenceServiceProvider.overrideWithValue(
+                TestFakeSampleReferenceService(),
+              ),
+              referenceInboxRepositoryProvider.overrideWithValue(inboxRepo),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.cameraDarkTheme,
+              home: const Scaffold(body: InCameraReferenceTray()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('tray_tab_saved')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(Key('tray_inbox_${added.id}')), findsOneWidget);
+        expect(find.text('Shared photo'), findsOneWidget);
+      },
+    );
   });
 }

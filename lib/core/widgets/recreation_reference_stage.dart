@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
+import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/studio_action_icons.dart';
 
@@ -21,6 +22,7 @@ class RecreationReferenceStage extends StatefulWidget {
     required this.onToggleReference,
     this.onTryInCamera,
     this.showControls = true,
+    this.topControlInset = 14.0,
   });
 
   final Widget recreationWidget;
@@ -29,6 +31,7 @@ class RecreationReferenceStage extends StatefulWidget {
   final VoidCallback onToggleReference;
   final VoidCallback? onTryInCamera;
   final bool showControls;
+  final double topControlInset;
 
   @override
   State<RecreationReferenceStage> createState() =>
@@ -72,15 +75,16 @@ class _RecreationReferenceStageState extends State<RecreationReferenceStage>
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = AppMotion.reduceMotion(context);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         final double t = Curves.easeInOutCubic.transform(_controller.value);
         // Subtle camera focus-pull breathing scale: outgoing gently eases out,
         // incoming gently locks into crisp 1.000 focus.
-        final double recScale = 1.0 + (0.018 * t);
-        final double refScale = 1.024 - (0.024 * t);
-        final double midBreath = math.sin(t * math.pi);
+        final double recScale = reduceMotion ? 1.0 : 1.0 + (0.018 * t);
+        final double refScale = reduceMotion ? 1.0 : 1.024 - (0.024 * t);
+        final double midBreath = reduceMotion ? 0.0 : math.sin(t * math.pi);
 
         return Stack(
           fit: StackFit.expand,
@@ -120,7 +124,7 @@ class _RecreationReferenceStageState extends State<RecreationReferenceStage>
             if (widget.showControls) ...[
               // Clean, label-free stacked-print Reference/Recreation thumbnail.
               Positioned(
-                top: 14,
+                top: widget.topControlInset,
                 left: 14,
                 child: Semantics(
                   button: true,
@@ -143,8 +147,8 @@ class _RecreationReferenceStageState extends State<RecreationReferenceStage>
               // Minimal, label-free sleek camera icon button for recreating in Shotti.
               if (widget.onTryInCamera != null)
                 Positioned(
-                  top: 14,
-                  right: 14,
+                  top: widget.topControlInset - 5,
+                  right: 9,
                   child: Semantics(
                     button: true,
                     label: 'Recreate this shot in camera',
@@ -153,30 +157,36 @@ class _RecreationReferenceStageState extends State<RecreationReferenceStage>
                       child: SpringPressable(
                         pressedScale: 0.90,
                         onTap: widget.onTryInCamera,
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.34),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.36),
-                              width: 1.0,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.18),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.34),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.36),
+                                  width: 1.0,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.18),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          child: const Center(
-                            child: StudioActionIcon(
-                              type: StudioActionIconType.recreateCamera,
-                              color: Colors.white,
-                              size: 20,
-                              strokeWidth: 1.65,
+                              child: const Center(
+                                child: StudioActionIcon(
+                                  type: StudioActionIconType.recreateCamera,
+                                  color: Colors.white,
+                                  size: 20,
+                                  strokeWidth: 1.65,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -188,6 +198,54 @@ class _RecreationReferenceStageState extends State<RecreationReferenceStage>
           ],
         );
       },
+    );
+  }
+}
+
+/// Public thumb-reachable two-print swap control synced to a `380ms`
+/// optical focus-pull cross-dissolve.
+class StackedPrintSwapThumb extends StatelessWidget {
+  const StackedPrintSwapThumb({
+    super.key,
+    required this.showingReference,
+    required this.referenceImage,
+    required this.recreationImage,
+    required this.onToggle,
+  });
+
+  final bool showingReference;
+  final Widget referenceImage;
+  final Widget recreationImage;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final Duration duration = AppMotion.resolveDuration(
+      context,
+      const Duration(milliseconds: 380),
+    );
+    return Semantics(
+      button: true,
+      label: showingReference
+          ? 'Showing original reference. Tap to switch back to recreation'
+          : 'Tap thumbnail to reveal original reference photo',
+      child: SpringPressable(
+        pressedScale: 0.92,
+        onTap: onToggle,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: showingReference ? 1.0 : 0.0),
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          builder: (context, progress, _) {
+            return _StackedPrintThumbnail(
+              progress: progress,
+              showingReference: showingReference,
+              referenceImage: referenceImage,
+              recreationImage: recreationImage,
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -282,12 +340,11 @@ class _StackedPrintThumbnail extends StatelessWidget {
               ),
               child: Text(
                 !showingReference ? 'REF' : 'SHOT',
-                style: const TextStyle(
+                style: AppTypography.monoTelemetry(
                   color: Colors.white,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6,
-                  height: 1.0,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
                 ),
               ),
             ),

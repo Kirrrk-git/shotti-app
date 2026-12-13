@@ -81,6 +81,20 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     }
   }
 
+  /// Signs in with a Google account via Firebase OAuth flow.
+  Future<UserProfile> signInWithGoogle() async {
+    state = const AsyncLoading();
+    try {
+      final repo = ref.read(authRepositoryProvider);
+      final user = await repo.signInWithGoogle();
+      state = AsyncData(user);
+      return user;
+    } catch (e, st) {
+      state = AsyncError(e, st);
+      rethrow;
+    }
+  }
+
   /// Signs out of the current session.
   Future<void> signOut() async {
     state = const AsyncLoading();

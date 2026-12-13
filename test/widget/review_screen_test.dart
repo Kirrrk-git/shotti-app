@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,23 +140,38 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('review_mode_photo')), findsOneWidget);
-        expect(find.text('Drag slider to compare framing'), findsOneWidget);
+        expect(find.text('Drag slider to compare framing'), findsNothing);
 
-        // Tone drawer starts collapsed
+        // Tone drawer starts collapsed and bottom dock shows calm Retake / Save / Tone
         expect(find.byType(PhotoFilterStrip), findsNothing);
         expect(
           find.byKey(const Key('review_tone_toggle_button')),
           findsOneWidget,
         );
+        expect(find.byKey(const Key('review_retake_button')), findsOneWidget);
+        expect(find.byKey(const Key('review_save_button')), findsOneWidget);
+        expect(
+          find.byKey(const Key('review_more_actions_button')),
+          findsOneWidget,
+        );
+        expect(find.text('Save Pair'), findsOneWidget);
+
+        // More actions sheet exposes Export Diptych & Share Photo without cluttering canvas
+        await tester.tap(find.byKey(const Key('review_more_actions_button')));
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('review_export_diptych_button')),
           findsOneWidget,
         );
+        expect(find.text('Export Diptych'), findsOneWidget);
+        expect(find.text('Share Photo'), findsOneWidget);
 
-        expect(find.text('Retake'), findsOneWidget);
-        expect(find.text('Save Pair'), findsOneWidget);
+        Navigator.of(
+          tester.element(find.byKey(const Key('review_export_diptych_button'))),
+        ).pop();
+        await tester.pumpAndSettle();
 
-        // Switch between Side by Side and Photo modes
+        // Switch between Side and Photo modes
         await tester.tap(find.byKey(const Key('review_mode_side_by_side')));
         await tester.pumpAndSettle();
         expect(find.text('Reference'), findsOneWidget);
@@ -162,7 +179,7 @@ void main() {
 
         await tester.tap(find.byKey(const Key('review_mode_photo')));
         await tester.pumpAndSettle();
-        expect(find.text('View Ref'), findsOneWidget);
+        expect(find.text('VIEW REF'), findsOneWidget);
       },
     );
 
@@ -226,6 +243,9 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('review_done_button')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('review_more_actions_button')));
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('review_post_save_export_button')),
           findsOneWidget,
@@ -364,6 +384,54 @@ void main() {
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Retake with isUnsavedCapture=false preserves saved file and darkroom Save button resolves white fill',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final tmpDir = Directory.systemTemp.createTempSync(
+          'shotti_review_test_',
+        );
+        addTearDown(() => tmpDir.deleteSync(recursive: true));
+        final savedFile = File('${tmpDir.path}/saved_pair.jpg')
+          ..writeAsBytesSync(const [1, 2, 3, 4]);
+
+        final fakeMediaSaver = TestFakeMediaSaverService();
+        final fakeRepo = TestFakeRecreationRepository();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              mediaSaverServiceProvider.overrideWithValue(fakeMediaSaver),
+              recreationRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.cameraDarkTheme,
+              home: ReviewScreen(
+                capturedImagePath: savedFile.path,
+                isUnsavedCapture: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final saveFilled = tester.widget<FilledButton>(
+          find.descendant(
+            of: find.byKey(const Key('review_save_button')),
+            matching: find.byType(FilledButton),
+          ),
+        );
+        expect(saveFilled.style?.backgroundColor?.resolve({}), Colors.white);
+
+        await tester.tap(find.byKey(const Key('review_retake_button')));
+        await tester.pumpAndSettle();
+        expect(savedFile.existsSync(), isTrue);
       },
     );
   });

@@ -559,7 +559,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                           },
                                         ),
 
-                                      // 3. Composition Grid inside rounded frame
+                                      // 3. Composition Grid + subtle framing brackets inside frame
                                       IgnorePointer(
                                         child: Stack(
                                           fit: StackFit.expand,
@@ -567,6 +567,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                             if (showLiveOverlays &&
                                                 cameraState.isGridEnabled)
                                               const ViewfinderGridOverlay(),
+                                            if (showLiveOverlays &&
+                                                (showGuideOverlay ||
+                                                    cameraState.isGridEnabled))
+                                              const CustomPaint(
+                                                painter:
+                                                    _ViewfinderBracketsPainter(),
+                                              ),
                                           ],
                                         ),
                                       ),
@@ -743,7 +750,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                                 child: Container(
                                                   constraints:
                                                       const BoxConstraints(
-                                                        minHeight: 42,
+                                                        minHeight: 48,
                                                       ),
                                                   padding:
                                                       const EdgeInsets.symmetric(
@@ -962,6 +969,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                 extra: <String, Object?>{
                                   'path': latestGalleryPath!,
                                   'filter': PhotoFilterPreset.original,
+                                  'isUnsavedCapture': false,
                                 },
                               );
                             },
@@ -1294,19 +1302,26 @@ class _GuideMoreButton extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             customBorder: const CircleBorder(),
-            canRequestFocus: false,
             onTap: onTap,
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: isExpanded
-                  ? BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.clayHighlight.withValues(alpha: 0.18),
-                    )
-                  : null,
-              alignment: Alignment.center,
-              child: Icon(Icons.more_horiz_rounded, size: 18, color: fg),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: isExpanded
+                      ? BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.clayHighlight.withValues(
+                            alpha: 0.18,
+                          ),
+                        )
+                      : null,
+                  alignment: Alignment.center,
+                  child: Icon(Icons.more_horiz_rounded, size: 18, color: fg),
+                ),
+              ),
             ),
           ),
         ),
@@ -1348,11 +1363,10 @@ class _GuideStripButton extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             borderRadius: BorderRadius.circular(999),
-            canRequestFocus: false,
             onTap: onTap,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 36),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: isSelected
                   ? BoxDecoration(
                       color: accent.withValues(alpha: 0.18),
@@ -1415,11 +1429,10 @@ class _ToolsInstrumentButton extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             customBorder: const CircleBorder(),
-            canRequestFocus: false,
             onTap: onTap,
             child: SizedBox(
-              width: 44,
-              height: 44,
+              width: 48,
+              height: 48,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -1447,8 +1460,8 @@ class _ToolsInstrumentButton extends StatelessWidget {
                   ),
                   if (timerSeconds > 0)
                     Positioned(
-                      top: 2,
-                      right: 1,
+                      top: 3,
+                      right: 2,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 4,
@@ -1460,11 +1473,10 @@ class _ToolsInstrumentButton extends StatelessWidget {
                         ),
                         child: Text(
                           '${timerSeconds}s',
-                          style: const TextStyle(
+                          style: AppTypography.monoTelemetry(
                             color: AppColors.cameraBackground,
-                            fontSize: 8.5,
+                            fontSize: 9.5,
                             fontWeight: FontWeight.w800,
-                            fontFeatures: AppTypography.tabularFigures,
                           ),
                         ),
                       ),
@@ -1518,29 +1530,32 @@ class _RatioInstrumentPill extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             borderRadius: BorderRadius.circular(999),
-            canRequestFocus: false,
             onTap: onTap,
             child: Container(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 42),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: isHighlighted
-                    ? AppColors.studioMint.withValues(alpha: 0.22)
-                    : Colors.white.withValues(alpha: 0.14),
-              ),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              padding: const EdgeInsets.symmetric(vertical: 5),
               alignment: Alignment.center,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: AppTypography.tabularFigures,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 38),
+                padding: const EdgeInsets.symmetric(horizontal: 11),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  color: isHighlighted
+                      ? AppColors.studioMint.withValues(alpha: 0.22)
+                      : Colors.white.withValues(alpha: 0.14),
+                ),
+                alignment: Alignment.center,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: AppTypography.monoTelemetry(
+                      color: fg,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -1578,36 +1593,40 @@ class _TimerInstrumentButton extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             customBorder: const CircleBorder(),
-            canRequestFocus: false,
             onTap: onTap,
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isActive
-                    ? AppColors.clayHighlight.withValues(alpha: 0.24)
-                    : Colors.white.withValues(alpha: 0.14),
-              ),
-              alignment: Alignment.center,
-              child: isActive
-                  ? FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '${timerSeconds}s',
-                        style: const TextStyle(
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isActive
+                        ? AppColors.clayHighlight.withValues(alpha: 0.24)
+                        : Colors.white.withValues(alpha: 0.14),
+                  ),
+                  alignment: Alignment.center,
+                  child: isActive
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${timerSeconds}s',
+                            style: AppTypography.monoTelemetry(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        )
+                      : const Icon(
+                          Icons.timer_outlined,
+                          size: 20,
                           color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: AppTypography.tabularFigures,
                         ),
-                      ),
-                    )
-                  : const Icon(
-                      Icons.timer_outlined,
-                      size: 20,
-                      color: Colors.white,
-                    ),
+                ),
+              ),
             ),
           ),
         ),
@@ -1651,23 +1670,27 @@ class _HeaderCircleButton extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           customBorder: const CircleBorder(),
-          canRequestFocus: false,
-          focusColor: Colors.transparent,
           hoverColor: Colors.transparent,
           highlightColor: Colors.transparent,
           splashColor: Colors.white.withValues(alpha: 0.16),
           onTap: onTap,
-          child: Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isActive
-                  ? activeColor.withValues(alpha: 0.22)
-                  : Colors.white.withValues(alpha: 0.14),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isActive
+                      ? activeColor.withValues(alpha: 0.22)
+                      : Colors.white.withValues(alpha: 0.14),
+                ),
+                alignment: Alignment.center,
+                child: iconWidget ?? Icon(icon, size: 20, color: iconColor),
+              ),
             ),
-            alignment: Alignment.center,
-            child: iconWidget ?? Icon(icon, size: 20, color: iconColor),
           ),
         ),
       ),
@@ -1719,66 +1742,70 @@ class _ViewfinderZoomCycleButton extends StatelessWidget {
               child: InkWell(
                 key: const Key('camera_zoom_cycle_button'),
                 customBorder: const CircleBorder(),
-                canRequestFocus: false,
-                focusColor: Colors.transparent,
                 hoverColor: Colors.transparent,
                 highlightColor: Colors.transparent,
                 splashColor: Colors.white.withValues(alpha: 0.18),
                 onTap: onTap,
-                child: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0x7828282C),
-                    border: Border.all(
-                      color: isZoomed
-                          ? AppColors.sunbeam.withValues(alpha: 0.28)
-                          : Colors.white.withValues(alpha: 0.08),
-                      width: 0.6,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 110),
-                    switchInCurve: AppMotion.easeOutExpo,
-                    transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: anim,
-                      child: ScaleTransition(
-                        scale: Tween<double>(
-                          begin: 0.86,
-                          end: 1.0,
-                        ).animate(anim),
-                        child: child,
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0x7828282C),
+                        border: Border.all(
+                          color: isZoomed
+                              ? AppColors.sunbeam.withValues(alpha: 0.35)
+                              : Colors.white.withValues(alpha: 0.12),
+                          width: 0.8,
+                        ),
                       ),
-                    ),
-                    child: RichText(
-                      key: ValueKey(numberText),
-                      maxLines: 1,
-                      softWrap: false,
-                      text: TextSpan(
-                        children: [
-                          TextSpan(
-                            text: numberText,
-                            style: TextStyle(
-                              color: color,
-                              fontSize: 13.0,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.4,
-                              height: 1.0,
-                            ),
+                      alignment: Alignment.center,
+                      child: AnimatedSwitcher(
+                        duration: AppMotion.resolveDuration(
+                          context,
+                          const Duration(milliseconds: 110),
+                        ),
+                        switchInCurve: AppMotion.easeOutExpo,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: ScaleTransition(
+                            scale: Tween<double>(
+                              begin: 0.86,
+                              end: 1.0,
+                            ).animate(anim),
+                            child: child,
                           ),
-                          TextSpan(
-                            text: 'x',
-                            style: TextStyle(
-                              color: color.withValues(alpha: 0.88),
-                              fontSize: 10.0,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.2,
-                              height: 1.0,
-                            ),
+                        ),
+                        child: RichText(
+                          key: ValueKey(numberText),
+                          maxLines: 1,
+                          softWrap: false,
+                          text: TextSpan(
+                            children: [
+                              TextSpan(
+                                text: numberText,
+                                style: AppTypography.monoTelemetry(
+                                  color: color,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              TextSpan(
+                                text: 'x',
+                                style: AppTypography.monoTelemetry(
+                                  color: color.withValues(alpha: 0.88),
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -1790,4 +1817,46 @@ class _ViewfinderZoomCycleButton extends StatelessWidget {
       },
     );
   }
+}
+
+/// Hairline corner brackets framing the active viewfinder zone without clutter.
+class _ViewfinderBracketsPainter extends CustomPainter {
+  const _ViewfinderBracketsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.28)
+      ..strokeWidth = 1.25
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    const inset = 10.0;
+    const arm = 14.0;
+    final r = size.width - inset;
+    final b = size.height - inset;
+
+    canvas.drawLine(
+      const Offset(inset, inset),
+      const Offset(inset + arm, inset),
+      paint,
+    );
+    canvas.drawLine(
+      const Offset(inset, inset),
+      const Offset(inset, inset + arm),
+      paint,
+    );
+
+    canvas.drawLine(Offset(r, inset), Offset(r - arm, inset), paint);
+    canvas.drawLine(Offset(r, inset), Offset(r, inset + arm), paint);
+
+    canvas.drawLine(Offset(inset, b), Offset(inset + arm, b), paint);
+    canvas.drawLine(Offset(inset, b), Offset(inset, b - arm), paint);
+
+    canvas.drawLine(Offset(r, b), Offset(r - arm, b), paint);
+    canvas.drawLine(Offset(r, b), Offset(r, b - arm), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

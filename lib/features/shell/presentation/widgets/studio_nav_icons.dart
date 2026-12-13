@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
@@ -17,15 +18,26 @@ class StudioNavIcon extends StatelessWidget {
     required this.isSelected,
     this.size = 24,
     this.activeColor = AppColors.primary,
+    this.inactiveColor = AppColors.navInactive,
+    this.outlineOnly = false,
+    this.selectionProgress,
   });
 
   final StudioNavTab tab;
   final bool isSelected;
   final double size;
   final Color activeColor;
+  final Color inactiveColor;
+  final bool outlineOnly;
+
+  /// Optional continuous selection progress (`0.0` = unselected, `1.0` = active)
+  /// used to cross-fade outline and solid fill cleanly during tab glides.
+  final double? selectionProgress;
 
   @override
   Widget build(BuildContext context) {
+    final double progress = (selectionProgress ?? (isSelected ? 1.0 : 0.0))
+        .clamp(0.0, 1.0);
     return SizedBox(
       width: size,
       height: size,
@@ -34,7 +46,9 @@ class StudioNavIcon extends StatelessWidget {
           tab: tab,
           isSelected: isSelected,
           activeColor: activeColor,
-          inactiveColor: AppColors.navInactive,
+          inactiveColor: inactiveColor,
+          outlineOnly: outlineOnly,
+          selectionProgress: progress,
         ),
       ),
     );
@@ -47,41 +61,79 @@ class _MinimalNavIconPainter extends CustomPainter {
     required this.isSelected,
     required this.activeColor,
     required this.inactiveColor,
+    required this.outlineOnly,
+    required this.selectionProgress,
   });
 
   final StudioNavTab tab;
   final bool isSelected;
   final Color activeColor;
   final Color inactiveColor;
+  final bool outlineOnly;
+  final double selectionProgress;
 
   static const double _outlineWidth = 1.55;
+  static const double _activeOutlineWidth = 1.85;
 
   @override
   void paint(Canvas canvas, Size size) {
     final double w = size.width;
     final double h = size.height;
-    final Color color = isSelected ? activeColor : inactiveColor;
+    final double t = selectionProgress.clamp(0.0, 1.0);
+    final Color lerpedColor = Color.lerp(inactiveColor, activeColor, t)!;
 
     final Paint thinStroke = Paint()
-      ..color = color
+      ..color = outlineOnly
+          ? lerpedColor
+          : lerpedColor.withValues(alpha: (1.0 - (t * 0.90)).clamp(0.0, 1.0))
       ..style = PaintingStyle.stroke
-      ..strokeWidth = _outlineWidth
+      ..strokeWidth = outlineOnly
+          ? (ui.lerpDouble(_outlineWidth, _activeOutlineWidth, t) ??
+                _outlineWidth)
+          : _outlineWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     final Paint solidFill = Paint()
-      ..color = activeColor
+      ..color = activeColor.withValues(alpha: t)
       ..style = PaintingStyle.fill;
+
+    final bool drawStroke = outlineOnly || t < 0.99;
+    final bool drawFill = !outlineOnly && t > 0.01;
 
     switch (tab) {
       case StudioNavTab.studio:
-        _paintHome(canvas, w, h, thinStroke, solidFill);
+        _paintVaultDrawer(
+          canvas,
+          w,
+          h,
+          thinStroke,
+          solidFill,
+          drawStroke,
+          drawFill,
+        );
         break;
       case StudioNavTab.references:
-        _paintDiscoverCards(canvas, w, h, thinStroke, solidFill);
+        _paintDiscoverCards(
+          canvas,
+          w,
+          h,
+          thinStroke,
+          solidFill,
+          drawStroke,
+          drawFill,
+        );
         break;
       case StudioNavTab.together:
-        _paintFriends(canvas, w, h, thinStroke, solidFill);
+        _paintFriends(
+          canvas,
+          w,
+          h,
+          thinStroke,
+          solidFill,
+          drawStroke,
+          drawFill,
+        );
         break;
     }
   }
@@ -140,28 +192,80 @@ class _MinimalNavIconPainter extends CustomPainter {
     return local.transform(matrix.storage);
   }
 
-  void _paintHome(
+  void _paintVaultDrawer(
     Canvas canvas,
     double w,
     double h,
     Paint thinStroke,
     Paint solidFill,
+    bool drawStroke,
+    bool drawFill,
   ) {
-    // Soft-edged minimalist house: gently rounded roof peak, eaves, and base corners.
-    final Path house = Path()
-      ..moveTo(w * 0.44, h * 0.19)
-      ..quadraticBezierTo(w * 0.50, h * 0.14, w * 0.56, h * 0.19)
-      ..lineTo(w * 0.80, h * 0.39)
-      ..quadraticBezierTo(w * 0.84, h * 0.425, w * 0.84, h * 0.48)
-      ..lineTo(w * 0.84, h * 0.76)
-      ..quadraticBezierTo(w * 0.84, h * 0.85, w * 0.75, h * 0.85)
-      ..lineTo(w * 0.25, h * 0.85)
-      ..quadraticBezierTo(w * 0.16, h * 0.85, w * 0.16, h * 0.76)
-      ..lineTo(w * 0.16, h * 0.48)
-      ..quadraticBezierTo(w * 0.16, h * 0.425, w * 0.20, h * 0.39)
-      ..close();
+    // Archive drawer / vault box matching minimalist soft-cornered aesthetic.
+    final RRect outerBox = RRect.fromLTRBR(
+      w * 0.17,
+      h * 0.15,
+      w * 0.83,
+      h * 0.85,
+      Radius.circular(w * 0.17),
+    );
 
-    canvas.drawPath(house, isSelected ? solidFill : thinStroke);
+    if (drawStroke) {
+      canvas.drawRRect(outerBox, thinStroke);
+      canvas.drawLine(
+        Offset(w * 0.17, h * 0.44),
+        Offset(w * 0.83, h * 0.44),
+        thinStroke,
+      );
+      canvas.drawLine(
+        Offset(w * 0.41, h * 0.295),
+        Offset(w * 0.59, h * 0.295),
+        thinStroke,
+      );
+      canvas.drawLine(
+        Offset(w * 0.37, h * 0.645),
+        Offset(w * 0.63, h * 0.645),
+        thinStroke,
+      );
+    }
+
+    if (drawFill) {
+      final Path outerPath = Path()..addRRect(outerBox);
+      final Path cutouts = Path()
+        ..addRRect(
+          RRect.fromLTRBR(
+            w * 0.15,
+            h * 0.41,
+            w * 0.85,
+            h * 0.475,
+            Radius.circular(h * 0.03),
+          ),
+        )
+        ..addRRect(
+          RRect.fromLTRBR(
+            w * 0.38,
+            h * 0.262,
+            w * 0.62,
+            h * 0.328,
+            Radius.circular(h * 0.033),
+          ),
+        )
+        ..addRRect(
+          RRect.fromLTRBR(
+            w * 0.34,
+            h * 0.612,
+            w * 0.66,
+            h * 0.682,
+            Radius.circular(h * 0.035),
+          ),
+        );
+      final Path carvedVault = Path.combine(
+        PathOperation.difference,
+        outerPath,
+        cutouts,
+      );
+      canvas.drawPath(carvedVault, solidFill);
+    }
   }
 
   void _paintDiscoverCards(
@@ -170,6 +274,8 @@ class _MinimalNavIconPainter extends CustomPainter {
     double h,
     Paint thinStroke,
     Paint solidFill,
+    bool drawStroke,
+    bool drawFill,
   ) {
     // Two overlapping, slightly tilted soft-edged rounded cards (swipe stack icon).
     final double cardW = w * 0.48;
@@ -192,7 +298,21 @@ class _MinimalNavIconPainter extends CustomPainter {
       angleRadians: 8 * math.pi / 180,
     );
 
-    if (isSelected) {
+    if (drawStroke) {
+      final Path outsideFront = Path.combine(
+        PathOperation.difference,
+        Path()..addRect(Rect.fromLTWH(0, 0, w, h)),
+        frontCard,
+      );
+      canvas.save();
+      canvas.clipPath(outsideFront);
+      canvas.drawPath(backCard, thinStroke);
+      canvas.restore();
+
+      canvas.drawPath(frontCard, thinStroke);
+    }
+
+    if (drawFill) {
       final Path frontMask = _rotatedRoundedCard(
         center: Offset(w * 0.59, h * 0.48),
         width: cardW + w * 0.115,
@@ -207,18 +327,6 @@ class _MinimalNavIconPainter extends CustomPainter {
       );
       canvas.drawPath(visibleBack, solidFill);
       canvas.drawPath(frontCard, solidFill);
-    } else {
-      final Path outsideFront = Path.combine(
-        PathOperation.difference,
-        Path()..addRect(Rect.fromLTWH(0, 0, w, h)),
-        frontCard,
-      );
-      canvas.save();
-      canvas.clipPath(outsideFront);
-      canvas.drawPath(backCard, thinStroke);
-      canvas.restore();
-
-      canvas.drawPath(frontCard, thinStroke);
     }
   }
 
@@ -228,60 +336,83 @@ class _MinimalNavIconPainter extends CustomPainter {
     double h,
     Paint thinStroke,
     Paint solidFill,
+    bool drawStroke,
+    bool drawFill,
   ) {
-    final Offset frontHead = Offset(w * 0.34, h * 0.30);
-    final double frontHeadR = w * 0.16;
-    final Path frontBody = _buildShoulderDome(
-      centerX: w * 0.34,
-      halfWidth: w * 0.245,
-      topY: h * 0.54,
-      bottomY: h * 0.85,
-      cornerRadius: w * 0.105,
-    );
-
-    final Offset backHead = Offset(w * 0.70, h * 0.32);
-    final double backHeadR = w * 0.13;
-    final Path backBodyFull = _buildShoulderDome(
-      centerX: w * 0.69,
+    final Offset centerHead = Offset(w * 0.50, h * 0.28);
+    final double centerHeadR = w * 0.135;
+    final Path centerBody = _buildShoulderDome(
+      centerX: w * 0.50,
       halfWidth: w * 0.215,
       topY: h * 0.50,
-      bottomY: h * 0.77,
+      bottomY: h * 0.84,
       cornerRadius: w * 0.095,
     );
 
-    if (isSelected) {
-      final double bodyGap = w * 0.055;
-      final Path frontBodyMask = _buildShoulderDome(
-        centerX: w * 0.34,
-        halfWidth: w * 0.245 + bodyGap,
-        topY: h * 0.54 - bodyGap,
-        bottomY: h * 0.85 + bodyGap,
-        cornerRadius: w * 0.115,
-      );
-      final Path backBodyClipped = Path.combine(
-        PathOperation.difference,
-        backBodyFull,
-        frontBodyMask,
-      );
+    final Offset leftHead = Offset(w * 0.215, h * 0.365);
+    final double leftHeadR = w * 0.102;
+    final Path leftBodyFull = _buildShoulderDome(
+      centerX: w * 0.215,
+      halfWidth: w * 0.155,
+      topY: h * 0.54,
+      bottomY: h * 0.78,
+      cornerRadius: w * 0.075,
+    );
 
-      canvas.drawCircle(backHead, backHeadR, solidFill);
-      canvas.drawPath(backBodyClipped, solidFill);
-      canvas.drawCircle(frontHead, frontHeadR, solidFill);
-      canvas.drawPath(frontBody, solidFill);
-    } else {
-      final Path outsideFrontBody = Path.combine(
+    final Offset rightHead = Offset(w * 0.785, h * 0.365);
+    final double rightHeadR = w * 0.102;
+    final Path rightBodyFull = _buildShoulderDome(
+      centerX: w * 0.785,
+      halfWidth: w * 0.155,
+      topY: h * 0.54,
+      bottomY: h * 0.78,
+      cornerRadius: w * 0.075,
+    );
+
+    if (drawStroke) {
+      final Path outsideCenterBody = Path.combine(
         PathOperation.difference,
         Path()..addRect(Rect.fromLTWH(0, 0, w, h)),
-        frontBody,
+        centerBody,
       );
-      canvas.drawCircle(backHead, backHeadR, thinStroke);
+      canvas.drawCircle(leftHead, leftHeadR, thinStroke);
+      canvas.drawCircle(rightHead, rightHeadR, thinStroke);
       canvas.save();
-      canvas.clipPath(outsideFrontBody);
-      canvas.drawPath(backBodyFull, thinStroke);
+      canvas.clipPath(outsideCenterBody);
+      canvas.drawPath(leftBodyFull, thinStroke);
+      canvas.drawPath(rightBodyFull, thinStroke);
       canvas.restore();
 
-      canvas.drawCircle(frontHead, frontHeadR, thinStroke);
-      canvas.drawPath(frontBody, thinStroke);
+      canvas.drawCircle(centerHead, centerHeadR, thinStroke);
+      canvas.drawPath(centerBody, thinStroke);
+    }
+
+    if (drawFill) {
+      final double bodyGap = w * 0.05;
+      final Path centerBodyMask = _buildShoulderDome(
+        centerX: w * 0.50,
+        halfWidth: w * 0.215 + bodyGap,
+        topY: h * 0.50 - bodyGap,
+        bottomY: h * 0.84 + bodyGap,
+        cornerRadius: w * 0.11,
+      );
+      final Path leftBodyClipped = Path.combine(
+        PathOperation.difference,
+        leftBodyFull,
+        centerBodyMask,
+      );
+      final Path rightBodyClipped = Path.combine(
+        PathOperation.difference,
+        rightBodyFull,
+        centerBodyMask,
+      );
+
+      canvas.drawCircle(leftHead, leftHeadR, solidFill);
+      canvas.drawPath(leftBodyClipped, solidFill);
+      canvas.drawCircle(rightHead, rightHeadR, solidFill);
+      canvas.drawPath(rightBodyClipped, solidFill);
+      canvas.drawCircle(centerHead, centerHeadR, solidFill);
+      canvas.drawPath(centerBody, solidFill);
     }
   }
 
@@ -290,6 +421,8 @@ class _MinimalNavIconPainter extends CustomPainter {
     return oldDelegate.tab != tab ||
         oldDelegate.isSelected != isSelected ||
         oldDelegate.activeColor != activeColor ||
-        oldDelegate.inactiveColor != inactiveColor;
+        oldDelegate.inactiveColor != inactiveColor ||
+        oldDelegate.outlineOnly != outlineOnly ||
+        oldDelegate.selectionProgress != selectionProgress;
   }
 }

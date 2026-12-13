@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
+import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/camera/data/image_contour_service.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
@@ -344,7 +345,7 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                   fit: StackFit.expand,
                   children: [
                     Positioned(
-                      top: 66,
+                      top: 108,
                       left: 12,
                       child: _SplitMicroBadge(
                         label: 'REF',
@@ -352,8 +353,8 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                       ),
                     ),
                     Positioned(
-                      top: 66,
-                      right: 68,
+                      top: 68,
+                      right: 12,
                       child: _SplitMicroBadge(
                         label: 'LIVE',
                         backgroundColor: AppColors.primary.withValues(
@@ -492,9 +493,9 @@ class _SplitMicroBadge extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: AppTypography.monoTelemetry(
           color: Colors.white,
-          fontSize: 10,
+          fontSize: 10.5,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.4,
         ),

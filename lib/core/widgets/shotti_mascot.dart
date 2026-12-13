@@ -1,13 +1,187 @@
-import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
-import 'package:shotti_app/core/widgets/mascot/clay_buddy_painter.dart';
 import 'package:shotti_app/core/widgets/mascot/shotti_pose.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 
 export 'package:shotti_app/core/widgets/mascot/shotti_pose.dart';
+
+/// Coded twinkling 4-point star sparkles rendered around 2D Shotti mascots.
+///
+/// Honors `prefers-reduced-motion` by freezing at a clean static constellation.
+class ShottiCodedSparkles extends StatefulWidget {
+  const ShottiCodedSparkles({
+    super.key,
+    required this.size,
+    this.primaryColor,
+    this.secondaryColor = const Color(0xFF9CA3AF),
+  });
+
+  final double size;
+  final Color? primaryColor;
+  final Color secondaryColor;
+
+  @override
+  State<ShottiCodedSparkles> createState() => _ShottiCodedSparklesState();
+}
+
+class _ShottiCodedSparklesState extends State<ShottiCodedSparkles>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduceMotion(context)) {
+      if (_controller.isAnimating) _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool reduceMotion = AppMotion.reduceMotion(context);
+    final Color mainColor =
+        widget.primaryColor ?? AppColors.obsidian.withValues(alpha: 0.74);
+
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          return CustomPaint(
+            size: Size.square(widget.size),
+            painter: _CodedSparklesPainter(
+              phase: reduceMotion ? 0.28 : _controller.value,
+              primaryColor: mainColor,
+              secondaryColor: widget.secondaryColor,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CodedSparklesPainter extends CustomPainter {
+  const _CodedSparklesPainter({
+    required this.phase,
+    required this.primaryColor,
+    required this.secondaryColor,
+  });
+
+  final double phase;
+  final Color primaryColor;
+  final Color secondaryColor;
+
+  Path _fourPointStar(Offset center, double radius) {
+    final double inner = radius * 0.28;
+    return Path()
+      ..moveTo(center.dx, center.dy - radius)
+      ..quadraticBezierTo(
+        center.dx + inner * 0.55,
+        center.dy - inner * 0.55,
+        center.dx + radius,
+        center.dy,
+      )
+      ..quadraticBezierTo(
+        center.dx + inner * 0.55,
+        center.dy + inner * 0.55,
+        center.dx,
+        center.dy + radius,
+      )
+      ..quadraticBezierTo(
+        center.dx - inner * 0.55,
+        center.dy + inner * 0.55,
+        center.dx - radius,
+        center.dy,
+      )
+      ..quadraticBezierTo(
+        center.dx - inner * 0.55,
+        center.dy - inner * 0.55,
+        center.dx,
+        center.dy - radius,
+      )
+      ..close();
+  }
+
+  void _paintSparkle(
+    Canvas canvas,
+    Offset basePos,
+    double baseRadius,
+    double offsetPhase,
+    Color color,
+  ) {
+    final double t = (phase + offsetPhase) % 1.0;
+    final double wave = 0.5 - 0.5 * math.cos(t * 2 * math.pi);
+    final double scale = 0.42 + 0.63 * wave;
+    final double opacity = (0.28 + 0.72 * wave).clamp(0.0, 1.0);
+    final double rot = math.sin(t * 2 * math.pi) * 0.12;
+    final double dy = math.sin(t * 2 * math.pi) * -2.6;
+
+    canvas.save();
+    canvas.translate(basePos.dx, basePos.dy + dy);
+    canvas.rotate(rot);
+    canvas.drawPath(
+      _fourPointStar(Offset.zero, baseRadius * scale),
+      Paint()
+        ..color = color.withValues(alpha: opacity * color.a)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.restore();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    _paintSparkle(
+      canvas,
+      Offset(w * 0.09, h * 0.24),
+      w * 0.056,
+      0.0,
+      secondaryColor,
+    );
+    _paintSparkle(
+      canvas,
+      Offset(w * 0.90, h * 0.16),
+      w * 0.070,
+      0.35,
+      primaryColor,
+    );
+    _paintSparkle(
+      canvas,
+      Offset(w * 0.95, h * 0.38),
+      w * 0.042,
+      0.68,
+      secondaryColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CodedSparklesPainter oldDelegate) {
+    return oldDelegate.phase != phase ||
+        oldDelegate.primaryColor != primaryColor ||
+        oldDelegate.secondaryColor != secondaryColor;
+  }
+}
 
 /// Expression state of Shotti's pocket-camera studio companion.
 enum ShottiMascotState {
@@ -370,9 +544,7 @@ class ShottiMascot extends StatefulWidget {
 class _ShottiMascotState extends State<ShottiMascot>
     with TickerProviderStateMixin {
   late final AnimationController _breathController;
-  late final AnimationController _blinkController;
   late final AnimationController _snapController;
-  Timer? _blinkTimer;
   bool _isPressed = false;
   bool _reduceMotion = false;
 
@@ -386,13 +558,9 @@ class _ShottiMascotState extends State<ShottiMascot>
       vsync: this,
       duration: const Duration(milliseconds: 3200),
     );
-    _blinkController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 190),
-    );
     _snapController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 620),
+      duration: const Duration(milliseconds: 560),
     );
   }
 
@@ -420,30 +588,15 @@ class _ShottiMascotState extends State<ShottiMascot>
   }
 
   void _syncIdleLoops() {
-    // Head-only avatars are tiny chrome; looping them forces a repaint every
-    // frame for the whole life of the screen, so they stay static.
     final bool allowIdleLoop = widget._variant != _MascotSceneVariant.avatar;
     if (widget.animate && allowIdleLoop && !_reduceMotion && !_isTestEnv) {
       if (!_breathController.isAnimating) {
         _breathController.repeat();
       }
-      _scheduleBlink();
     } else {
       _breathController.stop();
       _breathController.value = 0.0;
-      _blinkTimer?.cancel();
-      _blinkTimer = null;
     }
-  }
-
-  void _scheduleBlink() {
-    _blinkTimer?.cancel();
-    _blinkTimer = Timer.periodic(const Duration(milliseconds: 3400), (_) {
-      if (!mounted || _reduceMotion) return;
-      _blinkController.forward(from: 0.0).then((_) {
-        if (mounted) _blinkController.reverse();
-      });
-    });
   }
 
   void _triggerSnap({bool withHaptic = true, bool notifyTap = true}) {
@@ -452,9 +605,6 @@ class _ShottiMascotState extends State<ShottiMascot>
     }
     if (!AppMotion.reduceMotion(context) && !_isTestEnv) {
       _snapController.forward(from: 0.0);
-      _blinkController.forward(from: 0.0).then((_) {
-        if (mounted) _blinkController.reverse();
-      });
     }
     if (notifyTap) {
       widget.onTap?.call();
@@ -463,53 +613,74 @@ class _ShottiMascotState extends State<ShottiMascot>
 
   @override
   void dispose() {
-    _blinkTimer?.cancel();
     _breathController.dispose();
-    _blinkController.dispose();
     _snapController.dispose();
     super.dispose();
+  }
+
+  String _assetForPose(ShottiPose resolvedPose) {
+    if (widget._variant == _MascotSceneVariant.hero ||
+        widget._variant == _MascotSceneVariant.logo) {
+      return 'assets/brand/shotti_mascot_auth_wink.png';
+    }
+    if (widget._variant == _MascotSceneVariant.dreamer) {
+      return 'assets/brand/shotti_mascot_empty.png';
+    }
+    return switch (resolvedPose) {
+      ShottiPose.posePeekaboo ||
+      ShottiPose.poseShyBoo ||
+      ShottiPose.poseLittleBoo => 'assets/brand/shotti_mascot_welcome_peek.png',
+      ShottiPose.poseHappyWave ||
+      ShottiPose.expWink ||
+      ShottiPose.expHappy ||
+      ShottiPose.expExcited ||
+      ShottiPose.expProud ||
+      ShottiPose.expCheeky ||
+      ShottiPose.expInLove ||
+      ShottiPose.actNailedIt ||
+      ShottiPose.actCapture ||
+      ShottiPose.actSaved => 'assets/brand/shotti_mascot_auth_wink.png',
+      _ => 'assets/brand/shotti_mascot_empty.png',
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final resolvedPose = widget._resolvePose();
-    final mood = moodForShottiPose(resolvedPose);
     final reduceMotion = AppMotion.reduceMotion(context);
-    final showGlow =
-        widget.glow ??
-        (widget.size >= 64.0 && widget._variant != _MascotSceneVariant.avatar);
     final isHeadOnly =
         resolvedPose.isHeadOnly ||
         widget._variant == _MascotSceneVariant.avatar ||
         widget.size <= 38.0;
     final showAccents =
         widget.showSparkle && !isHeadOnly && widget.size >= 52.0;
+    final String assetPath = _assetForPose(resolvedPose);
+    final int cachePx = (widget.size * 2.5).round().clamp(96, 640);
 
-    final painterWidget = AnimatedBuilder(
-      animation: Listenable.merge([
-        _breathController,
-        _blinkController,
-        _snapController,
-      ]),
-      builder: (context, _) {
-        final breath = reduceMotion ? 0.0 : _breathController.value;
-        final blink = reduceMotion ? 0.0 : _blinkController.value;
-        final snap = reduceMotion ? 0.0 : _snapController.value;
+    final Widget mascotImage = AnimatedBuilder(
+      animation: Listenable.merge([_breathController, _snapController]),
+      builder: (context, child) {
+        final double dy = reduceMotion
+            ? 0.0
+            : math.sin(_breathController.value * 2 * math.pi) * -3.5;
+        final double snap = reduceMotion ? 0.0 : _snapController.value;
+        final double bounceScale = snap > 0
+            ? 1.0 + 0.12 * math.sin(snap * math.pi)
+            : 1.0;
 
-        return RepaintBoundary(
-          child: CustomPaint(
-            size: Size.square(widget.size),
-            painter: ClayBuddyPainter(
-              mood: mood,
-              breathPhase: breath,
-              blinkAmount: blink,
-              snapProgress: snap,
-              showAccents: showAccents,
-              headOnly: isHeadOnly,
-            ),
-          ),
+        return Transform.translate(
+          offset: Offset(0, dy),
+          child: Transform.scale(scale: bounceScale, child: child),
         );
       },
+      child: Image.asset(
+        assetPath,
+        width: widget.size,
+        height: widget.size,
+        fit: BoxFit.contain,
+        cacheWidth: cachePx,
+        filterQuality: FilterQuality.high,
+      ),
     );
 
     Widget artwork;
@@ -518,44 +689,28 @@ class _ShottiMascotState extends State<ShottiMascot>
         width: widget.size,
         height: widget.size,
         decoration: BoxDecoration(
-          color: AppColors.primaryTint,
+          color: const Color(0xFFE9EAEE),
           shape: BoxShape.circle,
           border: Border.all(
-            color: AppColors.mascotShutter.withValues(alpha: 0.8),
-            width: 1.5,
+            color: AppColors.textPrimary.withValues(alpha: 0.12),
+            width: 1.2,
           ),
         ),
         padding: EdgeInsets.all(widget.size * 0.08),
-        child: painterWidget,
+        child: mascotImage,
       );
     } else {
       artwork = SizedBox(
-        width: widget.size * 1.12,
+        width: widget.size * 1.28,
         height: widget.size,
-        child: showGlow
-            ? Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            AppColors.mascotGlow.withValues(alpha: 0.24),
-                            AppColors.sunbeam.withValues(alpha: 0.08),
-                            AppColors.mascotGlow.withValues(alpha: 0.0),
-                          ],
-                          stops: const [0.0, 0.52, 1.0],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Center(child: painterWidget),
-                ],
-              )
-            : Center(child: painterWidget),
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            Center(child: mascotImage),
+            if (showAccents) ShottiCodedSparkles(size: widget.size * 1.24),
+          ],
+        ),
       );
     }
 

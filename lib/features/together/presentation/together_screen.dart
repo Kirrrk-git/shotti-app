@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,12 +10,16 @@ import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/app_empty_state.dart';
-import 'package:shotti_app/core/widgets/app_icon_button.dart';
+import 'package:shotti_app/core/widgets/app_error_view.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/responsive_studio_bounds.dart';
+import 'package:shotti_app/core/widgets/shotti_dialog.dart';
+import 'package:shotti_app/core/widgets/shotti_toast.dart';
 import 'package:shotti_app/core/widgets/studio_backdrop.dart';
+import 'package:shotti_app/core/widgets/studio_page_header.dart';
 import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
 import 'package:shotti_app/features/auth/presentation/widgets/auth_modal_sheet.dart';
 import 'package:shotti_app/features/camera/domain/sample_reference_item.dart';
@@ -42,8 +47,8 @@ class TogetherScreen extends ConsumerStatefulWidget {
 }
 
 enum _TogetherSegment {
-  challenges('Challenges'),
-  friends('Friends');
+  friends('Friends'),
+  challenges('Challenges');
 
   const _TogetherSegment(this.label);
   final String label;
@@ -55,9 +60,9 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   @override
   void initState() {
     super.initState();
-    _activeSegment = widget.initialTab == 'friends'
-        ? _TogetherSegment.friends
-        : _TogetherSegment.challenges;
+    _activeSegment = widget.initialTab == 'challenges'
+        ? _TogetherSegment.challenges
+        : _TogetherSegment.friends;
   }
 
   @override
@@ -65,9 +70,9 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     super.didUpdateWidget(oldWidget);
     if (widget.initialTab != oldWidget.initialTab &&
         widget.initialTab != null) {
-      final next = widget.initialTab == 'friends'
-          ? _TogetherSegment.friends
-          : _TogetherSegment.challenges;
+      final next = widget.initialTab == 'challenges'
+          ? _TogetherSegment.challenges
+          : _TogetherSegment.friends;
       if (next != _activeSegment) {
         setState(() => _activeSegment = next);
       }
@@ -108,6 +113,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     required String assetPath,
     required String tip,
     String? heroTag,
+    double sourceBorderRadius = 26.0,
   }) {
     HapticFeedback.selectionClick();
     ReferencePreviewPage.show(
@@ -118,6 +124,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         description: tip,
         assetPath: assetPath,
         heroTag: heroTag,
+        sourceBorderRadius: sourceBorderRadius,
         onRecreate: () => _launchChallengeInCamera(
           id: id,
           title: title,
@@ -130,18 +137,53 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
   void _openPeoplePage(String? effectiveUserId) {
     HapticFeedback.selectionClick();
-    Navigator.of(context, rootNavigator: true).push<void>(
+    Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
+        builder: (pageCtx) => Scaffold(
           backgroundColor: AppColors.background,
-          appBar: AppBar(
-            backgroundColor: AppColors.background,
-            elevation: 0,
-            title: const Text('Friends & Invites'),
-          ),
-          body: _PeopleCircleView(
-            currentUserId: effectiveUserId,
-            onAddFriendTap: () => _onAddFriendTap(effectiveUserId),
+          body: StudioBackdrop(
+            child: SafeArea(
+              bottom: false,
+              child: StudioContentFrame(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                      child: Row(
+                        children: [
+                          _TogetherBackOrb(
+                            semanticLabel: 'Back to Together',
+                            onTap: () => Navigator.of(pageCtx).pop(),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Friends & Invites',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(pageCtx).textTheme.headlineSmall
+                                  ?.copyWith(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.4,
+                                    color: AppColors.textPrimary,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: _PeopleCircleView(
+                        currentUserId: effectiveUserId,
+                        onAddFriendTap: () => _onAddFriendTap(effectiveUserId),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -180,113 +222,157 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header: "Together" + contextual CTA
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppTheme.space24,
-                    AppTheme.space8,
-                    AppTheme.space24,
-                    AppTheme.space16,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Together',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.displaySmall
-                              ?.copyWith(
-                                fontSize: 27,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.6,
-                                color: AppColors.textPrimary,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      if (_activeSegment == _TogetherSegment.challenges)
-                        _HeaderActionPill(
-                          key: const Key('together_create_challenge_button'),
-                          icon: Icons.add_rounded,
-                          label: 'Challenge',
-                          tooltip: 'New challenge',
-                          onTap: () =>
-                              _onCreateChallengePressed(effectiveUserId),
-                        )
-                      else ...[
-                        _HeaderActionPill(
-                          key: const Key('together_people_button'),
-                          icon: Icons.group_outlined,
+                // Header: "Together" + single 44x44 Vault-style orb action
+                StudioPageHeader(
+                  title: 'Together',
+                  padding: const EdgeInsets.fromLTRB(24, 10, 20, 12),
+                  trailing: _activeSegment == _TogetherSegment.friends
+                      ? Semantics(
+                          button: true,
                           label: pendingCount > 0
-                              ? 'People ($pendingCount)'
-                              : 'People',
-                          tooltip: 'Manage friends and invites',
-                          isSecondary: true,
-                          onTap: () => _openPeoplePage(effectiveUserId),
+                              ? 'Friends and invites ($pendingCount pending)'
+                              : 'Friends and invites',
+                          child: Tooltip(
+                            message: 'Friends & invites',
+                            child: SpringPressable(
+                              key: const Key('together_people_button'),
+                              pressedScale: 0.92,
+                              onTap: () => _openPeoplePage(effectiveUserId),
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: const BoxDecoration(
+                                      color: Colors.white,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Color(0x142E131B),
+                                          blurRadius: 12,
+                                          offset: Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Icon(
+                                      Icons.group_add_outlined,
+                                      size: 23,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  if (pendingCount > 0)
+                                    Positioned(
+                                      right: -2,
+                                      top: -2,
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minWidth: 18,
+                                          minHeight: 18,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.obsidian,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white,
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          pendingCount > 99
+                                              ? '99+'
+                                              : '$pendingCount',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      : Semantics(
+                          button: true,
+                          label: 'New challenge',
+                          child: Tooltip(
+                            message: 'New challenge',
+                            child: SpringPressable(
+                              key: const Key(
+                                'together_create_challenge_button',
+                              ),
+                              pressedScale: 0.92,
+                              onTap: () =>
+                                  _onCreateChallengePressed(effectiveUserId),
+                              child: Container(
+                                width: 44,
+                                height: 44,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Color(0x142E131B),
+                                      blurRadius: 12,
+                                      offset: Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.add_rounded,
+                                  size: 25,
+                                  color: AppColors.obsidian,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 8),
-                        _HeaderActionPill(
-                          key: const Key('together_add_friend_button'),
-                          icon: Icons.person_add_outlined,
-                          label: 'Add',
-                          tooltip: 'Add friend by user ID',
-                          onTap: () => _onAddFriendTap(effectiveUserId),
-                        ),
-                      ],
-                    ],
-                  ),
                 ),
 
-                // Top-level underline tabs matching References grammar: Challenges | Friends
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(
-                    AppTheme.space24,
-                    0,
-                    AppTheme.space24,
-                    AppTheme.space12,
-                  ),
-                  physics: const ClampingScrollPhysics(),
-                  child: Row(
-                    children: [
-                      _TopSegmentButton(
-                        key: const Key('together_tab_challenges'),
-                        label: _TogetherSegment.challenges.label,
-                        isSelected:
-                            _activeSegment == _TogetherSegment.challenges,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(
-                            () => _activeSegment = _TogetherSegment.challenges,
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 24),
-                      _TopSegmentButton(
+                // Liquid gliding segment switcher: Friends | Challenges
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: LiquidRubberSwitcher<_TogetherSegment>(
+                    selectedValue: _activeSegment,
+                    onChanged: (nextSegment) {
+                      setState(() => _activeSegment = nextSegment);
+                    },
+                    items: [
+                      LiquidSegmentItem(
                         key: const Key('together_tab_friends'),
-                        label: pendingCount > 0
-                            ? 'Friends ($pendingCount)'
-                            : _TogetherSegment.friends.label,
-                        isSelected: _activeSegment == _TogetherSegment.friends,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(
-                            () => _activeSegment = _TogetherSegment.friends,
-                          );
-                        },
+                        value: _TogetherSegment.friends,
+                        label: _TogetherSegment.friends.label,
+                        showDot: pendingCount > 0,
+                        semanticLabel: 'Friends tab',
+                      ),
+                      LiquidSegmentItem(
+                        key: const Key('together_tab_challenges'),
+                        value: _TogetherSegment.challenges,
+                        label: _TogetherSegment.challenges.label,
+                        semanticLabel: 'Challenges tab',
                       ),
                     ],
                   ),
                 ),
 
                 Expanded(
-                  child: _activeSegment == _TogetherSegment.challenges
-                      ? _buildChallengesBody(context, effectiveUserId)
-                      : _CircleFeedView(
+                  child: _activeSegment == _TogetherSegment.friends
+                      ? _CircleFeedView(
                           currentUserId: effectiveUserId,
                           onOpenPeople: () => _openPeoplePage(effectiveUserId),
-                        ),
+                        )
+                      : _buildChallengesBody(context, effectiveUserId),
                 ),
               ],
             ),
@@ -306,9 +392,44 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
     return CustomScrollView(
       slivers: [
+        if (liveChallengesAsync.isLoading && !liveChallengesAsync.hasValue)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
+              child: LinearProgressIndicator(
+                minHeight: 2.5,
+                color: AppColors.obsidian,
+                backgroundColor: Color(0xFFE9EAEE),
+              ),
+            ),
+          )
+        else if (liveChallengesAsync.hasError && !liveChallengesAsync.hasValue)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Could not load live challenges right now.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        ref.invalidate(activeChallengesStreamProvider),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (liveChallenges.isNotEmpty)
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: AppTheme.space24),
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16),
             sliver: SliverList.builder(
               itemCount: liveChallenges.length,
               itemBuilder: (context, index) => _LiveChallengeCard(
@@ -318,7 +439,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
             ),
           ),
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppTheme.space24),
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16),
           sliver: SliverList.builder(
             itemCount: curatedPrompts.length,
             itemBuilder: (context, index) {
@@ -338,37 +459,63 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
             },
           ),
         ),
-        SliverToBoxAdapter(
+        const SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppTheme.space24,
-              AppTheme.space16,
-              AppTheme.space24,
-              AppTheme.space16,
-            ),
-            child: Text(
-              'Match the Shot',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+            padding: EdgeInsets.fromLTRB(20, 22, 20, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Match the Shot',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.45,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                SizedBox(height: 3),
+                Text(
+                  'Tap either photo to inspect or recreate',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppTheme.space24),
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16),
           sliver: SliverList.builder(
             itemCount: pairStudies.length,
             itemBuilder: (context, index) {
               final pair = pairStudies[index];
+              final refTag = 'study_${pair.id}_ref';
+              final shotTag = 'study_${pair.id}_shot';
               return _EditorialPairStudyCard(
                 pair: pair,
-                heroTag: 'study_${pair.id}',
-                onTryFrame: () => _previewChallenge(
-                  id: 'study_${pair.id}',
+                refHeroTag: refTag,
+                shotHeroTag: shotTag,
+                onTryRef: () => _previewChallenge(
+                  id: refTag,
                   title: pair.label,
-                  categoryLabel: 'Match Challenge',
+                  categoryLabel: 'Reference',
                   assetPath: pair.referenceAsset,
                   tip: pair.caption,
-                  heroTag: 'study_${pair.id}',
+                  heroTag: refTag,
+                  sourceBorderRadius: 24.0,
+                ),
+                onTryShot: () => _previewChallenge(
+                  id: shotTag,
+                  title: pair.label,
+                  categoryLabel: 'Shot',
+                  assetPath: pair.recreatedAsset,
+                  tip: pair.caption,
+                  heroTag: shotTag,
+                  sourceBorderRadius: 24.0,
                 ),
               );
             },
@@ -382,137 +529,47 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   }
 }
 
-class _HeaderActionPill extends StatelessWidget {
-  const _HeaderActionPill({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.tooltip,
-    required this.onTap,
-    this.isSecondary = false,
-  });
+class _TogetherBackOrb extends StatelessWidget {
+  const _TogetherBackOrb({required this.semanticLabel, required this.onTap});
 
-  final IconData icon;
-  final String label;
-  final String tooltip;
-  final VoidCallback onTap;
-  final bool isSecondary;
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = isSecondary ? AppColors.surfaceWarm : AppColors.textPrimary;
-    final fg = isSecondary ? AppColors.textPrimary : Colors.white;
-    return Semantics(
-      button: true,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: SpringPressable(
-          pressedScale: 0.95,
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: AppTheme.minTouchTarget,
-            ),
-            child: Center(
-              widthFactor: 1.0,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 38),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 16, color: fg),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: fg,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TopSegmentButton extends StatelessWidget {
-  const _TopSegmentButton({
-    super.key,
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
+  final String semanticLabel;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      selected: isSelected,
-      label: '$label tab',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      label: semanticLabel,
+      child: SpringPressable(
+        pressedScale: 0.92,
         onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppTheme.minTouchTarget),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected
-                      ? AppColors.textPrimary
-                      : AppColors.textMuted,
-                ),
-              ),
-              const SizedBox(height: 5),
-              AnimatedContainer(
-                duration: AppMotion.resolveDuration(context, AppMotion.state),
-                curve: AppMotion.easeOutExpo,
-                width: isSelected ? 22 : 0,
-                height: 2.5,
-                decoration: BoxDecoration(
-                  color: AppColors.textPrimary,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x142E131B),
+                blurRadius: 12,
+                offset: Offset(0, 4),
               ),
             ],
           ),
+          alignment: Alignment.center,
+          child: const Icon(
+            Icons.arrow_back_rounded,
+            size: 22,
+            color: AppColors.textPrimary,
+          ),
         ),
       ),
     );
   }
 }
 
-/// Full-screen Photo / Reference Challenge Composer replacing raw `https://...` URL input.
+/// Full-bleed Challenge Composer replacing raw URL text input.
 class _CreateChallengeSheet extends ConsumerStatefulWidget {
   const _CreateChallengeSheet({required this.currentUserId});
 
@@ -593,37 +650,48 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
 
     final currentUserId = widget.currentUserId;
     if (currentUserId == null || currentUserId.isEmpty) {
-      final rootContext = Navigator.of(context, rootNavigator: true).context;
-      Navigator.of(context).pop();
-      AuthModalSheet.show(rootContext, showReplayOnboarding: false);
-      return;
+      await AuthModalSheet.show(context, showReplayOnboarding: false);
+      if (!mounted) return;
+      final refreshed = ref.read(authNotifierProvider).value;
+      if (refreshed == null || refreshed.isAnonymous) return;
     }
+
+    final resolvedUserId =
+        ref.read(authNotifierProvider).value?.uid ?? widget.currentUserId;
+    if (resolvedUserId == null || resolvedUserId.isEmpty) return;
 
     setState(() {
       _isSubmitting = true;
       _validationError = null;
     });
 
-    final user = ref.read(authNotifierProvider).value;
-    await ref
-        .read(challengeControllerProvider.notifier)
-        .createChallenge(
-          creatorId: currentUserId,
-          creatorDisplayName: user?.effectiveName ?? 'Photographer',
-          referenceImageUrl: refPath,
-          referenceTitle: title,
-          description: _tipController.text.trim(),
-        );
+    try {
+      final user = ref.read(authNotifierProvider).value;
+      await ref
+          .read(challengeControllerProvider.notifier)
+          .createChallenge(
+            creatorId: resolvedUserId,
+            creatorDisplayName: user?.effectiveName ?? 'Photographer',
+            referenceImageUrl: refPath,
+            referenceTitle: title,
+            description: _tipController.text.trim(),
+          );
 
-    if (mounted) {
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Challenge published. Friends can try it from Together.',
-          ),
-        ),
-      );
+      if (mounted) {
+        Navigator.of(context).pop();
+        ShottiToast.show(
+          context,
+          message: 'Challenge published to Friends',
+          type: ShottiToastType.success,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _validationError = 'Could not publish challenge. Check your connection and try again.';
+        });
+      }
     }
   }
 
@@ -667,15 +735,14 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
                   child: Row(
                     children: [
-                      AppIconButton(
-                        icon: Icons.arrow_back_rounded,
+                      _TogetherBackOrb(
                         semanticLabel: 'Close challenge composer',
-                        onPressed: () => Navigator.of(context).pop(),
+                        onTap: () => Navigator.of(context).pop(),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           'New Challenge',
@@ -747,7 +814,7 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
                                         foregroundColor: AppColors.obsidian,
                                         minimumSize: const Size(
                                           AppTheme.minTouchTarget,
-                                          40,
+                                          AppTheme.minTouchTarget,
                                         ),
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 12,
@@ -807,7 +874,7 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
                                       color: isSelected
-                                          ? AppColors.primary
+                                          ? AppColors.obsidian
                                           : AppColors.studioBorder,
                                       width: isSelected ? 2.5 : 1.0,
                                     ),
@@ -829,7 +896,7 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
                                             width: 20,
                                             height: 20,
                                             decoration: const BoxDecoration(
-                                              color: AppColors.primary,
+                                              color: AppColors.obsidian,
                                               shape: BoxShape.circle,
                                             ),
                                             child: const Icon(
@@ -919,118 +986,98 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
 class _EditorialPairStudyCard extends StatelessWidget {
   const _EditorialPairStudyCard({
     required this.pair,
-    required this.onTryFrame,
-    this.heroTag,
+    required this.onTryRef,
+    required this.onTryShot,
+    required this.refHeroTag,
+    required this.shotHeroTag,
   });
 
   final MatchedPhotoPair pair;
-  final VoidCallback onTryFrame;
-  final String? heroTag;
+  final VoidCallback onTryRef;
+  final VoidCallback onTryShot;
+  final String refHeroTag;
+  final String shotHeroTag;
 
   @override
   Widget build(BuildContext context) {
-    Widget refImage = _StudyHalfTile(
-      assetPath: pair.referenceAsset,
-      caption: 'REF',
-      accent: false,
+    final Widget refTile = SpringPressable(
+      pressedScale: 0.97,
+      onTap: onTryRef,
+      child: _StudyHalfTile(
+        assetPath: pair.referenceAsset,
+        caption: 'REF',
+        accent: false,
+        heroTag: refHeroTag,
+      ),
     );
-    if (heroTag != null) {
-      refImage = Hero(tag: heroTag!, child: refImage);
-    }
+    final Widget shotTile = SpringPressable(
+      pressedScale: 0.97,
+      onTap: onTryShot,
+      child: _StudyHalfTile(
+        assetPath: pair.recreatedAsset,
+        caption: 'SHOT',
+        accent: true,
+        heroTag: shotHeroTag,
+      ),
+    );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.space16),
-      child: SpringPressable(
-        pressedScale: 0.985,
-        onTap: onTryFrame,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0A2E131B),
-                blurRadius: 16,
-                offset: Offset(0, 6),
-              ),
-            ],
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 232,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x162E131B),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              children: [
+                Expanded(child: refTile),
+                const SizedBox(width: 3),
+                Expanded(child: shotTile),
+              ],
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  height: 224,
-                  child: Row(
-                    children: [
-                      Expanded(child: refImage),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _StudyHalfTile(
-                          assetPath: pair.recreatedAsset,
-                          caption: 'SHOT',
-                          accent: true,
-                        ),
-                      ),
-                    ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pair.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    color: AppColors.textPrimary,
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            pair.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.25,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            pair.caption,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              height: 1.35,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: const BoxDecoration(
-                        color: AppColors.surfaceWarm,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 16,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  pair.caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1041,38 +1088,82 @@ class _StudyHalfTile extends StatelessWidget {
     required this.assetPath,
     required this.caption,
     required this.accent,
+    required this.heroTag,
   });
 
   final String assetPath;
   final String caption;
   final bool accent;
+  final String heroTag;
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset(assetPath, fit: BoxFit.cover, cacheWidth: 460),
+        Hero(
+          tag: heroTag,
+          createRectTween: (begin, end) => RectTween(begin: begin, end: end),
+          child: Image.asset(assetPath, fit: BoxFit.cover, cacheWidth: 460),
+        ),
         Positioned(
-          left: 8,
-          bottom: 8,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-            decoration: BoxDecoration(
-              color: AppColors.obsidian.withValues(alpha: 0.78),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.25),
-                width: 0.8,
+          left: 10,
+          top: 10,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3.5,
+                ),
+                decoration: BoxDecoration(
+                  color: accent
+                      ? Colors.white.withValues(alpha: 0.88)
+                      : AppColors.obsidian.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                    width: 0.6,
+                  ),
+                ),
+                child: Text(
+                  caption,
+                  style: AppTypography.monoTelemetry(
+                    color: accent ? AppColors.obsidian : Colors.white,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
               ),
             ),
-            child: Text(
-              caption,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.6,
+          ),
+        ),
+        Positioned(
+          right: 10,
+          bottom: 10,
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0x78121116),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                    width: 0.6,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.open_in_full_rounded,
+                  size: 13.5,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
@@ -1101,86 +1192,177 @@ class _CuratedChallengeCard extends StatelessWidget {
       cacheWidth: 680,
     );
     if (heroTag != null) {
-      photo = Hero(tag: heroTag!, child: photo);
+      photo = Hero(
+        tag: heroTag!,
+        createRectTween: (begin, end) => RectTween(begin: begin, end: end),
+        child: photo,
+      );
     }
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.space16),
+      padding: const EdgeInsets.only(bottom: 18),
       child: SpringPressable(
         pressedScale: 0.985,
         onTap: onShootPressed,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: SizedBox(
-            height: 256,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                photo,
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0.0, 0.44, 0.72, 1.0],
-                      colors: [
-                        Colors.transparent,
-                        const Color(0xFF120A0F).withValues(alpha: 0.14),
-                        const Color(0xFF120A0F).withValues(alpha: 0.74),
-                        const Color(0xFF120A0F).withValues(alpha: 0.94),
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      const Text(
-                        'WEEKLY CHALLENGE',
-                        style: TextStyle(
-                          color: Color(0xFFFFB6D4),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        challenge.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          height: 1.18,
-                          letterSpacing: -0.35,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        challenge.tip,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.86),
-                          fontSize: 13,
-                          height: 1.35,
-                        ),
-                      ),
+        child: Container(
+          height: 286,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x182E131B),
+                blurRadius: 20,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              photo,
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.44, 0.74, 1.0],
+                    colors: [
+                      Colors.transparent,
+                      const Color(0xFF120A0F).withValues(alpha: 0.14),
+                      const Color(0xFF120A0F).withValues(alpha: 0.76),
+                      const Color(0xFF120A0F).withValues(alpha: 0.94),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              Positioned(
+                left: 16,
+                top: 16,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0x99121116),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.22),
+                          width: 0.6,
+                        ),
+                      ),
+                      child: const Text(
+                        'This Week',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            challenge.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.18,
+                              letterSpacing: -0.35,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            challenge.tip,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.86),
+                              fontSize: 13,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    ClipOval(
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.16),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.28),
+                              width: 0.7,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 20,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+Widget _buildChallengeRefMedia(String source, {required Widget fallback}) {
+  final trimmed = source.trim();
+  if (trimmed.isEmpty) return fallback;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return Image.network(
+      trimmed,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback,
+    );
+  }
+  if (trimmed.startsWith('assets/')) {
+    return Image.asset(
+      trimmed,
+      fit: BoxFit.cover,
+      cacheWidth: 640,
+      errorBuilder: (_, _, _) => fallback,
+    );
+  }
+  return Image.file(
+    File(trimmed),
+    fit: BoxFit.cover,
+    cacheWidth: 640,
+    errorBuilder: (_, _, _) => fallback,
+  );
 }
 
 class _LiveChallengeCard extends StatelessWidget {
@@ -1223,14 +1405,12 @@ class _LiveChallengeCard extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 if (hasImage)
-                  Image.network(
+                  _buildChallengeRefMedia(
                     challenge.referenceImageUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) =>
-                        const ColoredBox(color: AppColors.blushWash),
+                    fallback: const ColoredBox(color: Color(0xFFE9EAEE)),
                   )
                 else
-                  const ColoredBox(color: AppColors.blushWash),
+                  const ColoredBox(color: Color(0xFFE9EAEE)),
                 if (hasImage)
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -1268,13 +1448,13 @@ class _LiveChallengeCard extends StatelessWidget {
                         children: [
                           CircleAvatar(
                             radius: 11,
-                            backgroundColor: AppColors.primaryTint,
+                            backgroundColor: const Color(0xFFE9EAEE),
                             child: Text(
                               initial,
                               style: const TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 11,
-                                color: AppColors.primary,
+                                color: AppColors.obsidian,
                               ),
                             ),
                           ),
@@ -1341,7 +1521,7 @@ class _LiveChallengeCard extends StatelessWidget {
                           height: 40,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           decoration: BoxDecoration(
-                            color: AppColors.primaryTint,
+                            color: const Color(0xFFE9EAEE),
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: const Row(
@@ -1350,7 +1530,7 @@ class _LiveChallengeCard extends StatelessWidget {
                               Text(
                                 'View Submissions',
                                 style: TextStyle(
-                                  color: AppColors.primary,
+                                  color: AppColors.obsidian,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -1359,7 +1539,7 @@ class _LiveChallengeCard extends StatelessWidget {
                               Icon(
                                 Icons.arrow_forward_rounded,
                                 size: 16,
-                                color: AppColors.primary,
+                                color: AppColors.obsidian,
                               ),
                             ],
                           ),
@@ -1404,15 +1584,14 @@ class _ChallengeEntriesSheet extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
                   child: Row(
                     children: [
-                      AppIconButton(
-                        icon: Icons.arrow_back_rounded,
+                      _TogetherBackOrb(
                         semanticLabel: 'Back to Together',
-                        onPressed: () => Navigator.of(context).pop(),
+                        onTap: () => Navigator.of(context).pop(),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1443,11 +1622,10 @@ class _ChallengeEntriesSheet extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(20),
                       child: SizedBox(
                         height: 148,
-                        child: Image.network(
+                        child: _buildChallengeRefMedia(
                           challenge.referenceImageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const ColoredBox(
-                            color: AppColors.blushWash,
+                          fallback: const ColoredBox(
+                            color: Color(0xFFE9EAEE),
                             child: Center(child: Icon(Icons.photo_outlined)),
                           ),
                         ),
@@ -1517,7 +1695,7 @@ class _ChallengeEntriesSheet extends ConsumerWidget {
                       },
                       loading: () => const Center(
                         child: CircularProgressIndicator(
-                          color: AppColors.primary,
+                          color: AppColors.obsidian,
                         ),
                       ),
                       error: (_, _) => const Center(
@@ -1550,7 +1728,7 @@ class _CircleFeedView extends ConsumerWidget {
     final realPosts = feedState.value ?? const <CloudPost>[];
 
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: AppColors.obsidian,
       backgroundColor: AppColors.surface,
       onRefresh: () => ref.read(socialFeedNotifierProvider.notifier).refresh(),
       child: ListView(
@@ -1558,7 +1736,27 @@ class _CircleFeedView extends ConsumerWidget {
           bottom: AppTheme.floatingNavBottomClearance + 28,
         ),
         children: [
-          if (realPosts.isEmpty)
+          if (feedState.isLoading && !feedState.hasValue)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppTheme.space32),
+              child: Center(
+                child: CircularProgressIndicator(color: AppColors.obsidian),
+              ),
+            )
+          else if (feedState.hasError && !feedState.hasValue)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.space20,
+                vertical: AppTheme.space12,
+              ),
+              child: AppErrorView(
+                title: 'Could not load circle feed',
+                message: 'Check your connection and pull down or tap retry.',
+                retryLabel: 'Retry',
+                onRetry: () => ref.invalidate(socialFeedNotifierProvider),
+              ),
+            )
+          else if (realPosts.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppTheme.space20,
@@ -1668,7 +1866,7 @@ class _ReferenceFeedPostCardState
             child: Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: AppColors.primaryTint,
+                  backgroundColor: const Color(0xFFE9EAEE),
                   radius: 17,
                   child: Text(
                     post.ownerDisplayName.isNotEmpty
@@ -1676,7 +1874,7 @@ class _ReferenceFeedPostCardState
                         : '?',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      color: AppColors.obsidian,
                     ),
                   ),
                 ),
@@ -1757,37 +1955,80 @@ class _ReferenceFeedPostCardState
                   Positioned(
                     left: 12,
                     top: 12,
-                    child: GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(
-                          () => _showReferencePrimary = !_showReferencePrimary,
-                        );
-                      },
-                      child: Container(
-                        width: 84,
-                        height: 108,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.white, width: 2.5),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 14,
-                              offset: const Offset(0, 6),
+                    child: Semantics(
+                      button: true,
+                      label: _showReferencePrimary
+                          ? 'Showing reference, tap to show recreation'
+                          : 'Showing recreation, tap to show reference',
+                      child: GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(
+                            () =>
+                                _showReferencePrimary = !_showReferencePrimary,
+                          );
+                        },
+                        child: Container(
+                          width: 84,
+                          height: 108,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.white, width: 2.5),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.35),
+                                blurRadius: 14,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(11.5),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                pipUrl.startsWith('http')
+                                    ? Image.network(
+                                        pipUrl,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) =>
+                                            _errorPlaceholder(),
+                                      )
+                                    : _errorPlaceholder(),
+                                Positioned(
+                                  left: 6,
+                                  bottom: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.obsidian.withValues(
+                                        alpha: 0.80,
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.65,
+                                        ),
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _showReferencePrimary ? 'SHOT' : 'REF',
+                                      style: AppTypography.monoTelemetry(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.4,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(11.5),
-                          child: pipUrl.startsWith('http')
-                              ? Image.network(
-                                  pipUrl,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) =>
-                                      _errorPlaceholder(),
-                                )
-                              : _errorPlaceholder(),
+                          ),
                         ),
                       ),
                     ),
@@ -1849,13 +2090,38 @@ class _ReferenceFeedPostCardState
     );
   }
 
-  void _handleMenuAction(BuildContext context, WidgetRef ref, String action) {
+  Future<void> _handleMenuAction(
+    BuildContext context,
+    WidgetRef ref,
+    String action,
+  ) async {
     final post = widget.post;
     final currentUserId = widget.currentUserId;
     if (action == 'delete') {
-      ref.read(socialFeedNotifierProvider.notifier).deletePost(post.id);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Post deleted.')));
+      final confirmed = await showShottiDialog<bool>(
+        context: context,
+        builder: (dialogCtx) => ShottiDialogCard(
+          title: 'Delete post?',
+          subtitle:
+              'This removes the shared recreation from your Friends Circle.',
+          content: const SizedBox.shrink(),
+          cancelLabel: 'Cancel',
+          onCancel: () => Navigator.of(dialogCtx).pop(false),
+          confirmLabel: 'Delete',
+          isDestructive: true,
+          onConfirm: () => Navigator.of(dialogCtx).pop(true),
+        ),
+      );
+      if (confirmed == true) {
+        await ref.read(socialFeedNotifierProvider.notifier).deletePost(post.id);
+        if (context.mounted) {
+          ShottiToast.show(
+            context,
+            message: 'Post removed from Friends Circle',
+            type: ShottiToastType.info,
+          );
+        }
+      }
     } else if (action == 'report') {
       if (currentUserId == null) {
         AuthModalSheet.show(context, showReplayOnboarding: false);
@@ -1868,10 +2134,10 @@ class _ReferenceFeedPostCardState
             reporterId: currentUserId,
             reason: 'Inappropriate content',
           );
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Post reported to moderation. Thank you.'),
-        ),
+      ShottiToast.show(
+        context,
+        message: 'Post reported to moderation',
+        type: ShottiToastType.warning,
       );
     } else if (action == 'block') {
       if (currentUserId == null) {
@@ -1881,8 +2147,10 @@ class _ReferenceFeedPostCardState
       ref
           .read(friendshipControllerProvider.notifier)
           .blockUser(userId: currentUserId, targetUserId: post.ownerId);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Blocked ${post.ownerDisplayName}')),
+      ShottiToast.show(
+        context,
+        message: 'Blocked ${post.ownerDisplayName}',
+        type: ShottiToastType.error,
       );
     }
   }
@@ -1916,67 +2184,167 @@ class _PeopleCircleView extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppTheme.space24,
-        AppTheme.space8,
+        AppTheme.space12,
         AppTheme.space24,
         AppTheme.floatingNavBottomClearance + 28,
       ),
       children: [
         Container(
-          padding: const EdgeInsets.all(AppTheme.space20),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceWarm,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: AppColors.studioBorder),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTheme.space16,
+            vertical: AppTheme.space12,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
             children: [
-              const Text(
-                'Invite by User ID',
-                style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                  color: AppColors.textPrimary,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'YOUR USER ID',
+                      style: AppTypography.monoTelemetry(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      currentUserId ?? 'Sign in to get your shareable User ID',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: currentUserId != null
+                          ? AppTypography.monoTelemetry(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            )
+                          : const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 4),
-              const Text(
-                'Send a private request to trade recreation pairs.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                  height: 1.35,
+              if (currentUserId != null)
+                IconButton(
+                  tooltip: 'Copy your User ID',
+                  onPressed: () {
+                    final uid = currentUserId;
+                    if (uid == null) return;
+                    Clipboard.setData(ClipboardData(text: uid));
+                    ShottiToast.show(
+                      context,
+                      message: 'User ID copied to clipboard',
+                      type: ShottiToastType.success,
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.copy_rounded,
+                    size: 18,
+                    color: AppColors.obsidian,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppTheme.space16),
-              AppButton(
-                label: 'Add friend by ID',
-                icon: Icons.person_add_alt_1_rounded,
-                variant: AppButtonVariant.primary,
-                isFullWidth: true,
-                onPressed: onAddFriendTap,
-              ),
             ],
           ),
         ),
-        const SizedBox(height: AppTheme.space20),
+        const SizedBox(height: AppTheme.space24),
+        const Text(
+          'Invite by User ID',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.35,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Send a private request to trade recreation pairs.',
+          style: TextStyle(
+            fontSize: 13.5,
+            color: AppColors.textSecondary,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: AppTheme.space16),
+        AppButton(
+          label: currentUserId == null
+              ? 'Sign in to invite friends'
+              : 'Add friend by ID',
+          icon: currentUserId == null
+              ? Icons.login_rounded
+              : Icons.person_add_alt_1_rounded,
+          variant: AppButtonVariant.primary,
+          isFullWidth: true,
+          onPressed: onAddFriendTap,
+        ),
+        const SizedBox(height: AppTheme.space32),
         if (pending.isNotEmpty) ...[
-          Text(
-            'Pending Requests (${pending.length})',
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.primary,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Pending Requests',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.obsidian,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE9EAEE),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  pending.length > 99 ? '99+' : '${pending.length}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.obsidian,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppTheme.space8),
           ...pending.map((req) => _PendingRequestTile(request: req)),
-          const SizedBox(height: AppTheme.space16),
+          const SizedBox(height: AppTheme.space20),
         ],
-        Text(
-          'Your Circle (${realFriends.length})',
-          style: Theme.of(context).textTheme.titleLarge,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Your Circle',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            if (realFriends.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE9EAEE),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  realFriends.length > 99 ? '99+' : '${realFriends.length}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: AppTheme.space12),
         if (realFriends.isEmpty)
@@ -1984,7 +2352,7 @@ class _PeopleCircleView extends ConsumerWidget {
             icon: Icons.group_outlined,
             title: 'No friends connected yet',
             description: 'Invite a close friend by User ID to share recreation pairs privately.',
-            padding: EdgeInsets.symmetric(vertical: AppTheme.space12),
+            padding: EdgeInsets.symmetric(vertical: AppTheme.space16),
           )
         else
           ...realFriends.map(
@@ -2000,61 +2368,104 @@ void _showAddFriendDialog(
   WidgetRef ref,
   String currentUserId,
 ) {
-  final controller = TextEditingController();
-  showDialog<void>(
+  showShottiDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Add Friend'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            "Enter your friend's user ID to send a recreation request:",
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+    builder: (_) => _AddFriendDialog(ref: ref, currentUserId: currentUserId),
+  );
+}
+
+class _AddFriendDialog extends StatefulWidget {
+  const _AddFriendDialog({required this.ref, required this.currentUserId});
+
+  final WidgetRef ref;
+  final String currentUserId;
+
+  @override
+  State<_AddFriendDialog> createState() => _AddFriendDialogState();
+}
+
+class _AddFriendDialogState extends State<_AddFriendDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final targetId = _controller.text.trim();
+    if (targetId.isEmpty) return;
+    final parentCtx = Navigator.of(context).context;
+    Navigator.of(context).pop();
+    final currentUser = widget.ref.read(authNotifierProvider).value;
+    try {
+      await widget.ref
+          .read(friendshipControllerProvider.notifier)
+          .sendRequest(
+            senderId: widget.currentUserId,
+            senderDisplayName: currentUser?.effectiveName ?? 'Photographer',
+            receiverId: targetId,
+            receiverDisplayName: 'Photographer $targetId',
+          );
+      if (parentCtx.mounted) {
+        ShottiToast.show(
+          parentCtx,
+          message: 'Friend request sent',
+          type: ShottiToastType.success,
+        );
+      }
+    } catch (_) {
+      if (parentCtx.mounted) {
+        ShottiToast.show(
+          parentCtx,
+          message: 'Could not send request. Check the User ID.',
+          type: ShottiToastType.error,
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ShottiDialogCard(
+      title: 'Add Friend',
+      subtitle: "Enter your friend's User ID to trade recreation pairs.",
+      content: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF4F4F6),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: TextField(
+          controller: _controller,
+          autofocus: true,
+          textInputAction: TextInputAction.send,
+          onSubmitted: (_) => _submit(),
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
           ),
-          const SizedBox(height: AppTheme.space12),
-          TextField(
-            controller: controller,
-            decoration: const InputDecoration(
-              labelText: 'User ID',
-              prefixIcon: Icon(Icons.person_outline),
+          decoration: const InputDecoration(
+            hintText: 'Paste friend User ID',
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            prefixIcon: Icon(
+              Icons.person_outline_rounded,
+              color: AppColors.textSecondary,
+              size: 20,
             ),
           ),
-        ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () async {
-            final targetId = controller.text.trim();
-            if (targetId.isNotEmpty) {
-              Navigator.of(ctx).pop();
-              final currentUser = ref.read(authNotifierProvider).value;
-              await ref
-                  .read(friendshipControllerProvider.notifier)
-                  .sendRequest(
-                    senderId: currentUserId,
-                    senderDisplayName:
-                        currentUser?.effectiveName ?? 'Photographer',
-                    receiverId: targetId,
-                    receiverDisplayName: 'Photographer $targetId',
-                  );
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Friend request sent.')),
-                );
-              }
-            }
-          },
-          child: const Text('Send Request'),
-        ),
-      ],
-    ),
-  );
+      cancelLabel: 'Cancel',
+      confirmLabel: 'Send Request',
+      onConfirm: _submit,
+    );
+  }
 }
 
 class _PendingRequestTile extends ConsumerWidget {
@@ -2078,12 +2489,12 @@ class _PendingRequestTile extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           leading: CircleAvatar(
-            backgroundColor: AppColors.primaryTint,
+            backgroundColor: const Color(0xFFE9EAEE),
             child: Text(
               initial,
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
-                color: AppColors.primary,
+                color: AppColors.obsidian,
               ),
             ),
           ),
@@ -2104,9 +2515,18 @@ class _PendingRequestTile extends ConsumerWidget {
                   color: AppColors.success,
                 ),
                 tooltip: 'Accept',
-                onPressed: () => ref
-                    .read(friendshipControllerProvider.notifier)
-                    .acceptRequest(request.id),
+                onPressed: () async {
+                  await ref
+                      .read(friendshipControllerProvider.notifier)
+                      .acceptRequest(request.id);
+                  if (context.mounted) {
+                    ShottiToast.show(
+                      context,
+                      message: 'Added ${request.senderDisplayName} to Friends',
+                      type: ShottiToastType.success,
+                    );
+                  }
+                },
               ),
               IconButton(
                 icon: const Icon(Icons.cancel_outlined, color: AppColors.error),
@@ -2149,12 +2569,12 @@ class _FriendCard extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           leading: CircleAvatar(
-            backgroundColor: AppColors.primaryTint,
+            backgroundColor: const Color(0xFFE9EAEE),
             child: Text(
               otherName.isNotEmpty ? otherName[0].toUpperCase() : '?',
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
-                color: AppColors.primary,
+                color: AppColors.obsidian,
               ),
             ),
           ),
@@ -2174,9 +2594,11 @@ class _FriendCard extends ConsumerWidget {
                     .read(friendshipControllerProvider.notifier)
                     .blockUser(userId: currentUserId, targetUserId: otherId);
                 if (context.mounted) {
-                  ScaffoldMessenger.of(
+                  ShottiToast.show(
                     context,
-                  ).showSnackBar(SnackBar(content: Text('Blocked $otherName')));
+                    message: 'Blocked $otherName',
+                    type: ShottiToastType.error,
+                  );
                 }
               } else if (val == 'remove') {
                 await ref
@@ -2235,9 +2657,11 @@ class _CommentsBottomSheetState extends ConsumerState<_CommentsBottomSheet> {
     final commentsAsync = ref.watch(postCommentsProvider(widget.postId));
     final currentUser = ref.watch(authNotifierProvider).value;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final maxAllowedHeight = MediaQuery.sizeOf(context).height * 0.88;
+    final sheetHeight = (460.0 + bottomInset).clamp(280.0, maxAllowedHeight);
 
     return Container(
-      height: 460 + bottomInset,
+      height: sheetHeight,
       padding: EdgeInsets.fromLTRB(20, 16, 20, bottomInset + 16),
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -2289,7 +2713,7 @@ class _CommentsBottomSheetState extends ConsumerState<_CommentsBottomSheet> {
                           children: [
                             CircleAvatar(
                               radius: 14,
-                              backgroundColor: AppColors.primaryTint,
+                              backgroundColor: const Color(0xFFE9EAEE),
                               child: Text(
                                 c.authorDisplayName.isNotEmpty
                                     ? c.authorDisplayName[0]
@@ -2297,7 +2721,7 @@ class _CommentsBottomSheetState extends ConsumerState<_CommentsBottomSheet> {
                                 style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.primary,
+                                  color: AppColors.obsidian,
                                 ),
                               ),
                             ),
@@ -2327,7 +2751,7 @@ class _CommentsBottomSheetState extends ConsumerState<_CommentsBottomSheet> {
                   );
                 },
                 loading: () => const Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
+                  child: CircularProgressIndicator(color: AppColors.obsidian),
                 ),
                 error: (_, _) =>
                     const Center(child: Text('Unable to load comments')),
@@ -2348,9 +2772,10 @@ class _CommentsBottomSheetState extends ConsumerState<_CommentsBottomSheet> {
                 ),
                 const SizedBox(width: 8),
                 IconButton(
+                  tooltip: 'Send comment',
                   icon: const Icon(
                     Icons.send_rounded,
-                    color: AppColors.primary,
+                    color: AppColors.obsidian,
                   ),
                   onPressed: () async {
                     if (currentUser == null) {
@@ -2413,11 +2838,9 @@ class _FriendPostActionRow extends StatelessWidget {
                 kind: _SoftSocialIconKind.heart,
                 isActive: isLiked,
                 count: likeCount,
-                iconColor: isLiked
-                    ? AppColors.coralVibrant
-                    : AppColors.textPrimary,
+                iconColor: isLiked ? AppColors.obsidian : AppColors.textPrimary,
                 countColor: isLiked
-                    ? AppColors.coralVibrant
+                    ? AppColors.obsidian
                     : AppColors.textSecondary,
                 semanticLabel: isLiked
                     ? 'Unlike post, $likeCount'
