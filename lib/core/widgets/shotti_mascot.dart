@@ -651,9 +651,6 @@ class _ShottiMascotState extends State<ShottiMascot>
     final resolvedPose = widget._resolvePose();
     final mood = moodForShottiPose(resolvedPose);
     final reduceMotion = AppMotion.reduceMotion(context);
-    final showGlow =
-        widget.glow ??
-        (widget.size >= 64.0 && widget._variant != _MascotSceneVariant.avatar);
     final isHeadOnly =
         resolvedPose.isHeadOnly ||
         widget._variant == _MascotSceneVariant.avatar ||
@@ -694,11 +691,11 @@ class _ShottiMascotState extends State<ShottiMascot>
         width: widget.size,
         height: widget.size,
         decoration: BoxDecoration(
-          color: AppColors.primaryTint,
+          color: const Color(0xFFE9EAEE),
           shape: BoxShape.circle,
           border: Border.all(
-            color: AppColors.mascotShutter.withValues(alpha: 0.8),
-            width: 1.5,
+            color: AppColors.textPrimary.withValues(alpha: 0.12),
+            width: 1.2,
           ),
         ),
         padding: EdgeInsets.all(widget.size * 0.08),
@@ -708,30 +705,7 @@ class _ShottiMascotState extends State<ShottiMascot>
       artwork = SizedBox(
         width: widget.size * 1.12,
         height: widget.size,
-        child: showGlow
-            ? Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            AppColors.mascotGlow.withValues(alpha: 0.24),
-                            AppColors.sunbeam.withValues(alpha: 0.08),
-                            AppColors.mascotGlow.withValues(alpha: 0.0),
-                          ],
-                          stops: const [0.0, 0.52, 1.0],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Center(child: painterWidget),
-                ],
-              )
-            : Center(child: painterWidget),
+        child: Center(child: painterWidget),
       );
     }
 
