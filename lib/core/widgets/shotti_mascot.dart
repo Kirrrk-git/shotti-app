@@ -657,6 +657,9 @@ class _ShottiMascotState extends State<ShottiMascot>
   Widget build(BuildContext context) {
     final resolvedPose = widget._resolvePose();
     final reduceMotion = AppMotion.reduceMotion(context);
+    final showGlow =
+        widget.glow ??
+        (widget.size >= 64.0 && widget._variant != _MascotSceneVariant.avatar);
     final isHeadOnly =
         resolvedPose.isHeadOnly ||
         widget._variant == _MascotSceneVariant.avatar ||
@@ -717,6 +720,22 @@ class _ShottiMascotState extends State<ShottiMascot>
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
+            if (showGlow)
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        AppColors.mascotGlow.withValues(alpha: 0.24),
+                        AppColors.sunbeam.withValues(alpha: 0.08),
+                        AppColors.mascotGlow.withValues(alpha: 0.0),
+                      ],
+                      stops: const [0.0, 0.52, 1.0],
+                    ),
+                  ),
+                ),
+              ),
             Center(child: mascotImage),
             if (showAccents) ShottiCodedSparkles(size: widget.size * 1.24),
           ],

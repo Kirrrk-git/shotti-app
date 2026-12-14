@@ -9,11 +9,13 @@ import 'package:shotti_app/features/friends/domain/friendship_repository.dart';
 /// Cloud Firestore implementation of [FriendshipRepository].
 class FirestoreFriendshipRepository implements FriendshipRepository {
   FirestoreFriendshipRepository({FirebaseFirestore? firestore})
-    : _firestore =
-          firestore ??
-          (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
+    : _overrideFirestore = firestore;
 
-  final FirebaseFirestore? _firestore;
+  final FirebaseFirestore? _overrideFirestore;
+
+  FirebaseFirestore? get _firestore =>
+      _overrideFirestore ??
+      (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
 
   CollectionReference<Map<String, dynamic>>? get _col =>
       _firestore?.collection('friendships');

@@ -44,11 +44,28 @@ abstract final class AppBootstrap {
 
   static Future<void> _initFirebase() async {
     try {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      }
       AppLogger.i('Firebase initialized successfully', component: 'Bootstrap');
+    } on FirebaseException catch (e) {
+      if (e.code == 'duplicate-app') {
+        AppLogger.i(
+          'Firebase already initialized natively',
+          component: 'Bootstrap',
+        );
+        return;
+      }
+      _firebaseFuture = null;
+      AppLogger.w(
+        'Firebase initialization deferred or offline fallback: ${e.code} ${e.message}',
+        component: 'Bootstrap',
+        error: e,
+      );
     } catch (e) {
+      _firebaseFuture = null;
       AppLogger.w(
         'Firebase initialization deferred or offline fallback: $e',
         component: 'Bootstrap',

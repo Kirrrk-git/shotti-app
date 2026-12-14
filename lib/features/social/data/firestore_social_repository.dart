@@ -13,11 +13,13 @@ import 'package:shotti_app/features/social/domain/user_report.dart';
 /// to shield domain and presentation layers from Firebase SDK dependencies.
 class FirestoreSocialRepository implements SocialRepository {
   FirestoreSocialRepository({FirebaseFirestore? firestore})
-    : _firestore =
-          firestore ??
-          (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
+    : _overrideFirestore = firestore;
 
-  final FirebaseFirestore? _firestore;
+  final FirebaseFirestore? _overrideFirestore;
+
+  FirebaseFirestore? get _firestore =>
+      _overrideFirestore ??
+      (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
 
   CollectionReference<Map<String, dynamic>>? get _postsCol =>
       _firestore?.collection('posts');

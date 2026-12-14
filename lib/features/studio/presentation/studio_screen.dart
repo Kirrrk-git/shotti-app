@@ -5818,56 +5818,8 @@ class _ReadyToShootCarouselState extends State<_ReadyToShootCarousel> {
     );
   }
 
-  Widget _buildEdgeArrow({
-    required IconData icon,
-    required String semanticLabel,
-    required Alignment alignment,
-    required VoidCallback onTap,
-  }) {
-    return Align(
-      alignment: alignment,
-      child: Semantics(
-        button: true,
-        label: semanticLabel,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: SizedBox(
-            width: AppTheme.minTouchTarget,
-            height: AppTheme.minTouchTarget,
-            child: Center(
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: AppColors.textPrimary.withValues(alpha: 0.08),
-                    width: 1,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x1C171216),
-                      blurRadius: 10,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, size: 19, color: AppColors.textPrimary),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final bool canScrollLeft = _offset > 4.0;
-    final bool canScrollRight = _maxExtent - _offset > 4.0;
     final int pageCount = _maxExtent > 4.0
         ? math.max(2, (widget.items.length / 3).ceil())
         : (widget.items.length / 3).ceil();
@@ -5885,109 +5837,29 @@ class _ReadyToShootCarouselState extends State<_ReadyToShootCarousel> {
             final double divisor = widget.items.length > 3 ? 3.16 : 3.0;
             final double cardWidth = ((constraints.maxWidth - 20.0) / divisor)
                 .clamp(88.0, 124.0);
-            final double pageStep = (cardWidth + 10.0) * 3.0;
 
             return SizedBox(
               height: 126,
-              child: Stack(
+              child: ListView.separated(
+                controller: _controller,
+                scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,
-                children: [
-                  ListView.separated(
-                    controller: _controller,
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    itemCount: widget.items.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, idx) {
-                      final item = widget.items[idx];
-                      final String heroTag = item.inboxItem != null
-                          ? 'vault_ready_inbox_${item.inboxItem!.id}'
-                          : 'vault_ready_sample_${item.sampleItem!.sample.id}';
-                      return _ReadyToShootQuickCard(
-                        item: item,
-                        heroTag: heroTag,
-                        width: cardWidth,
-                        media: widget.mediaBuilder(item),
-                        onTap: () => widget.onTapItem(item, heroTag),
-                        onShootTap: () => widget.onShootItem(item),
-                      );
-                    },
-                  ),
-                  if (canScrollLeft)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: 26,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.centerLeft,
-                              end: Alignment.centerRight,
-                              colors: [
-                                AppColors.background,
-                                AppColors.background.withValues(alpha: 0.0),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (canScrollRight)
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: 26,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.centerRight,
-                              end: Alignment.centerLeft,
-                              colors: [
-                                AppColors.background,
-                                AppColors.background.withValues(alpha: 0.0),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (canScrollLeft)
-                    Positioned(
-                      left: -6,
-                      top: 0,
-                      bottom: 0,
-                      child: AnimatedOpacity(
-                        opacity: canScrollLeft ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 180),
-                        child: _buildEdgeArrow(
-                          icon: Icons.chevron_left_rounded,
-                          semanticLabel: 'Previous references',
-                          alignment: Alignment.centerLeft,
-                          onTap: () => _scrollToOffset(_offset - pageStep),
-                        ),
-                      ),
-                    ),
-                  if (canScrollRight)
-                    Positioned(
-                      right: -6,
-                      top: 0,
-                      bottom: 0,
-                      child: AnimatedOpacity(
-                        opacity: canScrollRight ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 180),
-                        child: _buildEdgeArrow(
-                          icon: Icons.chevron_right_rounded,
-                          semanticLabel: 'Next references',
-                          alignment: Alignment.centerRight,
-                          onTap: () => _scrollToOffset(_offset + pageStep),
-                        ),
-                      ),
-                    ),
-                ],
+                itemCount: widget.items.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (_, idx) {
+                  final item = widget.items[idx];
+                  final String heroTag = item.inboxItem != null
+                      ? 'vault_ready_inbox_${item.inboxItem!.id}'
+                      : 'vault_ready_sample_${item.sampleItem!.sample.id}';
+                  return _ReadyToShootQuickCard(
+                    item: item,
+                    heroTag: heroTag,
+                    width: cardWidth,
+                    media: widget.mediaBuilder(item),
+                    onTap: () => widget.onTapItem(item, heroTag),
+                    onShootTap: () => widget.onShootItem(item),
+                  );
+                },
               ),
             );
           },

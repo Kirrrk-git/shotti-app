@@ -9,11 +9,13 @@ import 'package:shotti_app/features/challenges/domain/recreation_streak.dart';
 /// Cloud Firestore implementation of [ChallengeRepository].
 class FirestoreChallengeRepository implements ChallengeRepository {
   FirestoreChallengeRepository({FirebaseFirestore? firestore})
-    : _firestore =
-          firestore ??
-          (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
+    : _overrideFirestore = firestore;
 
-  final FirebaseFirestore? _firestore;
+  final FirebaseFirestore? _overrideFirestore;
+
+  FirebaseFirestore? get _firestore =>
+      _overrideFirestore ??
+      (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
 
   CollectionReference<Map<String, dynamic>>? get _challengesCol =>
       _firestore?.collection('challenges');

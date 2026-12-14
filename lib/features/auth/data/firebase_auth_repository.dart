@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:shotti_app/core/bootstrap/app_bootstrap.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/features/auth/domain/auth_repository.dart';
 import 'package:shotti_app/features/auth/domain/user_profile.dart';
@@ -11,32 +12,51 @@ import 'package:shotti_app/features/auth/domain/user_profile.dart';
 /// to maintain a strict boundary between cloud SDK types and application logic.
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository({fb_auth.FirebaseAuth? firebaseAuth})
-    : _firebaseAuth =
-          firebaseAuth ??
-          (Firebase.apps.isNotEmpty ? fb_auth.FirebaseAuth.instance : null);
+    : _overrideAuth = firebaseAuth;
 
-  final fb_auth.FirebaseAuth? _firebaseAuth;
+  final fb_auth.FirebaseAuth? _overrideAuth;
+
+  fb_auth.FirebaseAuth? get _authOrNull =>
+      _overrideAuth ??
+      (Firebase.apps.isNotEmpty ? fb_auth.FirebaseAuth.instance : null);
+
+  Future<fb_auth.FirebaseAuth> _requireAuth() async {
+    final existing = _authOrNull;
+    if (existing != null) return existing;
+    await AppBootstrap.ensureFirebaseReady(timeout: const Duration(seconds: 6));
+    final resolved = _authOrNull;
+    if (resolved == null) {
+      throw StateError('Firebase Auth is offline or not configured.');
+    }
+    return resolved;
+  }
 
   @override
-  Stream<UserProfile?> get authStateChanges {
-    final auth = _firebaseAuth;
-    if (auth == null) return Stream.value(null);
-    return auth.authStateChanges().map(_mapFirebaseUser);
+  Stream<UserProfile?> get authStateChanges async* {
+    var auth = _authOrNull;
+    if (auth == null) {
+      await AppBootstrap.ensureFirebaseReady(
+        timeout: const Duration(seconds: 6),
+      );
+      auth = _authOrNull;
+    }
+    if (auth == null) {
+      yield null;
+      return;
+    }
+    yield* auth.authStateChanges().map(_mapFirebaseUser);
   }
 
   @override
   UserProfile? get currentUser {
-    final auth = _firebaseAuth;
+    final auth = _authOrNull;
     if (auth == null) return null;
     return _mapFirebaseUser(auth.currentUser);
   }
 
   @override
   Future<UserProfile> signInAnonymously() async {
-    final auth = _firebaseAuth;
-    if (auth == null) {
-      throw StateError('Firebase Auth is offline or not configured.');
-    }
+    final auth = await _requireAuth();
     try {
       final credential = await auth.signInAnonymously();
       final user = credential.user;
@@ -56,10 +76,7 @@ class FirebaseAuthRepository implements AuthRepository {
     required String email,
     required String password,
   }) async {
-    final auth = _firebaseAuth;
-    if (auth == null) {
-      throw StateError('Firebase Auth is offline or not configured.');
-    }
+    final auth = await _requireAuth();
     try {
       final credential = await auth.signInWithEmailAndPassword(
         email: email.trim(),
@@ -87,10 +104,7 @@ class FirebaseAuthRepository implements AuthRepository {
     required String password,
     required String displayName,
   }) async {
-    final auth = _firebaseAuth;
-    if (auth == null) {
-      throw StateError('Firebase Auth is offline or not configured.');
-    }
+    final auth = await _requireAuth();
     try {
       final credential = await auth.createUserWithEmailAndPassword(
         email: email.trim(),
@@ -117,10 +131,7 @@ class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<UserProfile> signInWithGoogle() async {
-    final auth = _firebaseAuth;
-    if (auth == null) {
-      throw StateError('Firebase Auth is offline or not configured.');
-    }
+    final auth = await _requireAuth();
     try {
       final provider = fb_auth.GoogleAuthProvider();
       provider.addScope('email');
@@ -150,7 +161,7 @@ class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {
-    final auth = _firebaseAuth;
+    final auth = _authOrNull;
     if (auth == null) return;
     try {
       await auth.signOut();

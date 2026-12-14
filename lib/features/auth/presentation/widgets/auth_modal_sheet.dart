@@ -622,6 +622,22 @@ class _AuthModalSheetState extends ConsumerState<AuthModalSheet>
                       alignment: Alignment.bottomCenter,
                       clipBehavior: Clip.none,
                       children: [
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                center: const Alignment(0, 0.25),
+                                colors: [
+                                  AppColors.mascotGlow.withValues(alpha: 0.24),
+                                  AppColors.sunbeam.withValues(alpha: 0.08),
+                                  AppColors.mascotGlow.withValues(alpha: 0.0),
+                                ],
+                                stops: const [0.0, 0.52, 1.0],
+                              ),
+                            ),
+                          ),
+                        ),
                         Image.asset(
                           'assets/brand/shotti_mascot_welcome_peek.png',
                           width: 272,
@@ -694,6 +710,21 @@ class _AuthModalSheetState extends ConsumerState<AuthModalSheet>
                   alignment: Alignment.center,
                   clipBehavior: Clip.none,
                   children: [
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            colors: [
+                              AppColors.mascotGlow.withValues(alpha: 0.24),
+                              AppColors.sunbeam.withValues(alpha: 0.08),
+                              AppColors.mascotGlow.withValues(alpha: 0.0),
+                            ],
+                            stops: const [0.0, 0.52, 1.0],
+                          ),
+                        ),
+                      ),
+                    ),
                     Image.asset(
                       'assets/brand/shotti_mascot_auth_wink.png',
                       width: 108,
