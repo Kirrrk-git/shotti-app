@@ -286,7 +286,7 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
                 children: [
                   _DarkIconButton(
                     icon: Icons.arrow_back_rounded,
-                    semanticLabel: 'Back to Studio',
+                    semanticLabel: 'Back to Vault',
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 10),

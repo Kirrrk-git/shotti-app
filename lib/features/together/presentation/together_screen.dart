@@ -31,6 +31,8 @@ import 'package:shotti_app/features/explore/presentation/saved_lookbook_provider
 import 'package:shotti_app/features/friends/domain/friendship.dart';
 import 'package:shotti_app/features/friends/presentation/friendship_controller.dart';
 import 'package:shotti_app/features/onboarding/presentation/widgets/recreation_showcase_data.dart';
+import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
+import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
 import 'package:shotti_app/features/references/presentation/reference_preview_page.dart';
 import 'package:shotti_app/features/social/domain/cloud_post.dart';
 import 'package:shotti_app/features/social/presentation/social_controller.dart';
@@ -56,13 +58,21 @@ enum _TogetherSegment {
 
 class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   late _TogetherSegment _activeSegment;
+  bool _userPickedSegment = false;
+  bool _didAutoResolveDefault = false;
 
   @override
   void initState() {
     super.initState();
-    _activeSegment = widget.initialTab == 'challenges'
-        ? _TogetherSegment.challenges
-        : _TogetherSegment.friends;
+    if (widget.initialTab == 'friends') {
+      _activeSegment = _TogetherSegment.friends;
+      _userPickedSegment = true;
+    } else if (widget.initialTab == 'challenges') {
+      _activeSegment = _TogetherSegment.challenges;
+      _userPickedSegment = true;
+    } else {
+      _activeSegment = _TogetherSegment.challenges;
+    }
   }
 
   @override
@@ -73,6 +83,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       final next = widget.initialTab == 'challenges'
           ? _TogetherSegment.challenges
           : _TogetherSegment.friends;
+      _userPickedSegment = true;
       if (next != _activeSegment) {
         setState(() => _activeSegment = next);
       }
@@ -213,6 +224,27 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         ? ref.watch(pendingRequestsProvider(effectiveUserId)).length
         : 0;
 
+    if (effectiveUserId != null &&
+        !_userPickedSegment &&
+        !_didAutoResolveDefault) {
+      final friendshipsAsync = ref.watch(
+        userFriendshipsStreamProvider(effectiveUserId),
+      );
+      if (friendshipsAsync.hasValue) {
+        _didAutoResolveDefault = true;
+        final hasFriends = ref
+            .read(acceptedFriendsProvider(effectiveUserId))
+            .isNotEmpty;
+        if (hasFriends && _activeSegment != _TogetherSegment.friends) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_userPickedSegment) {
+              setState(() => _activeSegment = _TogetherSegment.friends);
+            }
+          });
+        }
+      }
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: StudioBackdrop(
@@ -346,7 +378,10 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
                   child: LiquidRubberSwitcher<_TogetherSegment>(
                     selectedValue: _activeSegment,
                     onChanged: (nextSegment) {
-                      setState(() => _activeSegment = nextSegment);
+                      setState(() {
+                        _userPickedSegment = true;
+                        _activeSegment = nextSegment;
+                      });
                     },
                     items: [
                       LiquidSegmentItem(
@@ -388,6 +423,19 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         : const AsyncValue<List<RecreationChallenge>>.data([]);
     final liveChallenges = liveChallengesAsync.value ?? const [];
     final curatedPrompts = DemoShowcaseCatalog.demoChallenges;
+    final savedPairs =
+        ref.watch(recreationsControllerProvider).value ??
+        const <RecreationPair>[];
+    final Set<String> completedIds = {
+      for (final item in curatedPrompts)
+        if (savedPairs.any(
+          (p) =>
+              p.referenceId == item.id ||
+              p.referenceTitle == item.title ||
+              p.referenceImagePath == item.imageAsset,
+        ))
+          item.id,
+    };
     final pairStudies = OnboardingShowcaseData.pairs.reversed.toList();
 
     return CustomScrollView(
@@ -438,6 +486,63 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
               ),
             ),
           ),
+        if (completedIds.isNotEmpty && curatedPrompts.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.90),
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0D171216),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          size: 16,
+                          color: AppColors.success,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          '${completedIds.length} of ${curatedPrompts.length} weekly shots matched',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: (completedIds.length / curatedPrompts.length)
+                            .clamp(0.0, 1.0),
+                        minHeight: 3.5,
+                        color: AppColors.success,
+                        backgroundColor: const Color(0xFFE7EAEB),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16),
           sliver: SliverList.builder(
@@ -447,6 +552,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
               return _CuratedChallengeCard(
                 challenge: item,
                 heroTag: 'challenge_${item.id}',
+                isCompleted: completedIds.contains(item.id),
                 onShootPressed: () => _previewChallenge(
                   id: item.id,
                   title: item.title,
@@ -1178,11 +1284,13 @@ class _CuratedChallengeCard extends StatelessWidget {
     required this.challenge,
     required this.onShootPressed,
     this.heroTag,
+    this.isCompleted = false,
   });
 
   final DemoChallengeItem challenge;
   final VoidCallback onShootPressed;
   final String? heroTag;
+  final bool isCompleted;
 
   @override
   Widget build(BuildContext context) {
@@ -1269,6 +1377,51 @@ class _CuratedChallengeCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (isCompleted)
+                Positioned(
+                  right: 16,
+                  top: 16,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xBD121116),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColors.studioMint.withValues(alpha: 0.55),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 14,
+                              color: AppColors.studioMint,
+                            ),
+                            SizedBox(width: 5),
+                            Text(
+                              'Shot',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: Row(

@@ -16,6 +16,7 @@ import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
 import 'package:shotti_app/features/auth/presentation/widgets/auth_modal_sheet.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/in_camera_reference_tray.dart';
 import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
 import 'package:shotti_app/features/review/domain/photo_filter.dart';
 import 'package:shotti_app/features/review/presentation/widgets/photo_filter_strip.dart';
@@ -169,7 +170,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
 
     final cameraState = ref.read(cameraControllerProvider);
-    if (success && cameraState.referenceImage != null) {
+    final bool hadReference = cameraState.referenceImage != null;
+    if (success && hadReference) {
       try {
         await ref
             .read(recreationsControllerProvider.notifier)
@@ -216,7 +218,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               Expanded(
                 child: Text(
                   success
-                      ? 'Saved to device photos & Shotti studio'
+                      ? (hadReference
+                            ? 'Saved to device Photos & Shotti Vault'
+                            : 'Saved to device Photos')
                       : 'Unable to save. Check storage permissions.',
                 ),
               ),
@@ -572,6 +576,71 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                       )
                     : const SizedBox.shrink(),
               ),
+
+              // Subtle prompt to pair a solo photo with a reference guide
+              if (reference == null && !_isSaved)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.cameraSurfaceElevated.withValues(
+                        alpha: 0.90,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.layers_outlined,
+                          size: 16,
+                          color: AppColors.blush,
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            'Solo photo · Attach a guide to pair in Vault',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.82),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SpringPressable(
+                          key: const Key('review_attach_reference_button'),
+                          pressedScale: 0.95,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            InCameraReferenceTray.show(context);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              'Attach',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
 
               // Single calm bottom floating dock (Retake · Save · Tone)
               if (!_isSaved)

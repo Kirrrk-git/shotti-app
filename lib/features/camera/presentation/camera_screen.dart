@@ -784,7 +784,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                                       ),
                                                       SizedBox(width: 6),
                                                       Text(
-                                                        'Reference',
+                                                        'Add a reference guide',
                                                         style: TextStyle(
                                                           color: Colors.white,
                                                           fontSize: 12.5,

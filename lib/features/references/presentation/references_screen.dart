@@ -169,7 +169,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
     ShottiToast.show(
       context,
       message: isNowSaved
-          ? 'Saved "$title" to Saved'
+          ? 'Saved "$title" to Vault'
           : 'Removed "$title" from Saved',
       type: isNowSaved ? ShottiToastType.success : ShottiToastType.info,
     );
@@ -736,6 +736,73 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
                             btnContext,
                             item,
                             savedIds.contains(item.sample.id),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (!_showSavedOnly &&
+                    _searchQuery.isEmpty &&
+                    savedIds.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                    child: Center(
+                      child: SpringPressable(
+                        key: const Key('discover_saved_vault_footer_pill'),
+                        pressedScale: 0.96,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _showSavedOnly = true);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(999),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x0E171216),
+                                blurRadius: 12,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const ShottiBookmarkIcon(
+                                filled: true,
+                                size: 15,
+                                color: AppColors.obsidian,
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                '${savedIds.length} ${savedIds.length == 1 ? 'look' : 'looks'} saved in Vault',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Text(
+                                'View',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.obsidian,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                size: 16,
+                                color: AppColors.obsidian,
+                              ),
+                            ],
                           ),
                         ),
                       ),

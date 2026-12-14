@@ -784,7 +784,7 @@ class OnboardingActionStartStage extends StatelessWidget {
                     ),
                     icon: const Icon(Icons.grid_view_rounded, size: 18),
                     label: Text(
-                      'Open Studio',
+                      'Open Vault',
                       style: textTheme.labelLarge?.copyWith(
                         fontWeight: FontWeight.w700,
                         fontSize: 14,

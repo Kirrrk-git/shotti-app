@@ -210,8 +210,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return AppErrorView(
         title: 'Page Not Found',
         message: 'The requested page could not be located.',
-        actionHint: 'Tap below to return to your Studio.',
-        retryLabel: 'Go Studio',
+        actionHint: 'Tap below to return to your Vault.',
+        retryLabel: 'Go to Vault',
         onRetry: () => context.go('/studio'),
         isFullScreen: true,
       );

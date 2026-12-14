@@ -165,7 +165,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           children: [
                             const OnboardingEditorialCopy(
                               title: 'Start with any reference.',
-                              subtitle: 'Pick a photo, try a built-in guide, or open your studio.',
+                              subtitle: 'Pick a photo, try a built-in guide, or open your Vault.',
                             ),
                             const SizedBox(height: 12),
                             Expanded(

@@ -573,6 +573,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         .where((item) => savedIds.contains(item.sample.id))
         .toList();
     final readyItems = _buildReadyItems(inboxItems, queuedItems);
+    final List<_ReadyItem> readyPhotos = readyItems
+        .where((i) => i.isPhoto)
+        .take(6)
+        .toList();
     final customFolders = ref.watch(vaultFoldersProvider);
 
     final bool isInitialLoading =
@@ -800,6 +804,98 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                           },
                           onTap: _openRecreationsArchive,
                         ),
+                      if (query.isEmpty && readyPhotos.isNotEmpty) ...[
+                        const SizedBox(height: 28),
+                        Row(
+                          children: [
+                            const Text(
+                              'Ready to Shoot',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.3,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const Spacer(),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _openReferencesFolders,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'All',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                    SizedBox(width: 2),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 16,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 126,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            clipBehavior: Clip.none,
+                            itemCount: readyPhotos.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 10),
+                            itemBuilder: (_, idx) {
+                              final item = readyPhotos[idx];
+                              final String heroTag = item.inboxItem != null
+                                  ? 'vault_ready_inbox_${item.inboxItem!.id}'
+                                  : 'vault_ready_sample_${item.sampleItem!.sample.id}';
+                              return _ReadyToShootQuickCard(
+                                item: item,
+                                heroTag: heroTag,
+                                media: _buildReadyPreviewMedia(item),
+                                onTap: () {
+                                  if (item.inboxItem != null) {
+                                    _previewInboxPhoto(
+                                      item.inboxItem!,
+                                      heroTag: heroTag,
+                                    );
+                                  } else if (item.sampleItem != null) {
+                                    _previewSample(
+                                      item.sampleItem!,
+                                      heroTag: heroTag,
+                                    );
+                                  }
+                                },
+                                onShootTap: () {
+                                  if (item.inboxItem != null) {
+                                    unawaited(_shootInbox(item.inboxItem!));
+                                  } else if (item.sampleItem != null) {
+                                    unawaited(
+                                      _launchSampleInCamera(
+                                        item.sampleItem!.sample,
+                                      ),
+                                    );
+                                  }
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                       if (!showReferencesPocket && !showRecreationsPocket)
                         const Padding(
                           padding: EdgeInsets.only(top: 64),
@@ -5324,6 +5420,114 @@ class _LinkBookmarkRow extends StatelessWidget {
 }
 
 /// Visual-first tile for folder timeline grids.
+class _ReadyToShootQuickCard extends StatelessWidget {
+  const _ReadyToShootQuickCard({
+    required this.item,
+    required this.heroTag,
+    required this.media,
+    required this.onTap,
+    required this.onShootTap,
+  });
+
+  final _ReadyItem item;
+  final String heroTag;
+  final Widget media;
+  final VoidCallback onTap;
+  final VoidCallback onShootTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 94,
+      child: Semantics(
+        button: true,
+        label: item.semanticLabel,
+        child: SpringPressable(
+          pressedScale: 0.96,
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x142E131B),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Hero(
+                  tag: heroTag,
+                  createRectTween: (begin, end) =>
+                      RectTween(begin: begin, end: end),
+                  child: media,
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 44,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            AppColors.obsidian.withValues(alpha: 0.50),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: Semantics(
+                    button: true,
+                    label: 'Shoot ${item.displayTitle}',
+                    child: Tooltip(
+                      message: 'Shoot now',
+                      child: SpringPressable(
+                        pressedScale: 0.90,
+                        onTap: onShootTap,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: const Color(0xBD121116),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.25),
+                              width: 0.7,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.camera_alt_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ReadyMediaCard extends StatelessWidget {
   const _ReadyMediaCard({
     required this.item,
