@@ -1498,18 +1498,18 @@ class _MainFolderFrontTopEdgePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final frontPath = _buildMainFolderFrontPath(size);
     canvas.drawPath(
-      frontPath.shift(const Offset(0, -3)),
+      frontPath.shift(const Offset(0, -2.5)),
       Paint()
-        ..color = const Color(0x16171216)
+        ..color = const Color(0x22171216)
         ..style = PaintingStyle.fill
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
     );
     canvas.drawPath(
       _buildMainFolderFrontTopEdgePath(size),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.42)
+        ..color = Colors.white.withValues(alpha: 0.66)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
+        ..strokeWidth = 1.4
         ..strokeCap = StrokeCap.round,
     );
   }
@@ -1725,6 +1725,29 @@ class _FrostedVaultPocketState extends State<_FrostedVaultPocket>
                                     ),
                                   ),
                                 ),
+                                // Subtle top-left manila tab accent
+                                Positioned(
+                                  left: 0,
+                                  top: 0,
+                                  width: 150,
+                                  height: 24,
+                                  child: IgnorePointer(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Colors.white.withValues(
+                                              alpha: 0.30,
+                                            ),
+                                            Colors.white.withValues(alpha: 0.0),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -1740,6 +1763,14 @@ class _FrostedVaultPocketState extends State<_FrostedVaultPocket>
                                 previewWidgets: widget.previewWidgets,
                                 idlePose: idle,
                               ),
+                            )
+                          else
+                            Positioned(
+                              left: 16,
+                              right: 16,
+                              top: 20,
+                              bottom: 16,
+                              child: _EmptyFolderGhostCards(idlePose: idle),
                             ),
 
                           // 2. Contoured frosted acrylic lower pocket opening outward subtly
@@ -1856,17 +1887,31 @@ class _FrostedVaultPocketState extends State<_FrostedVaultPocket>
           ),
         ),
         const SizedBox(height: 12),
-        Text(
-          widget.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.35,
-            color: AppColors.textPrimary,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.35,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 19,
+              color: AppColors.textSecondary.withValues(alpha: 0.70),
+            ),
+          ],
         ),
         const SizedBox(height: 3),
         Text(
@@ -1991,6 +2036,131 @@ class _PocketPeekStrip extends StatelessWidget {
       },
     );
   }
+}
+
+/// Faint staggered dashed card silhouettes hinting that photos/pairs slide
+/// inside the folder pocket when empty.
+class _EmptyFolderGhostCards extends StatelessWidget {
+  const _EmptyFolderGhostCards({this.idlePose = _FolderIdlePose.zero});
+
+  final _FolderIdlePose idlePose;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = constraints.maxWidth;
+        final double height = constraints.maxHeight;
+        final double cardWidth = (width * 0.30).clamp(72.0, 98.0);
+        const List<double> angles = [-0.045, 0.0, 0.045];
+        const List<double> topOffsets = [8.0, 2.0, 6.0];
+        const List<int> zOrder = [1, 0, 2];
+        final double span = math.min(width, cardWidth * 2.55);
+        final double startX = (width - span) / 2;
+        final double step = (span - cardWidth) / 2;
+        final List<double> leftPositions = [
+          startX,
+          startX + step,
+          startX + step * 2,
+        ];
+        final double jumpY = -6.0 * idlePose.lift;
+        final double scale = 1.0 + idlePose.scalePop * 0.6;
+
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (final int i in zOrder)
+              Positioned(
+                left: leftPositions[i] + (i - 1) * 2.5 * idlePose.fanOut,
+                top: topOffsets[i] + jumpY,
+                width: cardWidth,
+                height: (height - topOffsets[i] - 4).clamp(58.0, height),
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.bottomCenter,
+                  child: Transform.rotate(
+                    angle: angles[i] + (i - 1) * 0.02 * idlePose.fanOut,
+                    child: CustomPaint(
+                      painter: _DashedRoundedRectPainter(
+                        borderRadius: 16,
+                        strokeColor: Colors.white.withValues(alpha: 0.78),
+                        fillColor: Colors.white.withValues(alpha: 0.34),
+                      ),
+                      child: Align(
+                        alignment: const Alignment(0, -0.35),
+                        child: Icon(
+                          i == 1
+                              ? Icons.photo_outlined
+                              : Icons.crop_original_rounded,
+                          size: 18,
+                          color: Colors.white.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _DashedRoundedRectPainter extends CustomPainter {
+  const _DashedRoundedRectPainter({
+    required this.borderRadius,
+    required this.strokeColor,
+    required this.fillColor,
+  });
+
+  final double borderRadius;
+  final Color strokeColor;
+  final Color fillColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final RRect rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(borderRadius),
+    );
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..color = fillColor
+        ..style = PaintingStyle.fill,
+    );
+
+    final Path path = Path()..addRRect(rrect.deflate(0.75));
+    final Paint strokePaint = Paint()
+      ..color = strokeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round;
+
+    const double dashLength = 5.0;
+    const double gapLength = 4.0;
+    for (final ui.PathMetric metric in path.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        final double nextDistance = math.min(
+          distance + dashLength,
+          metric.length,
+        );
+        canvas.drawPath(
+          metric.extractPath(distance, nextDistance),
+          strokePaint,
+        );
+        distance = nextDistance + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRoundedRectPainter oldDelegate) =>
+      oldDelegate.borderRadius != borderRadius ||
+      oldDelegate.strokeColor != strokeColor ||
+      oldDelegate.fillColor != fillColor;
 }
 
 /// Gliding circle Grid/List view toggle with outline unselected & solid black selected icons.
