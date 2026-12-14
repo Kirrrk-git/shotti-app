@@ -107,7 +107,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
-            preload: true,
             routes: [
               GoRoute(
                 path: '/references',

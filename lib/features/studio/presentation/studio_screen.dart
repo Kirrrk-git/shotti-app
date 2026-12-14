@@ -575,7 +575,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     final readyItems = _buildReadyItems(inboxItems, queuedItems);
     final List<_ReadyItem> readyPhotos = readyItems
         .where((i) => i.isPhoto)
-        .take(6)
+        .take(12)
         .toList();
     final customFolders = ref.watch(vaultFoldersProvider);
 
@@ -819,32 +819,58 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                             ),
                             const Spacer(),
                             if (readyPhotos.isNotEmpty)
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _openReferencesFolders,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 4,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'All',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.textSecondary,
+                              Semantics(
+                                button: true,
+                                label: 'See all references',
+                                child: SpringPressable(
+                                  pressedScale: 0.96,
+                                  onTap: _openReferencesFolders,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 84,
+                                      minHeight: AppTheme.minTouchTarget,
+                                    ),
+                                    child: Center(
+                                      widthFactor: 1.0,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 9,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: Color(0x10171216),
+                                              blurRadius: 10,
+                                              offset: Offset(0, 3),
+                                            ),
+                                          ],
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              'See all',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.textPrimary,
+                                              ),
+                                            ),
+                                            SizedBox(width: 2),
+                                            Icon(
+                                              Icons.chevron_right_rounded,
+                                              size: 18,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      SizedBox(width: 2),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 16,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -852,50 +878,33 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                         ),
                         const SizedBox(height: 12),
                         if (readyPhotos.isNotEmpty)
-                          SizedBox(
-                            height: 126,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              clipBehavior: Clip.none,
-                              itemCount: readyPhotos.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 10),
-                              itemBuilder: (_, idx) {
-                                final item = readyPhotos[idx];
-                                final String heroTag = item.inboxItem != null
-                                    ? 'vault_ready_inbox_${item.inboxItem!.id}'
-                                    : 'vault_ready_sample_${item.sampleItem!.sample.id}';
-                                return _ReadyToShootQuickCard(
-                                  item: item,
+                          _ReadyToShootCarousel(
+                            items: readyPhotos,
+                            mediaBuilder: _buildReadyPreviewMedia,
+                            onTapItem: (item, heroTag) {
+                              if (item.inboxItem != null) {
+                                _previewInboxPhoto(
+                                  item.inboxItem!,
                                   heroTag: heroTag,
-                                  media: _buildReadyPreviewMedia(item),
-                                  onTap: () {
-                                    if (item.inboxItem != null) {
-                                      _previewInboxPhoto(
-                                        item.inboxItem!,
-                                        heroTag: heroTag,
-                                      );
-                                    } else if (item.sampleItem != null) {
-                                      _previewSample(
-                                        item.sampleItem!,
-                                        heroTag: heroTag,
-                                      );
-                                    }
-                                  },
-                                  onShootTap: () {
-                                    if (item.inboxItem != null) {
-                                      unawaited(_shootInbox(item.inboxItem!));
-                                    } else if (item.sampleItem != null) {
-                                      unawaited(
-                                        _launchSampleInCamera(
-                                          item.sampleItem!.sample,
-                                        ),
-                                      );
-                                    }
-                                  },
                                 );
-                              },
-                            ),
+                              } else if (item.sampleItem != null) {
+                                _previewSample(
+                                  item.sampleItem!,
+                                  heroTag: heroTag,
+                                );
+                              }
+                            },
+                            onShootItem: (item) {
+                              if (item.inboxItem != null) {
+                                unawaited(_shootInbox(item.inboxItem!));
+                              } else if (item.sampleItem != null) {
+                                unawaited(
+                                  _launchSampleInCamera(
+                                    item.sampleItem!.sample,
+                                  ),
+                                );
+                              }
+                            },
                           )
                         else
                           Container(
@@ -5727,6 +5736,310 @@ class _LinkBookmarkRow extends StatelessWidget {
   }
 }
 
+class _ReadyToShootCarousel extends StatefulWidget {
+  const _ReadyToShootCarousel({
+    required this.items,
+    required this.mediaBuilder,
+    required this.onTapItem,
+    required this.onShootItem,
+  });
+
+  final List<_ReadyItem> items;
+  final Widget Function(_ReadyItem item) mediaBuilder;
+  final void Function(_ReadyItem item, String heroTag) onTapItem;
+  final void Function(_ReadyItem item) onShootItem;
+
+  @override
+  State<_ReadyToShootCarousel> createState() => _ReadyToShootCarouselState();
+}
+
+class _ReadyToShootCarouselState extends State<_ReadyToShootCarousel> {
+  final ScrollController _controller = ScrollController();
+  double _offset = 0.0;
+  double _maxExtent = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_handleScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncMetrics());
+  }
+
+  @override
+  void didUpdateWidget(covariant _ReadyToShootCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.items.length != widget.items.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncMetrics());
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_handleScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _handleScroll() {
+    if (!_controller.hasClients || !mounted) return;
+    final pos = _controller.position;
+    if ((_offset - pos.pixels).abs() > 0.5 ||
+        (_maxExtent - pos.maxScrollExtent).abs() > 0.5) {
+      setState(() {
+        _offset = pos.pixels;
+        _maxExtent = pos.maxScrollExtent;
+      });
+    }
+  }
+
+  void _syncMetrics() {
+    if (!_controller.hasClients || !mounted) return;
+    final pos = _controller.position;
+    setState(() {
+      _offset = pos.pixels;
+      _maxExtent = pos.maxScrollExtent;
+    });
+  }
+
+  void _scrollToOffset(double target) {
+    if (!_controller.hasClients) return;
+    HapticFeedback.selectionClick();
+    final clamped = target.clamp(0.0, _maxExtent);
+    unawaited(
+      _controller.animateTo(
+        clamped,
+        duration: AppMotion.resolveDuration(
+          context,
+          const Duration(milliseconds: 320),
+        ),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  Widget _buildEdgeArrow({
+    required IconData icon,
+    required String semanticLabel,
+    required Alignment alignment,
+    required VoidCallback onTap,
+  }) {
+    return Align(
+      alignment: alignment,
+      child: Semantics(
+        button: true,
+        label: semanticLabel,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: AppTheme.minTouchTarget,
+            height: AppTheme.minTouchTarget,
+            child: Center(
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppColors.textPrimary.withValues(alpha: 0.08),
+                    width: 1,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x1C171216),
+                      blurRadius: 10,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 19, color: AppColors.textPrimary),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool canScrollLeft = _offset > 4.0;
+    final bool canScrollRight = _maxExtent - _offset > 4.0;
+    final int pageCount = _maxExtent > 4.0
+        ? math.max(2, (widget.items.length / 3).ceil())
+        : (widget.items.length / 3).ceil();
+    final int activePage = _maxExtent <= 0.0 || pageCount <= 1
+        ? 0
+        : ((_offset / _maxExtent).clamp(0.0, 1.0) * (pageCount - 1))
+              .round()
+              .clamp(0, pageCount - 1);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final double divisor = widget.items.length > 3 ? 3.16 : 3.0;
+            final double cardWidth = ((constraints.maxWidth - 20.0) / divisor)
+                .clamp(88.0, 124.0);
+            final double pageStep = (cardWidth + 10.0) * 3.0;
+
+            return SizedBox(
+              height: 126,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ListView.separated(
+                    controller: _controller,
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    itemCount: widget.items.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, idx) {
+                      final item = widget.items[idx];
+                      final String heroTag = item.inboxItem != null
+                          ? 'vault_ready_inbox_${item.inboxItem!.id}'
+                          : 'vault_ready_sample_${item.sampleItem!.sample.id}';
+                      return _ReadyToShootQuickCard(
+                        item: item,
+                        heroTag: heroTag,
+                        width: cardWidth,
+                        media: widget.mediaBuilder(item),
+                        onTap: () => widget.onTapItem(item, heroTag),
+                        onShootTap: () => widget.onShootItem(item),
+                      );
+                    },
+                  ),
+                  if (canScrollLeft)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: 26,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [
+                                AppColors.background,
+                                AppColors.background.withValues(alpha: 0.0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (canScrollRight)
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: 26,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.centerRight,
+                              end: Alignment.centerLeft,
+                              colors: [
+                                AppColors.background,
+                                AppColors.background.withValues(alpha: 0.0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (canScrollLeft)
+                    Positioned(
+                      left: -6,
+                      top: 0,
+                      bottom: 0,
+                      child: AnimatedOpacity(
+                        opacity: canScrollLeft ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 180),
+                        child: _buildEdgeArrow(
+                          icon: Icons.chevron_left_rounded,
+                          semanticLabel: 'Previous references',
+                          alignment: Alignment.centerLeft,
+                          onTap: () => _scrollToOffset(_offset - pageStep),
+                        ),
+                      ),
+                    ),
+                  if (canScrollRight)
+                    Positioned(
+                      right: -6,
+                      top: 0,
+                      bottom: 0,
+                      child: AnimatedOpacity(
+                        opacity: canScrollRight ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 180),
+                        child: _buildEdgeArrow(
+                          icon: Icons.chevron_right_rounded,
+                          semanticLabel: 'Next references',
+                          alignment: Alignment.centerRight,
+                          onTap: () => _scrollToOffset(_offset + pageStep),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+        if (pageCount > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(pageCount, (index) {
+              final bool isActive = index == activePage;
+              return Semantics(
+                button: true,
+                selected: isActive,
+                label: 'Page ${index + 1} of $pageCount',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _scrollToOffset(
+                    pageCount <= 1
+                        ? 0.0
+                        : (index / (pageCount - 1)) * _maxExtent,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    child: AnimatedContainer(
+                      duration: AppMotion.resolveDuration(
+                        context,
+                        const Duration(milliseconds: 220),
+                      ),
+                      curve: Curves.easeOutCubic,
+                      width: isActive ? 18 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? AppColors.obsidian
+                            : AppColors.textPrimary.withValues(alpha: 0.20),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// Visual-first tile for folder timeline grids.
 class _ReadyToShootQuickCard extends StatelessWidget {
   const _ReadyToShootQuickCard({
@@ -5735,6 +6048,7 @@ class _ReadyToShootQuickCard extends StatelessWidget {
     required this.media,
     required this.onTap,
     required this.onShootTap,
+    this.width = 94,
   });
 
   final _ReadyItem item;
@@ -5742,11 +6056,12 @@ class _ReadyToShootQuickCard extends StatelessWidget {
   final Widget media;
   final VoidCallback onTap;
   final VoidCallback onShootTap;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 94,
+      width: width,
       child: Semantics(
         button: true,
         label: item.semanticLabel,

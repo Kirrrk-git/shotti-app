@@ -1020,6 +1020,9 @@ class _AnimatedMasonrySlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!isExiting && !isCollapsed) {
+      return child;
+    }
     return AnimatedSize(
       duration: AppMotion.resolveDuration(
         context,
@@ -1073,6 +1076,7 @@ class _MasonryPhotoTile extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
+                    const ColoredBox(color: Color(0xFFE9EAEE)),
                     Hero(
                       tag: 'ref_sample_${item.sample.id}',
                       createRectTween: (begin, end) =>
@@ -1081,6 +1085,17 @@ class _MasonryPhotoTile extends StatelessWidget {
                         item.sample.assetPath,
                         fit: BoxFit.cover,
                         cacheWidth: isCompact ? 320 : 460,
+                        gaplessPlayback: true,
+                        frameBuilder:
+                            (context, child, frame, wasSynchronouslyLoaded) {
+                              if (wasSynchronouslyLoaded) return child;
+                              return AnimatedOpacity(
+                                opacity: frame == null ? 0.0 : 1.0,
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOutCubic,
+                                child: child,
+                              );
+                            },
                       ),
                     ),
                     if (!isCompact) ...[

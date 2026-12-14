@@ -156,15 +156,16 @@ class _StudioBottomDockState extends State<_StudioBottomDock>
   }
 
   Future<void> _warmTabAssets() async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await Future<void>.delayed(Duration.zero);
     if (!mounted) return;
     final providers = <ImageProvider>[
-      ...DemoShowcaseCatalog.exploreItems
-          .take(6)
-          .map((i) => ResizeImage(AssetImage(i.sample.assetPath), width: 460)),
+      ...DemoShowcaseCatalog.exploreItems.map(
+        (i) => ResizeImage(AssetImage(i.sample.assetPath), width: 460),
+      ),
       ...DemoShowcaseCatalog.demoChallenges.map(
         (c) => ResizeImage(AssetImage(c.imageAsset), width: 680),
       ),
+      const AssetImage('assets/brand/shotti_mascot_empty.png'),
     ];
     for (final provider in providers) {
       if (!mounted) return;
