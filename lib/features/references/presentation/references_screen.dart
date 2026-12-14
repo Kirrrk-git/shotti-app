@@ -386,7 +386,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
                           filled: isSaved,
                           size: 20,
                           color: isSaved
-                              ? AppColors.obsidian
+                              ? const Color(0xFFD97706)
                               : AppColors.textPrimary,
                         ),
                         label: isSaved ? 'Unsave' : 'Save for later',
@@ -462,26 +462,19 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
                 bottom: AppTheme.floatingNavBottomClearance,
               ),
               children: [
-                StudioPageHeader(
-                  title: 'Discover',
-                  padding: const EdgeInsets.fromLTRB(24, 10, 20, 12),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Semantics(
-                        button: true,
-                        toggled: _isCompactGrid,
-                        label: _isCompactGrid
-                            ? 'Switch to 2-column gallery'
-                            : 'Switch to compact contact sheet',
-                        child: Tooltip(
-                          message: 'Switch grid density',
+                if (_showSavedOnly)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                    child: Row(
+                      children: [
+                        Semantics(
+                          button: true,
+                          label: 'Back to Discover',
                           child: SpringPressable(
-                            key: const Key('references_density_toggle_button'),
                             pressedScale: 0.92,
                             onTap: () {
                               HapticFeedback.selectionClick();
-                              setState(() => _isCompactGrid = !_isCompactGrid);
+                              setState(() => _showSavedOnly = false);
                             },
                             child: Container(
                               width: 44,
@@ -498,101 +491,47 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
                                 ],
                               ),
                               alignment: Alignment.center,
-                              child: Icon(
-                                _isCompactGrid
-                                    ? Icons.grid_view_rounded
-                                    : Icons.apps_rounded,
+                              child: const Icon(
+                                Icons.arrow_back_rounded,
                                 size: 22,
                                 color: AppColors.textPrimary,
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Semantics(
-                        button: true,
-                        selected: _showSavedOnly,
-                        label: 'Saved references',
-                        child: AnimatedBuilder(
-                          animation: _savedCatchController,
-                          builder: (context, child) {
-                            final double catchScale =
-                                1.0 +
-                                0.10 *
-                                    math.sin(
-                                      _savedCatchController.value * math.pi,
-                                    );
-                            return Transform.scale(
-                              scale: catchScale,
-                              child: child,
-                            );
-                          },
-                          child: SpringPressable(
-                            key: const Key('references_saved_filter_button'),
-                            pressedScale: 0.94,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _showSavedOnly = !_showSavedOnly);
-                            },
-                            child: AnimatedContainer(
-                              key: _savedButtonKey,
-                              duration: AppMotion.resolveDuration(
-                                context,
-                                AppMotion.state,
-                              ),
-                              curve: AppMotion.easeOutExpo,
-                              height: 44,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _showSavedOnly
-                                    ? AppColors.obsidian
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(999),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x142E131B),
-                                    blurRadius: 12,
-                                    offset: Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ShottiBookmarkIcon(
-                                    filled: _showSavedOnly,
-                                    size: 19,
-                                    color: _showSavedOnly
-                                        ? Colors.white
-                                        : AppColors.textPrimary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Saved',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: _showSavedOnly
-                                          ? Colors.white
-                                          : AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Saved',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.8,
+                              color: AppColors.textPrimary,
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        _buildHeaderActions(savedIds.length),
+                      ],
+                    ),
+                  )
+                else
+                  StudioPageHeader(
+                    title: 'Discover',
+                    padding: const EdgeInsets.fromLTRB(24, 10, 20, 12),
+                    trailing: _buildHeaderActions(savedIds.length),
                   ),
-                ),
 
                 // Sleek borderless frosted search pill
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    0,
+                    20,
+                    _showSavedOnly ? 8 : 12,
+                  ),
                   child: Container(
                     height: 46,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -622,9 +561,11 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
                               color: AppColors.textPrimary,
                               fontSize: 14,
                             ),
-                            decoration: const InputDecoration(
-                              hintText: 'Search poses, lighting, cafés',
-                              hintStyle: TextStyle(
+                            decoration: InputDecoration(
+                              hintText: _showSavedOnly
+                                  ? 'Search saved looks'
+                                  : 'Search poses, lighting, cafés',
+                              hintStyle: const TextStyle(
                                 color: AppColors.textMuted,
                                 fontSize: 14,
                               ),
@@ -659,6 +600,29 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
                     ),
                   ),
                 ),
+
+                if (_showSavedOnly)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(22, 0, 22, 12),
+                    child: Row(
+                      children: [
+                        ShottiBookmarkIcon(
+                          filled: true,
+                          size: 15,
+                          color: Color(0xFFD97706),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Bookmarked looks · Synced in Vault',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
                 if (items.isEmpty)
                   Padding(
@@ -741,78 +705,146 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
                       ),
                     ),
                   ),
-                if (!_showSavedOnly &&
-                    _searchQuery.isEmpty &&
-                    savedIds.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                    child: Center(
-                      child: SpringPressable(
-                        key: const Key('discover_saved_vault_footer_pill'),
-                        pressedScale: 0.96,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _showSavedOnly = true);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 9,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(999),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x0E171216),
-                                blurRadius: 12,
-                                offset: Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const ShottiBookmarkIcon(
-                                filled: true,
-                                size: 15,
-                                color: AppColors.obsidian,
-                              ),
-                              const SizedBox(width: 7),
-                              Text(
-                                '${savedIds.length} ${savedIds.length == 1 ? 'look' : 'looks'} saved in Vault',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Text(
-                                'View',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.obsidian,
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              const Icon(
-                                Icons.chevron_right_rounded,
-                                size: 16,
-                                color: AppColors.obsidian,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildHeaderActions(int savedCount) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          toggled: _isCompactGrid,
+          label: _isCompactGrid
+              ? 'Switch to 2-column gallery'
+              : 'Switch to compact contact sheet',
+          child: Tooltip(
+            message: 'Switch grid density',
+            child: SpringPressable(
+              key: const Key('references_density_toggle_button'),
+              pressedScale: 0.92,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _isCompactGrid = !_isCompactGrid);
+              },
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x142E131B),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  _isCompactGrid ? Icons.grid_view_rounded : Icons.apps_rounded,
+                  size: 22,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Semantics(
+          button: true,
+          selected: _showSavedOnly,
+          label: 'Saved references',
+          child: AnimatedBuilder(
+            animation: _savedCatchController,
+            builder: (context, child) {
+              final double catchScale =
+                  1.0 + 0.10 * math.sin(_savedCatchController.value * math.pi);
+              return Transform.scale(scale: catchScale, child: child);
+            },
+            child: SpringPressable(
+              key: const Key('references_saved_filter_button'),
+              pressedScale: 0.94,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _showSavedOnly = !_showSavedOnly);
+              },
+              child: AnimatedContainer(
+                key: _savedButtonKey,
+                duration: AppMotion.resolveDuration(context, AppMotion.state),
+                curve: AppMotion.easeOutExpo,
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: _showSavedOnly ? AppColors.obsidian : Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x142E131B),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ShottiBookmarkIcon(
+                      filled: _showSavedOnly,
+                      size: 19,
+                      color: _showSavedOnly
+                          ? AppColors.sunbeam
+                          : AppColors.textPrimary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Saved',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: _showSavedOnly
+                            ? Colors.white
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    if (savedCount > 0) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _showSavedOnly
+                              ? Colors.white.withValues(alpha: 0.18)
+                              : const Color(0xFFECECF2),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$savedCount',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: _showSavedOnly
+                                ? Colors.white
+                                : AppColors.obsidian,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1116,7 +1148,9 @@ class _MasonryPhotoTile extends StatelessWidget {
                                   ),
                                   child: ShottiBookmarkIcon(
                                     filled: isSaved,
-                                    color: Colors.white,
+                                    color: isSaved
+                                        ? AppColors.sunbeam
+                                        : Colors.white,
                                     size: 23,
                                     shadowColor: const Color(0x880E0B0D),
                                   ),
@@ -1132,7 +1166,7 @@ class _MasonryPhotoTile extends StatelessWidget {
                         top: 7,
                         child: ShottiBookmarkIcon(
                           filled: true,
-                          color: Colors.white,
+                          color: AppColors.sunbeam,
                           size: 17,
                           shadowColor: Color(0x990E0B0D),
                         ),

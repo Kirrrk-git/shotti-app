@@ -215,3 +215,52 @@ final vaultFoldersProvider =
     NotifierProvider<VaultFoldersNotifier, List<VaultFolder>>(
       VaultFoldersNotifier.new,
     );
+
+/// Persists optional pastel colors for default Vault folders (`Photos`, `Discover`, `Links`).
+class DefaultFolderColorsNotifier extends Notifier<Map<String, int>> {
+  static const String _storageKey = 'shotti_default_folder_colors_v1';
+
+  @override
+  Map<String, int> build() {
+    unawaited(_hydrate());
+    return const <String, int>{};
+  }
+
+  Future<void> _hydrate() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final Map<String, int> loaded = <String, int>{};
+      decoded.forEach((key, value) {
+        if (value is int && isDefaultVaultFolderId(key)) {
+          loaded[key] = value;
+        }
+      });
+      if (ref.mounted && loaded.isNotEmpty && state.isEmpty) {
+        state = Map.unmodifiable(loaded);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setColor(String folderId, int? colorValue) async {
+    if (!isDefaultVaultFolderId(folderId)) return;
+    final next = Map<String, int>.from(state);
+    if (colorValue == null) {
+      next.remove(folderId);
+    } else {
+      next[folderId] = colorValue;
+    }
+    state = Map.unmodifiable(next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(next));
+    } catch (_) {}
+  }
+}
+
+final defaultFolderColorsProvider =
+    NotifierProvider<DefaultFolderColorsNotifier, Map<String, int>>(
+      DefaultFolderColorsNotifier.new,
+    );

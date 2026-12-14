@@ -686,7 +686,7 @@ class _ReferencePreviewPageState extends ConsumerState<ReferencePreviewPage>
                                                   filled: isSaved,
                                                   size: 23,
                                                   color: isSaved
-                                                      ? AppColors.obsidian
+                                                      ? const Color(0xFFD97706)
                                                       : Colors.white,
                                                 ),
                                                 isActive: isSaved,

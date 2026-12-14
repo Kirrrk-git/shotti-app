@@ -2636,6 +2636,42 @@ class _YourReferencesFoldersPageState
     );
   }
 
+  Future<void> _showDefaultFolderOptions({
+    required String folderId,
+    required String folderName,
+    required int? currentColorValue,
+  }) async {
+    HapticFeedback.mediumImpact();
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return _ActionMenuSheet(
+          title: folderName,
+          children: [
+            _SheetActionTile(
+              icon: Icons.palette_outlined,
+              label: 'Change color',
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                unawaited(
+                  _showDefaultFolderColorDialog(
+                    context: context,
+                    ref: ref,
+                    folderId: folderId,
+                    folderName: folderName,
+                    currentColorValue: currentColorValue,
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _openFolder({
     required String folderId,
     required String folderName,
@@ -2686,12 +2722,14 @@ class _YourReferencesFoldersPageState
     final discoverItems = queuedItems.map(_ReadyItem.sample).toList();
     final linkItems = allItems.where((i) => i.isUrl).toList();
     final customFolders = ref.watch(vaultFoldersProvider);
+    final defaultFolderColors = ref.watch(defaultFolderColorsProvider);
 
     final List<VaultFolder> orderedCustom = customFolders;
 
     final List<_FolderEntryData> entries = [];
 
     if (_folderFilter != _RefFolderFilter.links) {
+      final int? photosColorVal = defaultFolderColors[kDefaultPhotosFolderId];
       entries.add(
         _FolderEntryData(
           key: const Key('folder_tile_photos'),
@@ -2700,14 +2738,22 @@ class _YourReferencesFoldersPageState
           itemCount: devicePhotoItems.length,
           previews: devicePhotoItems.take(3).map(_buildThumb).toList(),
           backShellColor: Colors.white,
+          folderColor: photosColorVal != null ? Color(photosColorVal) : null,
           emptyEmblemKind: _EmptyEmblemKind.references,
           onTap: () => _openFolder(
             folderId: kDefaultPhotosFolderId,
             folderName: 'Photos',
             isLinksFolder: false,
           ),
+          onLongPress: () => _showDefaultFolderOptions(
+            folderId: kDefaultPhotosFolderId,
+            folderName: 'Photos',
+            currentColorValue: photosColorVal,
+          ),
         ),
       );
+      final int? discoverColorVal =
+          defaultFolderColors[kDefaultDiscoverFolderId];
       entries.add(
         _FolderEntryData(
           key: const Key('folder_tile_discover'),
@@ -2716,6 +2762,9 @@ class _YourReferencesFoldersPageState
           itemCount: discoverItems.length,
           previews: discoverItems.take(3).map(_buildThumb).toList(),
           backShellColor: Colors.white,
+          folderColor: discoverColorVal != null
+              ? Color(discoverColorVal)
+              : null,
           emptyEmblemKind: _EmptyEmblemKind.references,
           onTap: () => _openFolder(
             folderId: kDefaultDiscoverFolderId,
@@ -2723,11 +2772,17 @@ class _YourReferencesFoldersPageState
             isLinksFolder: false,
             isDiscoverFolder: true,
           ),
+          onLongPress: () => _showDefaultFolderOptions(
+            folderId: kDefaultDiscoverFolderId,
+            folderName: 'Discover',
+            currentColorValue: discoverColorVal,
+          ),
         ),
       );
     }
 
     if (_folderFilter != _RefFolderFilter.photos) {
+      final int? linksColorVal = defaultFolderColors[kDefaultLinksFolderId];
       entries.add(
         _FolderEntryData(
           key: const Key('folder_tile_links'),
@@ -2737,11 +2792,17 @@ class _YourReferencesFoldersPageState
           isLinkFolder: true,
           previews: linkItems.take(3).map(_buildThumb).toList(),
           backShellColor: Colors.white,
+          folderColor: linksColorVal != null ? Color(linksColorVal) : null,
           emptyEmblemKind: _EmptyEmblemKind.links,
           onTap: () => _openFolder(
             folderId: kDefaultLinksFolderId,
             folderName: 'Links',
             isLinksFolder: true,
+          ),
+          onLongPress: () => _showDefaultFolderOptions(
+            folderId: kDefaultLinksFolderId,
+            folderName: 'Links',
+            currentColorValue: linksColorVal,
           ),
         ),
       );
@@ -6245,6 +6306,44 @@ Future<void> _showFolderColorDialog({
   await ref
       .read(vaultFoldersProvider.notifier)
       .updateFolderColor(folder.id, pickedColor);
+  if (context.mounted) {
+    ShottiToast.show(
+      context,
+      message: 'Folder color updated',
+      type: ShottiToastType.success,
+    );
+  }
+}
+
+Future<void> _showDefaultFolderColorDialog({
+  required BuildContext context,
+  required WidgetRef ref,
+  required String folderId,
+  required String folderName,
+  required int? currentColorValue,
+}) async {
+  int? pickedColor = currentColorValue;
+  final bool? applied = await showShottiDialog<bool>(
+    context: context,
+    builder: (dialogCtx) => StatefulBuilder(
+      builder: (context, setModalState) => ShottiDialogCard(
+        title: 'Folder color',
+        subtitle: folderName,
+        content: _FolderColorSwatches(
+          selectedColor: pickedColor,
+          onSelected: (val) => setModalState(() => pickedColor = val),
+        ),
+        cancelLabel: 'Cancel',
+        onCancel: () => Navigator.of(dialogCtx).pop(false),
+        confirmLabel: 'Apply',
+        onConfirm: () => Navigator.of(dialogCtx).pop(true),
+      ),
+    ),
+  );
+  if (applied != true) return;
+  await ref
+      .read(defaultFolderColorsProvider.notifier)
+      .setColor(folderId, pickedColor);
   if (context.mounted) {
     ShottiToast.show(
       context,

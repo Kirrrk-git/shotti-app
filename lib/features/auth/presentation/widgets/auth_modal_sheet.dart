@@ -187,7 +187,32 @@ class _AuthModalSheetState extends ConsumerState<AuthModalSheet>
       return 'Too many attempts. Please wait a moment before trying again.';
     }
     if (msg.contains('operation-not-allowed')) {
-      return 'Enable Google Sign-In inside Firebase Console Authentication first.';
+      return 'Enable Google Sign-In in Firebase Console -> Authentication -> Sign-in method.';
+    }
+    if (msg.contains('missing-client-identifier') ||
+        msg.contains('app-not-authorized') ||
+        msg.contains('invalid-api-key') ||
+        msg.contains('internal-error')) {
+      return 'Google Sign-In requires your Android SHA-1 in Firebase Console and an updated google-services.json.';
+    }
+    if (msg.contains('unauthorized-domain')) {
+      return 'Add this domain to Firebase Console -> Authentication -> Authorized domains.';
+    }
+    if (msg.contains('account-exists-with-different-credential')) {
+      return 'An account already exists with this email using a different sign-in method.';
+    }
+    if (msg.contains('popup-blocked')) {
+      return 'Allow sign-in popups in your browser and try again.';
+    }
+    if (msg.contains('unimplemented')) {
+      return 'Google Sign-In is not supported on this device yet. Use email & password.';
+    }
+    if (msg.contains('offline') || msg.contains('not configured')) {
+      return 'Firebase Auth is not initialized. Check your Firebase configuration.';
+    }
+    final RegExpMatch? codeMatch = RegExp(r'\[([a-z0-9_-]+)\]').firstMatch(msg);
+    if (codeMatch != null) {
+      return 'Could not complete sign in (${codeMatch.group(1)}). Please try again.';
     }
     return 'Could not complete sign in. Please try again.';
   }

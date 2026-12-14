@@ -30,6 +30,8 @@ import 'package:shotti_app/features/explore/data/demo_showcase_catalog.dart';
 import 'package:shotti_app/features/explore/presentation/saved_lookbook_provider.dart';
 import 'package:shotti_app/features/friends/domain/friendship.dart';
 import 'package:shotti_app/features/friends/presentation/friendship_controller.dart';
+import 'package:shotti_app/features/inbox/domain/inbox_reference.dart';
+import 'package:shotti_app/features/inbox/presentation/reference_inbox_controller.dart';
 import 'package:shotti_app/features/onboarding/presentation/widgets/recreation_showcase_data.dart';
 import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
 import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
@@ -675,7 +677,24 @@ class _TogetherBackOrb extends StatelessWidget {
   }
 }
 
-/// Full-bleed Challenge Composer replacing raw URL text input.
+enum _ChallengeComposerStep { compose, preview }
+
+class _VaultChallengeRef {
+  const _VaultChallengeRef({
+    required this.id,
+    required this.label,
+    required this.path,
+    required this.isAsset,
+  });
+
+  final String id;
+  final String label;
+  final String path;
+  final bool isAsset;
+}
+
+/// Clean 2-step Challenge Composer (`Compose` -> `Preview & Publish`) sourcing
+/// only from the user's Vault references and device Photos.
 class _CreateChallengeSheet extends ConsumerStatefulWidget {
   const _CreateChallengeSheet({required this.currentUserId});
 
@@ -697,60 +716,149 @@ class _CreateChallengeSheet extends ConsumerStatefulWidget {
 class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _tipController = TextEditingController();
+  final FocusNode _titleFocus = FocusNode();
+  final FocusNode _tipFocus = FocusNode();
   final ImagePicker _picker = ImagePicker();
 
+  _ChallengeComposerStep _step = _ChallengeComposerStep.compose;
   String? _selectedReferencePath;
   String? _selectedReferenceLabel;
-  bool _isAssetReference = true;
+  bool _isAssetReference = false;
   bool _isSubmitting = false;
-  String? _validationError;
+  String? _photoError;
+  String? _titleError;
+  String? _submitError;
 
   @override
   void initState() {
     super.initState();
-    final first = DemoShowcaseCatalog.exploreItems.first.sample;
-    _selectedReferencePath = first.assetPath;
-    _selectedReferenceLabel = first.title;
-    _isAssetReference = true;
+    _titleFocus.addListener(_onFocusChanged);
+    _tipFocus.addListener(_onFocusChanged);
+    _titleController.addListener(_onTitleChanged);
   }
 
   @override
   void dispose() {
-    _titleController.dispose();
+    _titleFocus
+      ..removeListener(_onFocusChanged)
+      ..dispose();
+    _tipFocus
+      ..removeListener(_onFocusChanged)
+      ..dispose();
+    _titleController
+      ..removeListener(_onTitleChanged)
+      ..dispose();
     _tipController.dispose();
     super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onTitleChanged() {
+    if (_titleError != null && _titleController.text.trim().isNotEmpty) {
+      setState(() => _titleError = null);
+    }
+  }
+
+  List<_VaultChallengeRef> _collectUserVaultRefs() {
+    final inboxItems =
+        ref.watch(referenceInboxProvider).value ?? const <InboxReference>[];
+    final savedIds = ref.watch(savedLookbookProvider);
+    final List<_VaultChallengeRef> items = <_VaultChallengeRef>[];
+
+    for (final item in inboxItems) {
+      final String? path = item.imagePath;
+      if (item.kind == InboxItemKind.image && path != null && path.isNotEmpty) {
+        items.add(
+          _VaultChallengeRef(
+            id: 'inbox_${item.id}',
+            label: item.displayTitle,
+            path: path,
+            isAsset: false,
+          ),
+        );
+      }
+    }
+
+    for (final sampleItem in DemoShowcaseCatalog.exploreItems) {
+      if (savedIds.contains(sampleItem.sample.id)) {
+        items.add(
+          _VaultChallengeRef(
+            id: 'sample_${sampleItem.sample.id}',
+            label: sampleItem.sample.title,
+            path: sampleItem.sample.assetPath,
+            isAsset: true,
+          ),
+        );
+      }
+    }
+    return items;
   }
 
   Future<void> _pickPhotoFromGallery() async {
     HapticFeedback.selectionClick();
     try {
       final picked = await _picker.pickImage(source: ImageSource.gallery);
-      if (picked != null && mounted) {
+      if (picked != null && picked.path.isNotEmpty && mounted) {
         setState(() {
           _selectedReferencePath = picked.path;
           _selectedReferenceLabel = picked.name;
           _isAssetReference = false;
-          _validationError = null;
+          _photoError = null;
+          _submitError = null;
         });
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _validationError = 'Could not open system photo picker.',
-        );
+        setState(() => _photoError = 'Could not open system photo picker.');
       }
     }
   }
 
-  Future<void> _submit() async {
-    final title = _titleController.text.trim();
-    final refPath = _selectedReferencePath;
+  void _goToPreview() {
+    FocusScope.of(context).unfocus();
+    final String? refPath = _selectedReferencePath;
+    final String title = _titleController.text.trim();
+    String? nextPhotoErr;
+    String? nextTitleErr;
+
+    if (refPath == null || refPath.isEmpty) {
+      nextPhotoErr = 'Choose a reference photo from your Vault or Photos.';
+    }
     if (title.isEmpty) {
-      setState(() => _validationError = 'Enter a short challenge title.');
+      nextTitleErr = 'Enter a short title for your challenge.';
+    } else if (title.length < 2) {
+      nextTitleErr = 'Title must be at least 2 characters.';
+    }
+
+    if (nextPhotoErr != null || nextTitleErr != null) {
+      HapticFeedback.lightImpact();
+      setState(() {
+        _photoError = nextPhotoErr;
+        _titleError = nextTitleErr;
+      });
+      if (nextPhotoErr == null && nextTitleErr != null) {
+        _titleFocus.requestFocus();
+      }
       return;
     }
-    if (refPath == null || refPath.isEmpty) {
-      setState(() => _validationError = 'Choose a reference photo.');
+
+    HapticFeedback.selectionClick();
+    setState(() {
+      _photoError = null;
+      _titleError = null;
+      _submitError = null;
+      _step = _ChallengeComposerStep.preview;
+    });
+  }
+
+  Future<void> _submit() async {
+    final String title = _titleController.text.trim();
+    final String? refPath = _selectedReferencePath;
+    if (refPath == null || refPath.isEmpty || title.isEmpty) {
+      setState(() => _step = _ChallengeComposerStep.compose);
       return;
     }
 
@@ -768,7 +876,7 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
 
     setState(() {
       _isSubmitting = true;
-      _validationError = null;
+      _submitError = null;
     });
 
     try {
@@ -795,7 +903,7 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
       if (mounted) {
         setState(() {
           _isSubmitting = false;
-          _validationError = 'Could not publish challenge. Check your connection and try again.';
+          _submitError = 'Could not publish challenge. Check your connection and try again.';
         });
       }
     }
@@ -804,7 +912,7 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
   Widget _buildPreviewImage() {
     final path = _selectedReferencePath;
     if (path == null || path.isEmpty) {
-      return const ColoredBox(color: AppColors.surfaceSoft);
+      return const ColoredBox(color: Color(0xFFEAEAEF));
     }
     if (_isAssetReference) {
       return Image.asset(path, fit: BoxFit.cover, cacheWidth: 720);
@@ -814,65 +922,92 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
       fit: BoxFit.cover,
       cacheWidth: 720,
       errorBuilder: (_, _, _) => const ColoredBox(
-        color: AppColors.surfaceSoft,
-        child: Center(child: Icon(Icons.photo_outlined)),
+        color: Color(0xFFEAEAEF),
+        child: Center(
+          child: Icon(Icons.photo_outlined, color: AppColors.textSecondary),
+        ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final savedIds = ref.watch(savedLookbookProvider);
-    final options = [
-      ...DemoShowcaseCatalog.exploreItems.where(
-        (item) => savedIds.contains(item.sample.id),
-      ),
-      ...DemoShowcaseCatalog.exploreItems.where(
-        (item) => !savedIds.contains(item.sample.id),
-      ),
-    ];
+  Widget _buildStepIndicator() {
+    final bool isPreview = _step == _ChallengeComposerStep.preview;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 18,
+          height: 4,
+          decoration: BoxDecoration(
+            color: AppColors.obsidian,
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+        const SizedBox(width: 5),
+        AnimatedContainer(
+          duration: AppMotion.resolveDuration(context, AppMotion.state),
+          curve: AppMotion.easeOutExpo,
+          width: 18,
+          height: 4,
+          decoration: BoxDecoration(
+            color: isPreview ? AppColors.obsidian : const Color(0xFFDCDCE4),
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+      ],
+    );
+  }
 
-    return Scaffold(
-      key: const Key('create_challenge_sheet'),
-      backgroundColor: AppColors.background,
-      body: StudioBackdrop(
-        child: SafeArea(
-          child: StudioContentFrame(
+  Widget _buildComposeStep(List<_VaultChallengeRef> userRefs) {
+    final bool hasSelection =
+        _selectedReferencePath != null && _selectedReferencePath!.isNotEmpty;
+    final bool hasPhotoError = _photoError != null && _photoError!.isNotEmpty;
+    final bool hasTitleError = _titleError != null && _titleError!.isNotEmpty;
+
+    return Column(
+      key: const ValueKey<_ChallengeComposerStep>(
+        _ChallengeComposerStep.compose,
+      ),
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                  child: Row(
-                    children: [
-                      _TogetherBackOrb(
-                        semanticLabel: 'Close challenge composer',
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'New Challenge',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                // 1. Reference Photo Stage
+                GestureDetector(
+                  key: hasSelection
+                      ? null
+                      : const Key('create_challenge_pick_photo_button'),
+                  onTap: hasSelection ? null : _pickPhotoFromGallery,
+                  child: AnimatedContainer(
+                    duration: AppMotion.resolveDuration(
+                      context,
+                      AppMotion.state,
+                    ),
+                    height: 228,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAEAEF),
+                      borderRadius: BorderRadius.circular(24),
+                      border: hasPhotoError
+                          ? Border.all(
+                              color: const Color(0xFFDC2626),
+                              width: 1.5,
+                            )
+                          : null,
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x10171216),
+                          blurRadius: 16,
+                          offset: Offset(0, 6),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          height: 184,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: AppColors.studioBorder),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Stack(
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: hasSelection
+                        ? Stack(
                             fit: StackFit.expand,
                             children: [
                               _buildPreviewImage(),
@@ -884,7 +1019,7 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
                                     colors: [
                                       Colors.transparent,
                                       AppColors.obsidian.withValues(
-                                        alpha: 0.72,
+                                        alpha: 0.54,
                                       ),
                                     ],
                                   ),
@@ -904,38 +1039,54 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           color: Colors.white,
-                                          fontSize: 14,
+                                          fontSize: 13.5,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     ),
                                     const SizedBox(width: 8),
-                                    FilledButton.icon(
+                                    SpringPressable(
                                       key: const Key(
                                         'create_challenge_pick_photo_button',
                                       ),
-                                      onPressed: _pickPhotoFromGallery,
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: Colors.white,
-                                        foregroundColor: AppColors.obsidian,
-                                        minimumSize: const Size(
-                                          AppTheme.minTouchTarget,
-                                          AppTheme.minTouchTarget,
-                                        ),
+                                      pressedScale: 0.94,
+                                      onTap: _pickPhotoFromGallery,
+                                      child: Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 12,
+                                          vertical: 8,
                                         ),
-                                        shape: const StadiumBorder(),
-                                      ),
-                                      icon: const Icon(
-                                        Icons.photo_library_outlined,
-                                        size: 16,
-                                      ),
-                                      label: const Text(
-                                        'Pick from Photos',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: Color(0x1C171216),
+                                              blurRadius: 10,
+                                              offset: Offset(0, 3),
+                                            ),
+                                          ],
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.photo_library_outlined,
+                                              size: 15,
+                                              color: AppColors.obsidian,
+                                            ),
+                                            SizedBox(width: 6),
+                                            Text(
+                                              'Change photo',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.obsidian,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
@@ -943,145 +1094,874 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
                                 ),
                               ),
                             ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        SizedBox(
-                          height: 86,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: options.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 10),
-                            itemBuilder: (context, index) {
-                              final item = options[index];
-                              final isSelected =
-                                  _isAssetReference &&
-                                  _selectedReferencePath ==
-                                      item.sample.assetPath;
-                              return GestureDetector(
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() {
-                                    _selectedReferencePath =
-                                        item.sample.assetPath;
-                                    _selectedReferenceLabel = item.sample.title;
-                                    _isAssetReference = true;
-                                    _validationError = null;
-                                  });
-                                },
-                                child: AnimatedContainer(
-                                  duration: AppMotion.resolveDuration(
-                                    context,
-                                    AppMotion.state,
-                                  ),
-                                  width: 72,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? AppColors.obsidian
-                                          : AppColors.studioBorder,
-                                      width: isSelected ? 2.5 : 1.0,
+                          )
+                        : Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 52,
+                                    height: 52,
+                                    decoration: const BoxDecoration(
+                                      color: Colors.white,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Color(0x12171216),
+                                          blurRadius: 12,
+                                          offset: Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Icon(
+                                      Icons.add_photo_alternate_outlined,
+                                      size: 24,
+                                      color: AppColors.obsidian,
                                     ),
                                   ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      Image.asset(
-                                        item.sample.assetPath,
-                                        fit: BoxFit.cover,
-                                        cacheWidth: 200,
-                                      ),
-                                      if (isSelected)
-                                        Positioned(
-                                          top: 5,
-                                          right: 5,
-                                          child: Container(
-                                            width: 20,
-                                            height: 20,
-                                            decoration: const BoxDecoration(
-                                              color: AppColors.obsidian,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.check_rounded,
-                                              size: 13,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'Choose a reference photo',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: AppColors.studioBorder),
-                          ),
-                          child: Column(
-                            children: [
-                              TextField(
-                                key: const Key('create_challenge_title_field'),
-                                controller: _titleController,
-                                decoration: const InputDecoration(
-                                  labelText: 'Challenge Title (e.g., Golden Hour Shadow)',
-                                ),
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                    'Pick from Photos or select from your Vault below',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: _tipController,
-                                maxLines: 2,
-                                decoration: const InputDecoration(
-                                  labelText: 'Composition Tip (optional)',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (_validationError != null) ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            _validationError!,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.error,
                             ),
                           ),
-                        ],
+                  ),
+                ),
+                if (hasPhotoError) ...[
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 14.5,
+                          color: Color(0xFFDC2626),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            _photoError!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFB91C1C),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                  decoration: const BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border(
-                      top: BorderSide(color: AppColors.studioBorder),
+                ],
+
+                // 2. User's Vault References Strip (only if user has references)
+                if (userRefs.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 8),
+                    child: Text(
+                      'FROM YOUR VAULT',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
-                  child: AppButton(
-                    key: const Key('create_challenge_publish_button'),
-                    label: widget.currentUserId == null
-                        ? 'Sign In to Publish'
-                        : 'Publish Challenge',
-                    isLoading: _isSubmitting,
-                    isFullWidth: true,
-                    onPressed: _submit,
+                  SizedBox(
+                    height: 78,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: userRefs.length + 1,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (context, index) {
+                        if (index == 0) {
+                          return GestureDetector(
+                            onTap: _pickPhotoFromGallery,
+                            child: Container(
+                              width: 72,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEAEAEF),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: const Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.add_rounded,
+                                    size: 22,
+                                    color: AppColors.obsidian,
+                                  ),
+                                  SizedBox(height: 3),
+                                  Text(
+                                    'Photos',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.obsidian,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+                        final refItem = userRefs[index - 1];
+                        final bool isSelected =
+                            _selectedReferencePath == refItem.path;
+                        return GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _selectedReferencePath = refItem.path;
+                              _selectedReferenceLabel = refItem.label;
+                              _isAssetReference = refItem.isAsset;
+                              _photoError = null;
+                              _submitError = null;
+                            });
+                          },
+                          child: AnimatedContainer(
+                            duration: AppMotion.resolveDuration(
+                              context,
+                              AppMotion.state,
+                            ),
+                            width: 72,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppColors.obsidian
+                                    : const Color(0xFFE2E2EA),
+                                width: isSelected ? 2.2 : 1.0,
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (refItem.isAsset)
+                                  Image.asset(
+                                    refItem.path,
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 200,
+                                  )
+                                else
+                                  Image.file(
+                                    File(refItem.path),
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 200,
+                                    errorBuilder: (_, _, _) => const ColoredBox(
+                                      color: Color(0xFFEAEAEF),
+                                    ),
+                                  ),
+                                if (isSelected)
+                                  Positioned(
+                                    top: 5,
+                                    right: 5,
+                                    child: Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: const BoxDecoration(
+                                        color: AppColors.obsidian,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.check_rounded,
+                                        size: 13,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 16),
+
+                // 3. Clean White Details Card
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x0E171216),
+                        blurRadius: 18,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Title',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      AnimatedContainer(
+                        duration: AppMotion.resolveDuration(
+                          context,
+                          const Duration(milliseconds: 180),
+                        ),
+                        height: 50,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: hasTitleError
+                              ? const Color(0xFFFEF2F2)
+                              : _titleFocus.hasFocus
+                              ? Colors.white
+                              : const Color(0xFFF5F5F8),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: hasTitleError
+                                ? const Color(0xFFDC2626)
+                                : _titleFocus.hasFocus
+                                ? AppColors.obsidian
+                                : const Color(0xFFE6E6EC),
+                            width: hasTitleError || _titleFocus.hasFocus
+                                ? 1.5
+                                : 1.0,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: TextField(
+                          key: const Key('create_challenge_title_field'),
+                          controller: _titleController,
+                          focusNode: _titleFocus,
+                          maxLength: 60,
+                          textInputAction: TextInputAction.next,
+                          onSubmitted: (_) => _tipFocus.requestFocus(),
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'e.g. Golden hour window light',
+                            hintStyle: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary.withValues(
+                                alpha: 0.70,
+                              ),
+                            ),
+                            counterText: '',
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isCollapsed: true,
+                          ),
+                        ),
+                      ),
+                      if (hasTitleError) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 14.5,
+                              color: Color(0xFFDC2626),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                _titleError!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFFB91C1C),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Text(
+                            'Framing tip',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '(optional)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary.withValues(
+                                alpha: 0.75,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 7),
+                      AnimatedContainer(
+                        duration: AppMotion.resolveDuration(
+                          context,
+                          const Duration(milliseconds: 180),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _tipFocus.hasFocus
+                              ? Colors.white
+                              : const Color(0xFFF5F5F8),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: _tipFocus.hasFocus
+                                ? AppColors.obsidian
+                                : const Color(0xFFE6E6EC),
+                            width: _tipFocus.hasFocus ? 1.5 : 1.0,
+                          ),
+                        ),
+                        child: TextField(
+                          controller: _tipController,
+                          focusNode: _tipFocus,
+                          minLines: 2,
+                          maxLines: 3,
+                          maxLength: 140,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            height: 1.35,
+                            color: AppColors.textPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'Share the angle, lighting, or pose cue',
+                            hintStyle: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary.withValues(
+                                alpha: 0.70,
+                              ),
+                            ),
+                            counterText: '',
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isCollapsed: true,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+          child: SpringPressable(
+            pressedScale: 0.97,
+            onTap: _goToPreview,
+            child: Container(
+              height: 52,
+              decoration: BoxDecoration(
+                color: AppColors.obsidian,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x22171216),
+                    blurRadius: 14,
+                    offset: Offset(0, 5),
+                  ),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'Next',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(width: 6),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPreviewStep() {
+    final user = ref.watch(authNotifierProvider).value;
+    final String creatorName =
+        (user != null &&
+            !user.isAnonymous &&
+            user.effectiveName.trim().isNotEmpty)
+        ? user.effectiveName.trim()
+        : 'You';
+    final String title = _titleController.text.trim();
+    final String tip = _tipController.text.trim();
+
+    return Column(
+      key: const ValueKey<_ChallengeComposerStep>(
+        _ChallengeComposerStep.preview,
+      ),
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'This is how your challenge will look to friends.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  height: 312,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(26),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x182E131B),
+                        blurRadius: 20,
+                        offset: Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildPreviewImage(),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.0, 0.44, 0.74, 1.0],
+                            colors: [
+                              Colors.transparent,
+                              const Color(0xFF120A0F).withValues(alpha: 0.14),
+                              const Color(0xFF120A0F).withValues(alpha: 0.76),
+                              const Color(0xFF120A0F).withValues(alpha: 0.94),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 16,
+                        top: 16,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: BackdropFilter(
+                            filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0x99121116),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                  width: 0.6,
+                                ),
+                              ),
+                              child: const Text(
+                                'This Week',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 16,
+                        top: 16,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: BackdropFilter(
+                            filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0x99121116),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                  width: 0.6,
+                                ),
+                              ),
+                              child: Text(
+                                'By $creatorName',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.16,
+                                      letterSpacing: -0.35,
+                                    ),
+                                  ),
+                                  if (tip.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      tip,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.86,
+                                        ),
+                                        fontSize: 13.5,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            ClipOval(
+                              child: BackdropFilter(
+                                filter: ui.ImageFilter.blur(
+                                  sigmaX: 10,
+                                  sigmaY: 10,
+                                ),
+                                child: Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.28,
+                                      ),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 20,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x0A171216),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.group_outlined,
+                        size: 18,
+                        color: AppColors.textPrimary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.currentUserId == null
+                              ? 'Visible to your Friends Circle once published. You will sign in right before publishing.'
+                              : 'Visible to your Friends Circle once published.',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.35,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_submitError != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 17,
+                          color: Color(0xFFDC2626),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _submitError!,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFB91C1C),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: SpringPressable(
+                  pressedScale: 0.97,
+                  onTap: _isSubmitting
+                      ? null
+                      : () {
+                          HapticFeedback.selectionClick();
+                          setState(
+                            () => _step = _ChallengeComposerStep.compose,
+                          );
+                        },
+                  child: Container(
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xFFE2E2EA)),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'Edit',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 4,
+                child: SpringPressable(
+                  key: const Key('create_challenge_publish_button'),
+                  pressedScale: 0.97,
+                  onTap: _isSubmitting ? null : _submit,
+                  child: Container(
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: AppColors.obsidian,
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x22171216),
+                          blurRadius: 14,
+                          offset: Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    alignment: Alignment.center,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            widget.currentUserId == null
+                                ? 'Sign In & Publish'
+                                : 'Publish Challenge',
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                              color: Colors.white,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<_VaultChallengeRef> userRefs = _collectUserVaultRefs();
+    final bool isPreview = _step == _ChallengeComposerStep.preview;
+
+    return Scaffold(
+      key: const Key('create_challenge_sheet'),
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: StudioContentFrame(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+                child: Row(
+                  children: [
+                    _TogetherBackOrb(
+                      semanticLabel: isPreview
+                          ? 'Back to edit challenge'
+                          : 'Close challenge composer',
+                      onTap: () {
+                        if (isPreview) {
+                          HapticFeedback.selectionClick();
+                          setState(
+                            () => _step = _ChallengeComposerStep.compose,
+                          );
+                        } else {
+                          Navigator.of(context).pop();
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isPreview ? 'Preview Challenge' : 'New Challenge',
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    _buildStepIndicator(),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: AppMotion.resolveDuration(
+                    context,
+                    const Duration(milliseconds: 220),
+                  ),
+                  switchInCurve: AppMotion.easeOutExpo,
+                  child: isPreview
+                      ? _buildPreviewStep()
+                      : _buildComposeStep(userRefs),
+                ),
+              ),
+            ],
           ),
         ),
       ),

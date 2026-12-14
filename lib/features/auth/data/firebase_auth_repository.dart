@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/features/auth/domain/auth_repository.dart';
 import 'package:shotti_app/features/auth/domain/user_profile.dart';
@@ -122,14 +123,25 @@ class FirebaseAuthRepository implements AuthRepository {
     }
     try {
       final provider = fb_auth.GoogleAuthProvider();
+      provider.addScope('email');
+      provider.addScope('profile');
       provider.setCustomParameters(const {'prompt': 'select_account'});
-      final credential = await auth.signInWithProvider(provider);
+      final credential = kIsWeb
+          ? await auth.signInWithPopup(provider)
+          : await auth.signInWithProvider(provider);
       final user = credential.user;
       if (user == null) {
         throw Exception('Google sign-in produced a null user.');
       }
       AppLogger.i('Signed in with Google: ${user.email} (${user.uid})');
       return _mapFirebaseUser(user)!;
+    } on fb_auth.FirebaseAuthException catch (e, st) {
+      AppLogger.e(
+        'Failed to sign in with Google [${e.code}]: ${e.message}',
+        error: e,
+        stackTrace: st,
+      );
+      throw Exception('[${e.code}] ${e.message ?? 'Google sign-in failed'}');
     } catch (e, st) {
       AppLogger.e('Failed to sign in with Google', error: e, stackTrace: st);
       rethrow;
