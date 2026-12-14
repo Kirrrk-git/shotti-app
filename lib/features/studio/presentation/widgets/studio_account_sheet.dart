@@ -9,6 +9,7 @@ import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/app_icon_button.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/responsive_studio_bounds.dart';
+import 'package:shotti_app/core/widgets/shotti_dialog.dart';
 import 'package:shotti_app/core/widgets/shotti_soft_icons.dart';
 import 'package:shotti_app/core/widgets/studio_backdrop.dart';
 import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
@@ -190,6 +191,25 @@ class StudioAccountSheet extends ConsumerWidget {
                                 variant: AppButtonVariant.secondary,
                                 isFullWidth: true,
                                 onPressed: () async {
+                                  final bool? confirmed =
+                                      await showShottiDialog<bool>(
+                                        context: context,
+                                        builder: (dialogCtx) =>
+                                            ShottiDialogCard(
+                                              title: 'Sign out?',
+                                              subtitle: 'Your local Vault photos and pairs will stay on this device.',
+                                              cancelLabel: 'Cancel',
+                                              onCancel: () =>
+                                                  Navigator.of(dialogCtx)
+                                                      .pop(false),
+                                              confirmLabel: 'Sign Out',
+                                              isDestructive: true,
+                                              onConfirm: () =>
+                                                  Navigator.of(dialogCtx)
+                                                      .pop(true),
+                                            ),
+                                      );
+                                  if (confirmed != true) return;
                                   await ref
                                       .read(authNotifierProvider.notifier)
                                       .signOut();

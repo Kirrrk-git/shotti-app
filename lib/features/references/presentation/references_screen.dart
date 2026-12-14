@@ -760,84 +760,87 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
         Semantics(
           button: true,
           selected: _showSavedOnly,
-          label: 'Saved references',
-          child: AnimatedBuilder(
-            animation: _savedCatchController,
-            builder: (context, child) {
-              final double catchScale =
-                  1.0 + 0.10 * math.sin(_savedCatchController.value * math.pi);
-              return Transform.scale(scale: catchScale, child: child);
-            },
-            child: SpringPressable(
-              key: const Key('references_saved_filter_button'),
-              pressedScale: 0.94,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => _showSavedOnly = !_showSavedOnly);
+          label: savedCount > 0
+              ? 'Saved references ($savedCount)'
+              : 'Saved references',
+          child: Tooltip(
+            message: _showSavedOnly ? 'Back to Discover' : 'Saved looks',
+            child: AnimatedBuilder(
+              animation: _savedCatchController,
+              builder: (context, child) {
+                final double catchScale =
+                    1.0 +
+                    0.10 * math.sin(_savedCatchController.value * math.pi);
+                return Transform.scale(scale: catchScale, child: child);
               },
-              child: AnimatedContainer(
-                key: _savedButtonKey,
-                duration: AppMotion.resolveDuration(context, AppMotion.state),
-                curve: AppMotion.easeOutExpo,
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: _showSavedOnly ? AppColors.obsidian : Colors.white,
-                  borderRadius: BorderRadius.circular(999),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x142E131B),
-                      blurRadius: 12,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+              child: SpringPressable(
+                key: const Key('references_saved_filter_button'),
+                pressedScale: 0.92,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _showSavedOnly = !_showSavedOnly);
+                },
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    ShottiBookmarkIcon(
-                      filled: _showSavedOnly,
-                      size: 19,
-                      color: _showSavedOnly
-                          ? AppColors.sunbeam
-                          : AppColors.textPrimary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Saved',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
+                    AnimatedContainer(
+                      key: _savedButtonKey,
+                      duration: AppMotion.resolveDuration(
+                        context,
+                        AppMotion.state,
+                      ),
+                      curve: AppMotion.easeOutExpo,
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
                         color: _showSavedOnly
-                            ? Colors.white
+                            ? AppColors.obsidian
+                            : Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x142E131B),
+                            blurRadius: 12,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: ShottiBookmarkIcon(
+                        filled: _showSavedOnly,
+                        size: 21,
+                        color: _showSavedOnly
+                            ? AppColors.sunbeam
                             : AppColors.textPrimary,
                       ),
                     ),
-                    if (savedCount > 0) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _showSavedOnly
-                              ? Colors.white.withValues(alpha: 0.18)
-                              : const Color(0xFFECECF2),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '$savedCount',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: _showSavedOnly
-                                ? Colors.white
-                                : AppColors.obsidian,
+                    if (savedCount > 0)
+                      Positioned(
+                        right: -3,
+                        top: -3,
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minWidth: 19,
+                            minHeight: 19,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE53935),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white, width: 1.6),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            savedCount > 99 ? '99+' : '$savedCount',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              height: 1.0,
+                            ),
                           ),
                         ),
                       ),
-                    ],
                   ],
                 ),
               ),

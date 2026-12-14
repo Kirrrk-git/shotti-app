@@ -44,7 +44,7 @@ class ShottiDialogCard extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
-    required this.content,
+    this.content,
     this.cancelLabel,
     this.onCancel,
     this.confirmLabel,
@@ -54,7 +54,7 @@ class ShottiDialogCard extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final Widget content;
+  final Widget? content;
   final String? cancelLabel;
   final VoidCallback? onCancel;
   final String? confirmLabel;
@@ -108,8 +108,10 @@ class ShottiDialogCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  content,
+                  if (content != null) ...[
+                    const SizedBox(height: 16),
+                    content!,
+                  ],
                   if (cancelLabel != null || confirmLabel != null) ...[
                     const SizedBox(height: 20),
                     Row(

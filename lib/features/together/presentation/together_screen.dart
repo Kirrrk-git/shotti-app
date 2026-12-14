@@ -1007,93 +1007,129 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: hasSelection
-                        ? Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              _buildPreviewImage(),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      AppColors.obsidian.withValues(
-                                        alpha: 0.54,
+                        ? GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _openFullScreenPhoto(context),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _buildPreviewImage(),
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.transparent,
+                                        AppColors.obsidian.withValues(
+                                          alpha: 0.54,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 12,
+                                  right: 12,
+                                  child: ClipOval(
+                                    child: BackdropFilter(
+                                      filter: ui.ImageFilter.blur(
+                                        sigmaX: 8,
+                                        sigmaY: 8,
+                                      ),
+                                      child: Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: const Color(0x88121116),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.25,
+                                            ),
+                                            width: 0.7,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const Icon(
+                                          Icons.open_in_full_rounded,
+                                          size: 16,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 14,
+                                  right: 14,
+                                  bottom: 12,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          _selectedReferenceLabel ??
+                                              'Selected reference',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      SpringPressable(
+                                        key: const Key(
+                                          'create_challenge_pick_photo_button',
+                                        ),
+                                        pressedScale: 0.94,
+                                        onTap: _pickPhotoFromGallery,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Color(0x1C171216),
+                                                blurRadius: 10,
+                                                offset: Offset(0, 3),
+                                              ),
+                                            ],
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.photo_library_outlined,
+                                                size: 15,
+                                                color: AppColors.obsidian,
+                                              ),
+                                              SizedBox(width: 6),
+                                              Text(
+                                                'Change photo',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.obsidian,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                              Positioned(
-                                left: 14,
-                                right: 14,
-                                bottom: 12,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        _selectedReferenceLabel ??
-                                            'Selected reference',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    SpringPressable(
-                                      key: const Key(
-                                        'create_challenge_pick_photo_button',
-                                      ),
-                                      pressedScale: 0.94,
-                                      onTap: _pickPhotoFromGallery,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                          boxShadow: const [
-                                            BoxShadow(
-                                              color: Color(0x1C171216),
-                                              blurRadius: 10,
-                                              offset: Offset(0, 3),
-                                            ),
-                                          ],
-                                        ),
-                                        child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.photo_library_outlined,
-                                              size: 15,
-                                              color: AppColors.obsidian,
-                                            ),
-                                            SizedBox(width: 6),
-                                            Text(
-                                              'Change photo',
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppColors.obsidian,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           )
                         : Center(
                             child: Padding(
@@ -1539,6 +1575,38 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
     );
   }
 
+  void _openFullScreenPhoto(BuildContext context) {
+    final String? path = _selectedReferencePath;
+    if (path == null || path.isEmpty) return;
+    HapticFeedback.selectionClick();
+    Navigator.of(context, rootNavigator: true).push<void>(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: const Color(0xFF09090B),
+        transitionDuration: AppMotion.resolveDuration(
+          context,
+          const Duration(milliseconds: 260),
+        ),
+        reverseTransitionDuration: AppMotion.resolveDuration(
+          context,
+          const Duration(milliseconds: 200),
+        ),
+        pageBuilder: (_, _, _) => _ChallengePhotoFullScreenViewer(
+          path: path,
+          isAsset: _isAssetReference,
+          title: _selectedReferenceLabel ?? _titleController.text.trim(),
+        ),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: AppMotion.easeOutExpo,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   Widget _buildPreviewStep() {
     final user = ref.watch(authNotifierProvider).value;
     final String creatorName =
@@ -1556,268 +1624,240 @@ class _CreateChallengeSheetState extends ConsumerState<_CreateChallengeSheet> {
       ),
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'This is how your challenge will look to friends.',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: AppColors.textSecondary,
-                  ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: GestureDetector(
+              onTap: () => _openFullScreenPhoto(context),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(26),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x182E131B),
+                      blurRadius: 20,
+                      offset: Offset(0, 10),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 14),
-                Container(
-                  height: 312,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(26),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x182E131B),
-                        blurRadius: 20,
-                        offset: Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _buildPreviewImage(),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: const [0.0, 0.44, 0.74, 1.0],
-                            colors: [
-                              Colors.transparent,
-                              const Color(0xFF120A0F).withValues(alpha: 0.14),
-                              const Color(0xFF120A0F).withValues(alpha: 0.76),
-                              const Color(0xFF120A0F).withValues(alpha: 0.94),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 16,
-                        top: 16,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: BackdropFilter(
-                            filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0x99121116),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.22),
-                                  width: 0.6,
-                                ),
-                              ),
-                              child: const Text(
-                                'This Week',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        right: 16,
-                        top: 16,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: BackdropFilter(
-                            filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0x99121116),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.22),
-                                  width: 0.6,
-                                ),
-                              ),
-                              child: Text(
-                                'By $creatorName',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.16,
-                                      letterSpacing: -0.35,
-                                    ),
-                                  ),
-                                  if (tip.isNotEmpty) ...[
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      tip,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.86,
-                                        ),
-                                        fontSize: 13.5,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            ClipOval(
-                              child: BackdropFilter(
-                                filter: ui.ImageFilter.blur(
-                                  sigmaX: 10,
-                                  sigmaY: 10,
-                                ),
-                                child: Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Colors.white.withValues(alpha: 0.16),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.28,
-                                      ),
-                                      width: 0.7,
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 20,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _buildPreviewImage(),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0.0, 0.44, 0.74, 1.0],
+                          colors: [
+                            Colors.transparent,
+                            const Color(0xFF120A0F).withValues(alpha: 0.14),
+                            const Color(0xFF120A0F).withValues(alpha: 0.76),
+                            const Color(0xFF120A0F).withValues(alpha: 0.94),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x0A171216),
-                        blurRadius: 12,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.group_outlined,
-                        size: 18,
-                        color: AppColors.textPrimary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          widget.currentUserId == null
-                              ? 'Visible to your Friends Circle once published. You will sign in right before publishing.'
-                              : 'Visible to your Friends Circle once published.',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            height: 1.35,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_submitError != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 11,
                     ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFFECACA)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.error_outline_rounded,
-                          size: 17,
-                          color: Color(0xFFDC2626),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _submitError!,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFFB91C1C),
+                    Positioned(
+                      left: 16,
+                      top: 16,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0x99121116),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.22),
+                                width: 0.6,
+                              ),
+                            ),
+                            child: const Text(
+                              'This Week',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.1,
+                              ),
                             ),
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                    Positioned(
+                      right: 16,
+                      top: 16,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0x99121116),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.22),
+                                width: 0.6,
+                              ),
+                            ),
+                            child: Text(
+                              'By $creatorName',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.16,
+                                    letterSpacing: -0.35,
+                                  ),
+                                ),
+                                if (tip.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    tip,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.86,
+                                      ),
+                                      fontSize: 13.5,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          ClipOval(
+                            child: BackdropFilter(
+                              filter: ui.ImageFilter.blur(
+                                sigmaX: 10,
+                                sigmaY: 10,
+                              ),
+                              child: Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withValues(alpha: 0.16),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.28),
+                                    width: 0.7,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.open_in_full_rounded,
+                                  size: 18,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_submitError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 17,
+                    color: Color(0xFFDC2626),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _submitError!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFB91C1C),
+                      ),
                     ),
                   ),
                 ],
-              ],
+              ),
             ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 6, 24, 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.group_outlined,
+                size: 14,
+                color: AppColors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  widget.currentUserId == null
+                      ? 'Sign in required before publishing to Friends'
+                      : 'Shares with your Friends Circle',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         Padding(
@@ -3623,6 +3663,19 @@ class _FriendCard extends ConsumerWidget {
             icon: const Icon(Icons.more_vert_rounded),
             onSelected: (val) async {
               if (val == 'block') {
+                final bool? confirmed = await showShottiDialog<bool>(
+                  context: context,
+                  builder: (dialogCtx) => ShottiDialogCard(
+                    title: 'Block $otherName?',
+                    subtitle: 'They will be removed from your Friends Circle and cannot send requests.',
+                    cancelLabel: 'Cancel',
+                    onCancel: () => Navigator.of(dialogCtx).pop(false),
+                    confirmLabel: 'Block',
+                    isDestructive: true,
+                    onConfirm: () => Navigator.of(dialogCtx).pop(true),
+                  ),
+                );
+                if (confirmed != true) return;
                 await ref
                     .read(friendshipControllerProvider.notifier)
                     .blockUser(userId: currentUserId, targetUserId: otherId);
@@ -3634,6 +3687,20 @@ class _FriendCard extends ConsumerWidget {
                   );
                 }
               } else if (val == 'remove') {
+                final bool? confirmed = await showShottiDialog<bool>(
+                  context: context,
+                  builder: (dialogCtx) => ShottiDialogCard(
+                    title: 'Remove $otherName?',
+                    subtitle:
+                        'You will stop seeing each other in Friends Circle.',
+                    cancelLabel: 'Cancel',
+                    onCancel: () => Navigator.of(dialogCtx).pop(false),
+                    confirmLabel: 'Remove',
+                    isDestructive: true,
+                    onConfirm: () => Navigator.of(dialogCtx).pop(true),
+                  ),
+                );
+                if (confirmed != true) return;
                 await ref
                     .read(friendshipControllerProvider.notifier)
                     .declineRequest(friendship.id);
@@ -4067,4 +4134,148 @@ class _SoftSocialIconPainter extends CustomPainter {
       oldDelegate.kind != kind ||
       oldDelegate.color != color ||
       oldDelegate.isActive != isActive;
+}
+
+class _ChallengePhotoFullScreenViewer extends StatefulWidget {
+  const _ChallengePhotoFullScreenViewer({
+    required this.path,
+    required this.isAsset,
+    required this.title,
+  });
+
+  final String path;
+  final bool isAsset;
+  final String title;
+
+  @override
+  State<_ChallengePhotoFullScreenViewer> createState() =>
+      _ChallengePhotoFullScreenViewerState();
+}
+
+class _ChallengePhotoFullScreenViewerState
+    extends State<_ChallengePhotoFullScreenViewer> {
+  double _dragOffsetY = 0.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final double dragProgress = (_dragOffsetY / 260.0).clamp(0.0, 1.0);
+    final double bgAlpha = (1.0 - dragProgress * 0.6).clamp(0.0, 1.0);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF09090B).withValues(alpha: bgAlpha),
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragUpdate: (details) {
+          setState(() {
+            _dragOffsetY = (_dragOffsetY + details.delta.dy).clamp(0.0, 260.0);
+          });
+        },
+        onVerticalDragEnd: (details) {
+          final double velocity = details.primaryVelocity ?? 0.0;
+          if (_dragOffsetY > 80.0 || velocity > 600.0) {
+            Navigator.of(context).pop();
+          } else {
+            setState(() => _dragOffsetY = 0.0);
+          }
+        },
+        child: Transform.translate(
+          offset: Offset(0, _dragOffsetY * 0.85),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: widget.isAsset
+                      ? Image.asset(
+                          widget.path,
+                          fit: BoxFit.contain,
+                          cacheWidth: 1440,
+                        )
+                      : Image.file(
+                          File(widget.path),
+                          fit: BoxFit.contain,
+                          cacheWidth: 1440,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.broken_image_outlined,
+                            size: 48,
+                            color: Colors.white54,
+                          ),
+                        ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Row(
+                      children: [
+                        if (widget.title.trim().isNotEmpty)
+                          Expanded(
+                            child: Text(
+                              widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          )
+                        else
+                          const Spacer(),
+                        const SizedBox(width: 12),
+                        Semantics(
+                          button: true,
+                          label: 'Close full screen preview',
+                          child: SpringPressable(
+                            pressedScale: 0.92,
+                            onTap: () => Navigator.of(context).pop(),
+                            child: ClipOval(
+                              child: BackdropFilter(
+                                filter: ui.ImageFilter.blur(
+                                  sigmaX: 12,
+                                  sigmaY: 12,
+                                ),
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: const Color(0x99121116),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.22,
+                                      ),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Icon(
+                                    Icons.close_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

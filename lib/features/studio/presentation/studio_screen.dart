@@ -804,7 +804,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                           },
                           onTap: _openRecreationsArchive,
                         ),
-                      if (query.isEmpty && readyPhotos.isNotEmpty) ...[
+                      if (query.isEmpty) ...[
                         const SizedBox(height: 28),
                         Row(
                           children: [
@@ -818,83 +818,219 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                               ),
                             ),
                             const Spacer(),
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _openReferencesFolders,
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 4,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'All',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                            if (readyPhotos.isNotEmpty)
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _openReferencesFolders,
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 4,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'All',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                      SizedBox(width: 2),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 16,
                                         color: AppColors.textSecondary,
                                       ),
-                                    ),
-                                    SizedBox(width: 2),
-                                    Icon(
-                                      Icons.chevron_right_rounded,
-                                      size: 16,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
                           ],
                         ),
                         const SizedBox(height: 12),
-                        SizedBox(
-                          height: 126,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            clipBehavior: Clip.none,
-                            itemCount: readyPhotos.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 10),
-                            itemBuilder: (_, idx) {
-                              final item = readyPhotos[idx];
-                              final String heroTag = item.inboxItem != null
-                                  ? 'vault_ready_inbox_${item.inboxItem!.id}'
-                                  : 'vault_ready_sample_${item.sampleItem!.sample.id}';
-                              return _ReadyToShootQuickCard(
-                                item: item,
-                                heroTag: heroTag,
-                                media: _buildReadyPreviewMedia(item),
-                                onTap: () {
-                                  if (item.inboxItem != null) {
-                                    _previewInboxPhoto(
-                                      item.inboxItem!,
-                                      heroTag: heroTag,
-                                    );
-                                  } else if (item.sampleItem != null) {
-                                    _previewSample(
-                                      item.sampleItem!,
-                                      heroTag: heroTag,
-                                    );
-                                  }
-                                },
-                                onShootTap: () {
-                                  if (item.inboxItem != null) {
-                                    unawaited(_shootInbox(item.inboxItem!));
-                                  } else if (item.sampleItem != null) {
-                                    unawaited(
-                                      _launchSampleInCamera(
-                                        item.sampleItem!.sample,
+                        if (readyPhotos.isNotEmpty)
+                          SizedBox(
+                            height: 126,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              clipBehavior: Clip.none,
+                              itemCount: readyPhotos.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 10),
+                              itemBuilder: (_, idx) {
+                                final item = readyPhotos[idx];
+                                final String heroTag = item.inboxItem != null
+                                    ? 'vault_ready_inbox_${item.inboxItem!.id}'
+                                    : 'vault_ready_sample_${item.sampleItem!.sample.id}';
+                                return _ReadyToShootQuickCard(
+                                  item: item,
+                                  heroTag: heroTag,
+                                  media: _buildReadyPreviewMedia(item),
+                                  onTap: () {
+                                    if (item.inboxItem != null) {
+                                      _previewInboxPhoto(
+                                        item.inboxItem!,
+                                        heroTag: heroTag,
+                                      );
+                                    } else if (item.sampleItem != null) {
+                                      _previewSample(
+                                        item.sampleItem!,
+                                        heroTag: heroTag,
+                                      );
+                                    }
+                                  },
+                                  onShootTap: () {
+                                    if (item.inboxItem != null) {
+                                      unawaited(_shootInbox(item.inboxItem!));
+                                    } else if (item.sampleItem != null) {
+                                      unawaited(
+                                        _launchSampleInCamera(
+                                          item.sampleItem!.sample,
+                                        ),
+                                      );
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(22),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x0D171216),
+                                  blurRadius: 16,
+                                  offset: Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 42,
+                                      height: 42,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFFF4F4F6),
+                                        shape: BoxShape.circle,
                                       ),
-                                    );
-                                  }
-                                },
-                              );
-                            },
+                                      alignment: Alignment.center,
+                                      child: const Icon(
+                                        Icons.camera_enhance_outlined,
+                                        size: 20,
+                                        color: AppColors.obsidian,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    const Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'No references ready yet',
+                                            style: TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                          SizedBox(height: 2),
+                                          Text(
+                                            'Import a photo or save looks from Discover to frame live.',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              height: 1.35,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SpringPressable(
+                                        pressedScale: 0.96,
+                                        onTap: () =>
+                                            unawaited(_pickPhotoFromGallery()),
+                                        child: Container(
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.obsidian,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                Icons.add_rounded,
+                                                size: 17,
+                                                color: Colors.white,
+                                              ),
+                                              SizedBox(width: 5),
+                                              Text(
+                                                'Add Photo',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: SpringPressable(
+                                        pressedScale: 0.96,
+                                        onTap: () {
+                                          HapticFeedback.selectionClick();
+                                          context.go('/references');
+                                        },
+                                        child: Container(
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF4F4F6),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Text(
+                                            'Discover',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
                       ],
                       if (!showReferencesPocket && !showRecreationsPocket)
                         const Padding(
@@ -1982,43 +2118,60 @@ class _FrostedVaultPocketState extends State<_FrostedVaultPocket>
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                widget.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.35,
-                  color: AppColors.textPrimary,
-                ),
+        const SizedBox(height: 10),
+        Semantics(
+          button: true,
+          label: 'Open ${widget.title}',
+          child: SpringPressable(
+            pressedScale: 0.97,
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const SizedBox(width: 18),
+                      Flexible(
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.35,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: AppColors.textSecondary.withValues(alpha: 0.72),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    widget.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 2),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 19,
-              color: AppColors.textSecondary.withValues(alpha: 0.70),
-            ),
-          ],
-        ),
-        const SizedBox(height: 3),
-        Text(
-          widget.subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
           ),
         ),
       ],
@@ -2618,6 +2771,13 @@ class _YourReferencesFoldersPageState
               isDestructive: true,
               onTap: () async {
                 Navigator.of(sheetCtx).pop();
+                final bool confirmed = await _confirmDestructiveAction(
+                  context: context,
+                  title: 'Delete "${folder.name}"?',
+                  subtitle: 'Items inside stay safe in your Vault, but this folder will be removed.',
+                  confirmLabel: 'Delete',
+                );
+                if (!confirmed) return;
                 await ref
                     .read(vaultFoldersProvider.notifier)
                     .deleteFolder(folder.id);
@@ -4208,6 +4368,13 @@ class _FolderDetailPageState extends ConsumerState<_FolderDetailPage> {
               isDestructive: true,
               onTap: () async {
                 Navigator.of(sheetCtx).pop();
+                final bool confirmed = await _confirmDestructiveAction(
+                  context: context,
+                  title: 'Delete "${folder.name}"?',
+                  subtitle: 'Items inside stay safe in your Vault, but this folder will be removed.',
+                  confirmLabel: 'Delete',
+                );
+                if (!confirmed) return;
                 await ref
                     .read(vaultFoldersProvider.notifier)
                     .deleteFolder(folder.id);
@@ -4227,6 +4394,42 @@ class _FolderDetailPageState extends ConsumerState<_FolderDetailPage> {
     );
   }
 
+  Future<void> _showDefaultFolderDetailOptions({
+    required String folderId,
+    required String folderName,
+    required int? currentColorValue,
+  }) async {
+    HapticFeedback.selectionClick();
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return _ActionMenuSheet(
+          title: folderName,
+          children: [
+            _SheetActionTile(
+              icon: Icons.palette_outlined,
+              label: 'Change color',
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                unawaited(
+                  _showDefaultFolderColorDialog(
+                    context: context,
+                    ref: ref,
+                    folderId: folderId,
+                    folderName: folderName,
+                    currentColorValue: currentColorValue,
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _toggleKey(String key) {
     HapticFeedback.selectionClick();
     setState(() {
@@ -4236,6 +4439,18 @@ class _FolderDetailPageState extends ConsumerState<_FolderDetailPage> {
 
   Future<void> _deleteSelected(List<_ReadyItem> allItems) async {
     if (_selectedKeys.isEmpty) return;
+    final int count = _selectedKeys.length;
+    final bool confirmed = await _confirmDestructiveAction(
+      context: context,
+      title: widget.isCustomFolder
+          ? 'Remove $count ${count == 1 ? 'item' : 'items'}?'
+          : 'Delete $count ${count == 1 ? 'item' : 'items'}?',
+      subtitle: widget.isCustomFolder
+          ? 'Removed from "${widget.folderName}". Original photos stay in your Vault.'
+          : 'This removes the selected ${count == 1 ? 'item' : 'items'} from your Vault.',
+      confirmLabel: widget.isCustomFolder ? 'Remove' : 'Delete',
+    );
+    if (!confirmed || !mounted) return;
     HapticFeedback.mediumImpact();
     final keysToDelete = Set<String>.from(_selectedKeys);
     setState(() => _selectedKeys.clear());
@@ -4489,19 +4704,35 @@ class _FolderDetailPageState extends ConsumerState<_FolderDetailPage> {
                                   ?.copyWith(fontWeight: FontWeight.w800),
                             ),
                     ),
-                    if (!widget.isLinksFolder && !widget.isDiscoverFolder)
+                    if (!widget.isLinksFolder)
                       Semantics(
                         button: true,
-                        label: 'Add photo to $liveTitle',
+                        label: widget.isDiscoverFolder
+                            ? 'Browse Discover'
+                            : 'Add photo to $liveTitle',
                         child: Tooltip(
-                          message: 'Add photo',
+                          message: widget.isDiscoverFolder
+                              ? 'Browse Discover'
+                              : 'Add photo',
                           child: SpringPressable(
                             pressedScale: 0.94,
-                            onTap: () => unawaited(
-                              widget.onPickPhoto(
-                                widget.isCustomFolder ? widget.folderId : null,
-                              ),
-                            ),
+                            onTap: () {
+                              if (widget.isDiscoverFolder) {
+                                HapticFeedback.selectionClick();
+                                final router = GoRouter.of(context);
+                                Navigator.of(context)
+                                    .popUntil((route) => route.isFirst);
+                                router.go('/references');
+                              } else {
+                                unawaited(
+                                  widget.onPickPhoto(
+                                    widget.isCustomFolder
+                                        ? widget.folderId
+                                        : null,
+                                  ),
+                                );
+                              }
+                            },
                             child: Container(
                               width: 44,
                               height: 44,
@@ -4526,7 +4757,8 @@ class _FolderDetailPageState extends ConsumerState<_FolderDetailPage> {
                           ),
                         ),
                       ),
-                    if (activeCustomFolder != null) ...[
+                    if (activeCustomFolder != null ||
+                        isDefaultVaultFolderId(widget.folderId)) ...[
                       const SizedBox(width: 8),
                       Semantics(
                         button: true,
@@ -4535,9 +4767,24 @@ class _FolderDetailPageState extends ConsumerState<_FolderDetailPage> {
                           message: 'Folder options',
                           child: SpringPressable(
                             pressedScale: 0.94,
-                            onTap: () => unawaited(
-                              _showCurrentFolderOptions(activeCustomFolder!),
-                            ),
+                            onTap: () {
+                              if (activeCustomFolder != null) {
+                                unawaited(
+                                  _showCurrentFolderOptions(activeCustomFolder),
+                                );
+                              } else {
+                                final int? currentColor = ref.read(
+                                  defaultFolderColorsProvider,
+                                )[widget.folderId];
+                                unawaited(
+                                  _showDefaultFolderDetailOptions(
+                                    folderId: widget.folderId,
+                                    folderName: liveTitle,
+                                    currentColorValue: currentColor,
+                                  ),
+                                );
+                              }
+                            },
                             child: Container(
                               width: 44,
                               height: 44,
@@ -6351,4 +6598,25 @@ Future<void> _showDefaultFolderColorDialog({
       type: ShottiToastType.success,
     );
   }
+}
+
+Future<bool> _confirmDestructiveAction({
+  required BuildContext context,
+  required String title,
+  required String subtitle,
+  String confirmLabel = 'Delete',
+}) async {
+  final bool? confirmed = await showShottiDialog<bool>(
+    context: context,
+    builder: (dialogCtx) => ShottiDialogCard(
+      title: title,
+      subtitle: subtitle,
+      cancelLabel: 'Cancel',
+      onCancel: () => Navigator.of(dialogCtx).pop(false),
+      confirmLabel: confirmLabel,
+      isDestructive: true,
+      onConfirm: () => Navigator.of(dialogCtx).pop(true),
+    ),
+  );
+  return confirmed == true;
 }
