@@ -2,7 +2,9 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/shotti_soft_icons.dart';
@@ -10,8 +12,10 @@ import 'package:shotti_app/features/auth/domain/auth_repository.dart';
 import 'package:shotti_app/features/auth/domain/user_profile.dart';
 import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
+import 'package:shotti_app/features/camera/data/sample_reference_service.dart';
 import 'package:shotti_app/features/camera/domain/camera_state.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
+import 'package:shotti_app/features/camera/domain/sample_reference_item.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/camera_screen.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/camera_mode_bar.dart';
@@ -87,6 +91,26 @@ class _TestEmptyRecRepo implements RecreationRepository {
       const [];
   @override
   Future<void> saveRecreation(RecreationPair pair) async {}
+}
+
+class _FakeSampleReferenceService implements BaseSampleReferenceService {
+  SampleReferenceItem? lastItem;
+
+  @override
+  List<SampleReferenceItem> getSampleReferences() => const [];
+
+  @override
+  Future<ReferenceImage> loadSampleReference(SampleReferenceItem item) async {
+    lastItem = item;
+    return ReferenceImage(
+      id: item.id,
+      assetPath: item.assetPath,
+      width: item.width,
+      height: item.height,
+      importedAt: DateTime(2026, 3, 1),
+      title: item.title,
+    );
+  }
 }
 
 class _FakeSignedInAuthRepo implements AuthRepository {
@@ -468,6 +492,25 @@ void main() {
           ),
           findsNothing,
         );
+        // Dialog content has a Material ancestor, so Text never inherits the
+        // yellow/lime underlined fallback DefaultTextStyle.
+        final dialogTextContext = tester.element(find.text('Your QR Code'));
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('together_qr_dialog')),
+            matching: find.byType(Material),
+          ),
+          findsWidgets,
+        );
+        final dialogTextStyle = DefaultTextStyle.of(dialogTextContext).style;
+        expect(dialogTextStyle.decoration, isNot(TextDecoration.underline));
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('together_qr_dialog')),
+            matching: find.textContaining('SH-'),
+          ),
+          findsOneWidget,
+        );
 
         await tester.tap(
           find.byKey(const Key('together_qr_dialog_close_button')),
@@ -638,6 +681,38 @@ void main() {
         expect(declineFinder, findsOneWidget);
         expect(tester.getSize(acceptFinder), const Size(30, 30));
         expect(tester.getSize(declineFinder), const Size(30, 30));
+
+        // Filled 52dp action controls with vivid high-contrast colors.
+        final acceptButtonFinder = find.byKey(
+          const Key('pending_accept_demo_liam'),
+        );
+        final declineButtonFinder = find.byKey(
+          const Key('pending_decline_demo_liam'),
+        );
+        expect(acceptButtonFinder, findsOneWidget);
+        expect(declineButtonFinder, findsOneWidget);
+        expect(tester.getSize(acceptButtonFinder), const Size(52, 52));
+        expect(tester.getSize(declineButtonFinder), const Size(52, 52));
+        final acceptIconButton = tester.widget<IconButton>(
+          find.descendant(
+            of: acceptButtonFinder,
+            matching: find.byType(IconButton),
+          ),
+        );
+        final declineIconButton = tester.widget<IconButton>(
+          find.descendant(
+            of: declineButtonFinder,
+            matching: find.byType(IconButton),
+          ),
+        );
+        expect(
+          acceptIconButton.style?.backgroundColor?.resolve(<WidgetState>{}),
+          AppColors.success,
+        );
+        expect(
+          declineIconButton.style?.backgroundColor?.resolve(<WidgetState>{}),
+          AppColors.error,
+        );
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.byKey(const Key('together_add_friends_button')));
@@ -647,6 +722,128 @@ void main() {
           find.descendant(of: sheetFinder, matching: largeAvatars),
           findsWidgets,
         );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Together header and switcher keep identical vertical position across tabs',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final user = UserProfile(
+          uid: 'demo_prof_user_1',
+          displayName: 'Prof Demo',
+          isAnonymous: false,
+          createdAt: DateTime(2026, 3, 1),
+        );
+
+        await tester.pumpWidget(
+          buildTogether(user: user, initialTab: 'challenges'),
+        );
+        await tester.pumpAndSettle();
+
+        final titleTopChallenges = tester.getTopLeft(find.text('Together'));
+        final challengesTabRect = tester.getRect(
+          find.byKey(const Key('together_tab_challenges')),
+        );
+        final friendsTabRect = tester.getRect(
+          find.byKey(const Key('together_tab_friends')),
+        );
+
+        await tester.tap(find.byKey(const Key('together_tab_friends')));
+        await tester.pumpAndSettle();
+
+        final titleTopFriends = tester.getTopLeft(find.text('Together'));
+        final friendsTabRectAfter = tester.getRect(
+          find.byKey(const Key('together_tab_friends')),
+        );
+        expect(titleTopFriends.dy, closeTo(titleTopChallenges.dy, 0.01));
+        expect(friendsTabRectAfter.top, closeTo(friendsTabRect.top, 0.01));
+        expect(
+          friendsTabRectAfter.height,
+          closeTo(friendsTabRect.height, 0.01),
+        );
+        expect(friendsTabRect.top, closeTo(challengesTabRect.top, 0.01));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Friends feed Try shot opens camera directly with the reference',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final user = UserProfile(
+          uid: 'demo_prof_user_1',
+          displayName: 'Prof Demo',
+          isAnonymous: false,
+          createdAt: DateTime(2026, 3, 1),
+        );
+        final fakeSamples = _FakeSampleReferenceService();
+        final router = GoRouter(
+          initialLocation: '/together',
+          routes: [
+            GoRoute(
+              path: '/together',
+              builder: (_, _) => const TogetherScreen(initialTab: 'friends'),
+            ),
+            GoRoute(
+              path: '/capture',
+              builder: (_, _) => Scaffold(
+                body: Consumer(
+                  builder: (_, ref, _) {
+                    final active = ref
+                        .watch(cameraControllerProvider)
+                        .referenceImage;
+                    return Center(
+                      child: Text('CAPTURE ${active?.id ?? 'none'}'),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authRepositoryProvider.overrideWithValue(
+                _FakeSignedInAuthRepo(user),
+              ),
+              recreationRepositoryProvider.overrideWithValue(
+                _TestEmptyRecRepo(),
+              ),
+              sampleReferenceServiceProvider.overrideWithValue(fakeSamples),
+            ],
+            child: MaterialApp.router(
+              theme: AppTheme.lightTheme,
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final tryButton = find.byKey(
+          const Key('demo_post_try_shot_demo_post_maya'),
+        );
+        expect(tryButton, findsOneWidget);
+        await tester.ensureVisible(tryButton);
+        await tester.pumpAndSettle();
+        await tester.tap(tryButton);
+        await tester.pumpAndSettle();
+
+        // Direct camera route with active reference, no preview sheet.
+        expect(find.text('CAPTURE demo_post_maya'), findsOneWidget);
+        expect(find.byKey(const Key('references_recipe_sheet')), findsNothing);
+        expect(fakeSamples.lastItem?.id, 'demo_post_maya');
+        expect(fakeSamples.lastItem?.assetPath, startsWith('assets/'));
         expect(tester.takeException(), isNull);
       },
     );

@@ -18,7 +18,10 @@ Future<T?> showShottiDialog<T>({
     transitionDuration: reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 240),
-    pageBuilder: (dialogCtx, _, _) => builder(dialogCtx),
+    // Material supplies the theme's DefaultTextStyle. Without it, custom
+    // dialog content inherits Flutter's yellow/green underlined error style.
+    pageBuilder: (dialogCtx, _, _) =>
+        Material(type: MaterialType.transparency, child: builder(dialogCtx)),
     transitionBuilder: (_, animation, _, child) {
       if (reduceMotion) return child;
       final curved = CurvedAnimation(

@@ -24,18 +24,19 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
   const int maxDim = 760;
   // Vector strokes render at 2x detection resolution for crisp phone output.
   const int renderScale = 2;
-  // Guided-filter strength tuned to flatten wood grain / fabric / floral
-  // texture while preserving major object silhouettes.
-  const double guidedEpsY = 625.0;
-  const double guidedEpsC = 900.0;
-  const double coherenceFloor = 0.28;
-  const double ridgePercentile = 0.90;
-  const double highThresholdMin = 27.0;
-  const double highThresholdMax = 90.0;
-  const double lowThresholdRatio = 0.36;
-  const double minComponentPct = 0.065;
-  const double minChainPct = 0.04;
-  const double rdpEpsilon = 0.95;
+  // Guided-filter strength preserves real pose, object, and scene details while
+  // flattening grain, fabric weave, and low-contrast surface texture.
+  const double guidedEpsY = 420.0;
+  const double guidedEpsC = 600.0;
+  const double coherenceFloor = 0.20;
+  const double ridgePercentile = 0.84;
+  const double highThresholdMin = 16.0;
+  const double highThresholdMax = 82.0;
+  const double lowThresholdRatio = 0.38;
+  const double minComponentPct = 0.020;
+  const double minChainPct = 0.006;
+  const double maxCoreCoverage = 0.024;
+  const double rdpEpsilon = 0.80;
 
   var decoded = img.decodeImage(bytes);
   if (decoded == null) return null;
@@ -99,7 +100,7 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
   final integral1 = Float64List((width + 1) * (height + 1));
   final integral2 = Float64List((width + 1) * (height + 1));
 
-  final int smoothRadius = math.min(width, height) >= 240 ? 6 : 2;
+  final int smoothRadius = math.min(width, height) >= 240 ? 5 : 2;
   _guidedSmoothPlane(
     yPlane,
     guideA,
@@ -261,7 +262,7 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
     }
   }
   highThreshold = highThreshold.clamp(highThresholdMin, highThresholdMax);
-  final double lowThreshold = math.max(8.0, highThreshold * lowThresholdRatio);
+  final double lowThreshold = math.max(6.0, highThreshold * lowThresholdRatio);
 
   // Connected-component hysteresis + texture clutter pruning.
   final edgeStrength = Uint8List(total); // 0 none, 1 weak, 2 strong
@@ -287,9 +288,10 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
   final component = <int>[];
   final int minDimension = math.min(width, height);
   final int minComponentPixels = math.max(
-    8,
+    5,
     (minDimension * minComponentPct).round(),
   );
+  final candidates = <_OutlineCandidate>[];
 
   for (var i = 0; i < total; i++) {
     if (edgeStrength[i] != 2 || visited[i] == 1) continue;
@@ -323,12 +325,39 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
     }
 
     final requiredLength = peakStrength >= highThreshold * 1.5
-        ? (minComponentPixels * 0.7).round()
+        ? math.max(4, (minComponentPixels * 0.6).round())
         : minComponentPixels;
     if (component.length >= requiredLength) {
-      for (final idx in component) {
+      candidates.add(
+        _OutlineCandidate(
+          pixels: List<int>.of(component),
+          peakStrength: peakStrength,
+        ),
+      );
+    }
+  }
+
+  // Rank components by salience (length x peak contrast) and cap total ridge
+  // coverage so high-texture scenes (foliage, wood grain, street clutter) stay
+  // clean without pruning small high-contrast details in simpler scenes.
+  if (candidates.isNotEmpty) {
+    candidates.sort((a, b) {
+      final bScore = b.pixels.length * b.peakStrength;
+      final aScore = a.pixels.length * a.peakStrength;
+      return bScore.compareTo(aScore);
+    });
+    final int maxCorePixels = math.max(64, (total * maxCoreCoverage).round());
+    var usedCorePixels = 0;
+    for (final candidate in candidates) {
+      final length = candidate.pixels.length;
+      if (usedCorePixels + length > maxCorePixels) {
+        if (usedCorePixels >= maxCorePixels) break;
+        continue;
+      }
+      for (final idx in candidate.pixels) {
         edgeCore[idx] = 1;
       }
+      usedCorePixels += length;
     }
   }
 
@@ -444,7 +473,7 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
   }
 
   final rawChains = <_RawOutlineChain>[];
-  final int minChainPixels = math.max(7, (minDimension * minChainPct).round());
+  final int minChainPixels = math.max(4, (minDimension * minChainPct).round());
 
   // Endpoints first so open contours follow their natural path, then
   // remaining loops and branches.
@@ -537,6 +566,13 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
     numChannels: 4,
   );
   return Uint8List.fromList(img.encodePng(stencil));
+}
+
+class _OutlineCandidate {
+  const _OutlineCandidate({required this.pixels, required this.peakStrength});
+
+  final List<int> pixels;
+  final double peakStrength;
 }
 
 class _RawOutlineChain {

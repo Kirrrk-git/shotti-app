@@ -46,7 +46,8 @@ class ImageContourService {
   }) async {
     final baseKey = filePath ?? assetPath ?? '';
     if (baseKey.isEmpty) return null;
-    final key = 'blueprint_v1_$baseKey';
+    // Versioned so cached outlines regenerate when tracer tuning changes.
+    final key = 'blueprint_v2_$baseKey';
 
     if (_stencilCache.containsKey(key)) {
       return _stencilCache[key];

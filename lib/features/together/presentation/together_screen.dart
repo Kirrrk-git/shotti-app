@@ -109,6 +109,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     required String title,
     required String assetPath,
     required String tip,
+    String category = 'Weekly Challenge',
   }) {
     HapticFeedback.selectionClick();
     unawaited(
@@ -118,7 +119,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
             SampleReferenceItem(
               id: id,
               title: title,
-              category: 'Weekly Challenge',
+              category: category,
               description: title,
               assetPath: assetPath,
               tips: tip,
@@ -280,101 +281,30 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header: "Together" + single 44x44 Vault-style orb action
+                // Header: "Together" + fixed 44x44 trailing slot so the title
+                // and Friends/Challenges switcher never shift vertically.
                 StudioPageHeader(
                   title: 'Together',
                   padding: const EdgeInsets.fromLTRB(24, 10, 20, 12),
-                  trailing: _activeSegment == _TogetherSegment.friends
-                      ? Semantics(
-                          button: true,
-                          label: pendingCount > 0
-                              ? 'Friends and invites ($pendingCount pending)'
-                              : 'Friends and invites',
-                          child: Tooltip(
-                            message: 'Friends & invites',
-                            child: SpringPressable(
-                              key: const Key('together_people_button'),
-                              pressedScale: 0.92,
-                              onTap: () => _openPeoplePage(effectiveUserId),
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.white,
-                                      shape: BoxShape.circle,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Color(0x142E131B),
-                                          blurRadius: 12,
-                                          offset: Offset(0, 4),
-                                        ),
-                                      ],
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const Icon(
-                                      Icons.group_add_outlined,
-                                      size: 23,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                  if (pendingCount > 0)
-                                    Positioned(
-                                      right: -2,
-                                      top: -2,
-                                      child: Container(
-                                        constraints: const BoxConstraints(
-                                          minWidth: 18,
-                                          minHeight: 18,
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 5,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.obsidian,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                          border: Border.all(
-                                            color: Colors.white,
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          pendingCount > 99
-                                              ? '99+'
-                                              : '$pendingCount',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        )
-                      : (_kEnableUserChallengeCreation
-                            ? Semantics(
-                                button: true,
-                                label: 'New challenge',
-                                child: Tooltip(
-                                  message: 'New challenge',
-                                  child: SpringPressable(
-                                    key: const Key(
-                                      'together_create_challenge_button',
-                                    ),
-                                    pressedScale: 0.92,
-                                    onTap: () => _onCreateChallengePressed(
-                                      effectiveUserId,
-                                    ),
-                                    child: Container(
+                  trailing: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: _activeSegment == _TogetherSegment.friends
+                        ? Semantics(
+                            button: true,
+                            label: pendingCount > 0
+                                ? 'Friends and invites ($pendingCount pending)'
+                                : 'Friends and invites',
+                            child: Tooltip(
+                              message: 'Friends & invites',
+                              child: SpringPressable(
+                                key: const Key('together_people_button'),
+                                pressedScale: 0.92,
+                                onTap: () => _openPeoplePage(effectiveUserId),
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Container(
                                       width: 44,
                                       height: 44,
                                       decoration: const BoxDecoration(
@@ -390,15 +320,91 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
                                       ),
                                       alignment: Alignment.center,
                                       child: const Icon(
-                                        Icons.add_rounded,
-                                        size: 25,
-                                        color: AppColors.obsidian,
+                                        Icons.group_add_outlined,
+                                        size: 23,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    if (pendingCount > 0)
+                                      Positioned(
+                                        right: -2,
+                                        top: -2,
+                                        child: Container(
+                                          constraints: const BoxConstraints(
+                                            minWidth: 18,
+                                            minHeight: 18,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.obsidian,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            pendingCount > 99
+                                                ? '99+'
+                                                : '$pendingCount',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                        : (_kEnableUserChallengeCreation
+                              ? Semantics(
+                                  button: true,
+                                  label: 'New challenge',
+                                  child: Tooltip(
+                                    message: 'New challenge',
+                                    child: SpringPressable(
+                                      key: const Key(
+                                        'together_create_challenge_button',
+                                      ),
+                                      pressedScale: 0.92,
+                                      onTap: () => _onCreateChallengePressed(
+                                        effectiveUserId,
+                                      ),
+                                      child: Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: const BoxDecoration(
+                                          color: Colors.white,
+                                          shape: BoxShape.circle,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Color(0x142E131B),
+                                              blurRadius: 12,
+                                              offset: Offset(0, 4),
+                                            ),
+                                          ],
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const Icon(
+                                          Icons.add_rounded,
+                                          size: 25,
+                                          color: AppColors.obsidian,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              )
-                            : null),
+                                )
+                              : const SizedBox.shrink()),
+                  ),
                 ),
 
                 // Liquid gliding segment switcher: Friends | Challenges
@@ -436,13 +442,12 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
                           currentUserId: effectiveUserId,
                           currentUserName: user?.effectiveName ?? 'You',
                           onOpenPeople: () => _openPeoplePage(effectiveUserId),
-                          onTryReference: (post) => _previewChallenge(
+                          onTryReference: (post) => _launchChallengeInCamera(
                             id: post.id,
                             title: post.title,
-                            categoryLabel: post.friendName,
                             assetPath: post.referenceAsset,
                             tip: post.caption,
-                            heroTag: 'demo_friend_${post.id}',
+                            category: 'Friends Circle',
                           ),
                         )
                       : _buildChallengesBody(context, effectiveUserId),
@@ -4640,6 +4645,39 @@ class _DemoQrPainter extends CustomPainter {
       oldDelegate.seedText != seedText;
 }
 
+class _PendingActionButton extends StatelessWidget {
+  const _PendingActionButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.backgroundColor,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final Color backgroundColor;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      iconSize: 30,
+      style: IconButton.styleFrom(
+        backgroundColor: backgroundColor,
+        foregroundColor: Colors.white,
+        fixedSize: const Size(52, 52),
+        minimumSize: const Size(52, 52),
+        padding: EdgeInsets.zero,
+        shape: const CircleBorder(),
+      ),
+      icon: Icon(icon),
+    );
+  }
+}
+
 class _PendingRequestTile extends ConsumerWidget {
   const _PendingRequestTile({required this.request});
 
@@ -4677,13 +4715,11 @@ class _PendingRequestTile extends ConsumerWidget {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                iconSize: 30,
-                icon: const Icon(
-                  Icons.check_circle_rounded,
-                  color: AppColors.success,
-                ),
+              _PendingActionButton(
+                key: Key('pending_accept_${request.id}'),
+                icon: Icons.check_circle_rounded,
                 tooltip: 'Accept',
+                backgroundColor: AppColors.success,
                 onPressed: () async {
                   await ref
                       .read(friendshipControllerProvider.notifier)
@@ -4697,10 +4733,12 @@ class _PendingRequestTile extends ConsumerWidget {
                   }
                 },
               ),
-              IconButton(
-                iconSize: 30,
-                icon: const Icon(Icons.cancel_outlined, color: AppColors.error),
+              const SizedBox(width: 8),
+              _PendingActionButton(
+                key: Key('pending_decline_${request.id}'),
+                icon: Icons.cancel_outlined,
                 tooltip: 'Decline',
+                backgroundColor: AppColors.error,
                 onPressed: () => ref
                     .read(friendshipControllerProvider.notifier)
                     .declineRequest(request.id),
@@ -6318,13 +6356,11 @@ class _DemoPendingRequestTile extends ConsumerWidget {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                iconSize: 30,
-                icon: const Icon(
-                  Icons.check_circle_rounded,
-                  color: AppColors.success,
-                ),
+              _PendingActionButton(
+                key: Key('pending_accept_${request.id}'),
+                icon: Icons.check_circle_rounded,
                 tooltip: 'Accept',
+                backgroundColor: AppColors.success,
                 onPressed: () {
                   HapticFeedback.selectionClick();
                   ref
@@ -6337,10 +6373,12 @@ class _DemoPendingRequestTile extends ConsumerWidget {
                   );
                 },
               ),
-              IconButton(
-                iconSize: 30,
-                icon: const Icon(Icons.cancel_outlined, color: AppColors.error),
+              const SizedBox(width: 8),
+              _PendingActionButton(
+                key: Key('pending_decline_${request.id}'),
+                icon: Icons.cancel_outlined,
                 tooltip: 'Decline',
+                backgroundColor: AppColors.error,
                 onPressed: () {
                   HapticFeedback.selectionClick();
                   ref
