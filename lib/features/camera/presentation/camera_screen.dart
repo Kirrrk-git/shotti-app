@@ -28,6 +28,9 @@ import 'package:shotti_app/features/review/domain/photo_filter.dart';
 
 enum _ViewfinderDragMode { none, zoom, brightness }
 
+/// Fixed width of the slim landscape control rail beside the viewfinder.
+const double _kLandscapeRailWidth = 104.0;
+
 /// Decluttered, purpose-built Reference Camera viewfinder:
 /// - Top optical bar (5 controls: Back, Ratio, Flash, Tools, Switch Lens)
 /// - Collapsible Optical Tools panel (`Timer`, `Grid`, `Level`)
@@ -272,8 +275,11 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     }
 
     final cameraState = ref.read(cameraControllerProvider);
+    final bool isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     final double? targetRatio =
-        _lastViewfinderAspectRatio ?? cameraState.resolvedPortraitAspectRatio;
+        _lastViewfinderAspectRatio ??
+        cameraState.resolvedAspectRatio(isLandscape: isLandscape);
     final capturedPath = await notifier.takePicture(
       targetAspectRatio: targetRatio,
     );
@@ -345,6 +351,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
 
     final mediaPadding = MediaQuery.paddingOf(context);
     final headerReservedHeight = mediaPadding.top + 56.0;
+    final bool isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
 
     return Theme(
       data: AppTheme.cameraDarkTheme.copyWith(
@@ -370,14 +378,25 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
           body: Stack(
             fit: StackFit.expand,
             children: [
-              Column(
+              Flex(
+                direction: isLandscape ? Axis.horizontal : Axis.vertical,
+                crossAxisAlignment: isLandscape
+                    ? CrossAxisAlignment.stretch
+                    : CrossAxisAlignment.center,
                 children: [
-                  SizedBox(height: headerReservedHeight),
+                  if (!isLandscape) SizedBox(height: headerReservedHeight),
 
                   // Center: Adaptive Rounded Viewfinder
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      padding: isLandscape
+                          ? EdgeInsets.fromLTRB(
+                              mediaPadding.left + 6,
+                              mediaPadding.top + 6,
+                              4,
+                              mediaPadding.bottom + 6,
+                            )
+                          : const EdgeInsets.symmetric(horizontal: 4),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           final maxW = constraints.maxWidth;
@@ -387,6 +406,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             aspectRatio: cameraState.aspectRatio,
                             referenceAspectRatio:
                                 cameraState.referenceImage?.aspectRatio,
+                            isLandscape: isLandscape,
                           );
                           final frameW = geometry.frameSize.width;
                           final frameH = geometry.frameSize.height;
@@ -410,6 +430,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             fit: StackFit.expand,
                             children: [
                               AnimatedPositioned(
+                                key: const Key('camera_viewfinder_frame'),
                                 duration: duration,
                                 curve: AppMotion.easeOutExpo,
                                 left: hPad,
@@ -417,7 +438,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                 top: topPad,
                                 bottom: bottomPad,
                                 child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(28),
+                                  borderRadius: BorderRadius.circular(
+                                    isLandscape ? 24 : 28,
+                                  ),
                                   child: Container(
                                     color: Colors.black,
                                     child: Stack(
@@ -984,29 +1007,127 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                     ),
                   ),
 
-                  // Bottom Purpose-Built Reference Shutter Deck
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
-                      child: ReferenceShutterDeck(
-                        reference: cameraState.referenceImage,
-                        isInitialized: cameraState.isInitialized,
-                        isCapturing: cameraState.isCapturing,
-                        countdownRemaining: _countdownRemaining,
-                        hasActiveGuide: showGuideOverlay,
-                        lensFlipTurns: _lensFlipTurns,
-                        onOpenReferenceTray: () =>
-                            InCameraReferenceTray.show(context),
-                        onCapturePressed: _onShutterPressed,
-                        onSwitchCamera: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _lensFlipTurns += 0.5);
-                          notifier.switchCamera();
-                        },
+                  if (isLandscape)
+                    Padding(
+                      padding: EdgeInsets.only(right: mediaPadding.right),
+                      child: SizedBox(
+                        width: _kLandscapeRailWidth,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: mediaPadding.top + 2,
+                            bottom: mediaPadding.bottom + 2,
+                          ),
+                          child: Column(
+                            key: const Key('camera_landscape_rail'),
+                            children: [
+                              _BareOpticalIconButton(
+                                key: const Key('camera_back_button'),
+                                iconType: CameraSoftIconType.back,
+                                iconSize: 24,
+                                semanticLabel: 'Go back',
+                                tooltip: 'Back',
+                                onTap: () {
+                                  _cancelCountdown();
+                                  _dismissStatusPill();
+                                  notifier.clearReference();
+                                  if (context.canPop()) {
+                                    context.pop();
+                                  } else {
+                                    context.go('/studio');
+                                  }
+                                },
+                              ),
+                              _RatioInstrumentPill(
+                                key: const Key('camera_ratio_button'),
+                                label: cameraState.aspectRatio.label,
+                                isHighlighted:
+                                    cameraState.aspectRatio !=
+                                    CameraAspectRatio.full,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  notifier.cycleAspectRatio();
+                                },
+                              ),
+                              _BareOpticalIconButton(
+                                key: const Key('camera_flash_button'),
+                                iconType: cameraState.isFlashOn
+                                    ? CameraSoftIconType.flashOn
+                                    : CameraSoftIconType.flashOff,
+                                iconSize: 20,
+                                iconColor: cameraState.isFlashOn
+                                    ? AppColors.darkroomGold
+                                    : Colors.white,
+                                isActive: cameraState.isFlashOn,
+                                showActiveDot: cameraState.isFlashOn,
+                                activeDotColor: AppColors.darkroomGold,
+                                semanticLabel: 'Toggle camera flash',
+                                tooltip: cameraState.isFlashOn
+                                    ? 'Flash on'
+                                    : 'Flash off',
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  notifier.toggleFlash();
+                                },
+                              ),
+                              _ToolsInstrumentButton(
+                                key: const Key('camera_tools_button'),
+                                isOpen: _showToolsPanel,
+                                timerSeconds: cameraState.timerSeconds,
+                                hasActiveTools: hasActiveOpticalTool,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(
+                                    () => _showToolsPanel = !_showToolsPanel,
+                                  );
+                                },
+                              ),
+                              const Spacer(),
+                              ReferenceShutterDeck(
+                                reference: cameraState.referenceImage,
+                                isInitialized: cameraState.isInitialized,
+                                isCapturing: cameraState.isCapturing,
+                                countdownRemaining: _countdownRemaining,
+                                hasActiveGuide: showGuideOverlay,
+                                lensFlipTurns: _lensFlipTurns,
+                                compact: true,
+                                onOpenReferenceTray: () =>
+                                    InCameraReferenceTray.show(context),
+                                onCapturePressed: _onShutterPressed,
+                                onSwitchCamera: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _lensFlipTurns += 0.5);
+                                  notifier.switchCamera();
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    // Bottom Purpose-Built Reference Shutter Deck
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
+                        child: ReferenceShutterDeck(
+                          reference: cameraState.referenceImage,
+                          isInitialized: cameraState.isInitialized,
+                          isCapturing: cameraState.isCapturing,
+                          countdownRemaining: _countdownRemaining,
+                          hasActiveGuide: showGuideOverlay,
+                          lensFlipTurns: _lensFlipTurns,
+                          onOpenReferenceTray: () =>
+                              InCameraReferenceTray.show(context),
+                          onCapturePressed: _onShutterPressed,
+                          onSwitchCamera: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _lensFlipTurns += 0.5);
+                            notifier.switchCamera();
+                          },
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
 
@@ -1022,8 +1143,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
               // Collapsible Floating Optical Tools Panel (Timer · Grid)
               if (_showToolsPanel)
                 Positioned(
-                  top: headerReservedHeight + 4,
-                  right: 12,
+                  top: isLandscape
+                      ? mediaPadding.top + 142
+                      : headerReservedHeight + 4,
+                  right: isLandscape
+                      ? mediaPadding.right + _kLandscapeRailWidth + 8
+                      : 12,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(999),
                     child: BackdropFilter(
@@ -1065,83 +1190,88 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   ),
                 ),
 
-              // Top Optical Instrument Bar (4 bare floating controls: Back · Ratio · Flash · Tools)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-                    child: Row(
-                      children: [
-                        _BareOpticalIconButton(
-                          key: const Key('camera_back_button'),
-                          iconType: CameraSoftIconType.back,
-                          iconSize: 24,
-                          semanticLabel: 'Go back',
-                          tooltip: 'Back',
-                          onTap: () {
-                            _cancelCountdown();
-                            _dismissStatusPill();
-                            notifier.clearReference();
-                            if (context.canPop()) {
-                              context.pop();
-                            } else {
-                              context.go('/studio');
-                            }
-                          },
-                        ),
-                        const Spacer(),
-                        _RatioInstrumentPill(
-                          key: const Key('camera_ratio_button'),
-                          label: cameraState.aspectRatio.label,
-                          isHighlighted:
-                              cameraState.aspectRatio != CameraAspectRatio.full,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            notifier.cycleAspectRatio();
-                          },
-                        ),
-                        const SizedBox(width: 4),
-                        _BareOpticalIconButton(
-                          key: const Key('camera_flash_button'),
-                          iconType: cameraState.isFlashOn
-                              ? CameraSoftIconType.flashOn
-                              : CameraSoftIconType.flashOff,
-                          iconSize: 20,
-                          iconColor: cameraState.isFlashOn
-                              ? AppColors.darkroomGold
-                              : Colors.white,
-                          isActive: cameraState.isFlashOn,
-                          showActiveDot: cameraState.isFlashOn,
-                          activeDotColor: AppColors.darkroomGold,
-                          semanticLabel: 'Toggle camera flash',
-                          tooltip: cameraState.isFlashOn
-                              ? 'Flash on'
-                              : 'Flash off',
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            notifier.toggleFlash();
-                          },
-                        ),
-                        const SizedBox(width: 4),
-                        _ToolsInstrumentButton(
-                          key: const Key('camera_tools_button'),
-                          isOpen: _showToolsPanel,
-                          timerSeconds: cameraState.timerSeconds,
-                          hasActiveTools: hasActiveOpticalTool,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _showToolsPanel = !_showToolsPanel);
-                          },
-                        ),
-                      ],
+              // Top Optical Instrument Bar (portrait only; landscape moves these
+              // controls into the slim right rail).
+              if (!isLandscape)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                      child: Row(
+                        children: [
+                          _BareOpticalIconButton(
+                            key: const Key('camera_back_button'),
+                            iconType: CameraSoftIconType.back,
+                            iconSize: 24,
+                            semanticLabel: 'Go back',
+                            tooltip: 'Back',
+                            onTap: () {
+                              _cancelCountdown();
+                              _dismissStatusPill();
+                              notifier.clearReference();
+                              if (context.canPop()) {
+                                context.pop();
+                              } else {
+                                context.go('/studio');
+                              }
+                            },
+                          ),
+                          const Spacer(),
+                          _RatioInstrumentPill(
+                            key: const Key('camera_ratio_button'),
+                            label: cameraState.aspectRatio.label,
+                            isHighlighted:
+                                cameraState.aspectRatio !=
+                                CameraAspectRatio.full,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              notifier.cycleAspectRatio();
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                          _BareOpticalIconButton(
+                            key: const Key('camera_flash_button'),
+                            iconType: cameraState.isFlashOn
+                                ? CameraSoftIconType.flashOn
+                                : CameraSoftIconType.flashOff,
+                            iconSize: 20,
+                            iconColor: cameraState.isFlashOn
+                                ? AppColors.darkroomGold
+                                : Colors.white,
+                            isActive: cameraState.isFlashOn,
+                            showActiveDot: cameraState.isFlashOn,
+                            activeDotColor: AppColors.darkroomGold,
+                            semanticLabel: 'Toggle camera flash',
+                            tooltip: cameraState.isFlashOn
+                                ? 'Flash on'
+                                : 'Flash off',
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              notifier.toggleFlash();
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                          _ToolsInstrumentButton(
+                            key: const Key('camera_tools_button'),
+                            isOpen: _showToolsPanel,
+                            timerSeconds: cameraState.timerSeconds,
+                            hasActiveTools: hasActiveOpticalTool,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(
+                                () => _showToolsPanel = !_showToolsPanel,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

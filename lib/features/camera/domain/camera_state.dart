@@ -22,6 +22,15 @@ enum CameraAspectRatio {
 
   final String label;
   final double? portraitAspectRatio;
+
+  /// Resolves the framing ratio for the active device orientation. Landscape
+  /// mirrors portrait presets (3:4 -> 4:3, 4:5 -> 5:4, 9:16 -> 16:9) while
+  /// square stays unchanged. `Full` and `Auto` stay unconstrained here.
+  double? aspectRatioForOrientation({required bool isLandscape}) {
+    final portrait = portraitAspectRatio;
+    if (portrait == null || !isLandscape) return portrait;
+    return (portrait - 1.0).abs() < 0.001 ? 1.0 : 1.0 / portrait;
+  }
 }
 
 /// Resolved viewfinder frame dimensions and reference overlay fit size.
@@ -56,6 +65,7 @@ class ViewfinderFrameGeometry {
     required CameraAspectRatio aspectRatio,
     double? referenceAspectRatio,
     double? manualTargetRatio,
+    bool isLandscape = false,
   }) {
     final maxW = availableSize.width;
     final maxH = availableSize.height;
@@ -72,6 +82,38 @@ class ViewfinderFrameGeometry {
         referenceAspectRatio != null && referenceAspectRatio > 0;
 
     if (aspectRatio == CameraAspectRatio.matchRef && hasRefRatio) {
+      if (isLandscape) {
+        // Landscape Auto matches the reference's true orientation ratio so a
+        // portrait or wide reference keeps its full composition in frame.
+        final effectiveRatio = referenceAspectRatio
+            .clamp(0.4, maxAutoLandscapeAspect)
+            .toDouble();
+        final double frameW;
+        final double frameH;
+        if (effectiveRatio >= maxAspect) {
+          frameW = maxW;
+          frameH = maxW / effectiveRatio;
+        } else {
+          frameH = maxH;
+          frameW = maxH * effectiveRatio;
+        }
+        double overlayW = frameW;
+        double overlayH = frameH;
+        final frameAspect = frameH > 0 ? frameW / frameH : referenceAspectRatio;
+        if (frameAspect > referenceAspectRatio) {
+          overlayH = frameH;
+          overlayW = frameH * referenceAspectRatio;
+        } else {
+          overlayW = frameW;
+          overlayH = frameW / referenceAspectRatio;
+        }
+        return ViewfinderFrameGeometry(
+          frameSize: Size(frameW, frameH),
+          overlayFitSize: Size(overlayW, overlayH),
+          isReferenceZoomedToWidth: false,
+        );
+      }
+
       if (referenceAspectRatio < maxAspect) {
         return ViewfinderFrameGeometry(
           frameSize: Size(maxW, maxH),
@@ -96,7 +138,9 @@ class ViewfinderFrameGeometry {
       );
     }
 
-    final targetRatio = manualTargetRatio ?? aspectRatio.portraitAspectRatio;
+    final targetRatio =
+        manualTargetRatio ??
+        aspectRatio.aspectRatioForOrientation(isLandscape: isLandscape);
     double frameW = maxW;
     double frameH = maxH;
     if (targetRatio != null && targetRatio > 0) {
@@ -237,6 +281,12 @@ class CameraState {
   /// Portrait viewfinder aspect ratio, resolving [CameraAspectRatio.matchRef]
   /// dynamically from [referenceImage] when available.
   double? get resolvedPortraitAspectRatio {
+    return resolvedAspectRatio(isLandscape: false);
+  }
+
+  /// Viewfinder aspect ratio for the active orientation. Landscape mirrors
+  /// fixed presets while Auto keeps the reference's true orientation ratio.
+  double? resolvedAspectRatio({required bool isLandscape}) {
     if (aspectRatio == CameraAspectRatio.matchRef) {
       final ref = referenceImage;
       if (ref == null || ref.aspectRatio <= 0) {
@@ -244,7 +294,7 @@ class CameraState {
       }
       return ref.aspectRatio.clamp(0.35, 2.2).toDouble();
     }
-    return aspectRatio.portraitAspectRatio;
+    return aspectRatio.aspectRatioForOrientation(isLandscape: isLandscape);
   }
 
   CameraState copyWith({

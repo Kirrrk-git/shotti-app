@@ -3,7 +3,7 @@ import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 
-enum AppButtonVariant { primary, brand, secondary, destructive }
+enum AppButtonVariant { primary, brand, secondary, neutral, destructive }
 
 /// Reusable tactile pill button with high-contrast obsidian & satin-pink
 /// styling, `>= 50dp` touch target, press physics, and loading state.
@@ -69,6 +69,15 @@ class AppButton extends StatelessWidget {
           color: isDark ? AppColors.cameraDivider : AppColors.studioBorder,
           width: 1.2,
         );
+      case AppButtonVariant.neutral:
+        bgColor = isDark
+            ? AppColors.cameraSurfaceElevated
+            : const Color(0xFFEFEFF2);
+        fgColor = isDark ? Colors.white : AppColors.obsidian;
+        side = BorderSide(
+          color: isDark ? AppColors.cameraDivider : const Color(0xFFD6D6DC),
+          width: 1.2,
+        );
       case AppButtonVariant.destructive:
         bgColor = AppColors.error;
         fgColor = Colors.white;
@@ -82,7 +91,9 @@ class AppButton extends StatelessWidget {
         child: CircularProgressIndicator(
           strokeWidth: 2.2,
           valueColor: AlwaysStoppedAnimation<Color>(
-            variant == AppButtonVariant.secondary && !isDark
+            (variant == AppButtonVariant.secondary ||
+                        variant == AppButtonVariant.neutral) &&
+                    !isDark
                 ? AppColors.obsidian
                 : fgColor,
           ),

@@ -452,13 +452,17 @@ class _AuthModalSheetState extends ConsumerState<AuthModalSheet>
                   children: [
                     _GoogleGMark(size: 20),
                     SizedBox(width: 10),
-                    Text(
-                      'Continue with Google',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                        color: AppColors.obsidian,
+                    Flexible(
+                      child: Text(
+                        'Continue with Google',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                          color: AppColors.obsidian,
+                        ),
                       ),
                     ),
                   ],

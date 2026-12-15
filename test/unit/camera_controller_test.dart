@@ -285,4 +285,83 @@ void main() {
       expect(panoGeo.isReferenceZoomedToWidth, isFalse);
     });
   });
+
+  group('Landscape Camera Framing Unit Tests', () {
+    test('Landscape mirrors fixed aspect presets and keeps 1:1 square', () {
+      expect(
+        CameraAspectRatio.ratio3x4.aspectRatioForOrientation(isLandscape: true),
+        closeTo(4 / 3, 0.001),
+      );
+      expect(
+        CameraAspectRatio.ratio4x5.aspectRatioForOrientation(isLandscape: true),
+        closeTo(5 / 4, 0.001),
+      );
+      expect(
+        CameraAspectRatio.ratio9x16.aspectRatioForOrientation(
+          isLandscape: true,
+        ),
+        closeTo(16 / 9, 0.001),
+      );
+      expect(
+        CameraAspectRatio.ratio1x1.aspectRatioForOrientation(isLandscape: true),
+        1.0,
+      );
+      expect(
+        CameraAspectRatio.full.aspectRatioForOrientation(isLandscape: true),
+        isNull,
+      );
+      expect(
+        CameraAspectRatio.matchRef.aspectRatioForOrientation(isLandscape: true),
+        isNull,
+      );
+    });
+
+    test('State resolves Auto reference ratio in both orientations', () async {
+      notifier.setReferenceImage(
+        ReferenceImage(
+          id: 'ref_auto_landscape',
+          filePath: '/tmp/ref_auto.jpg',
+          width: 1600,
+          height: 1000,
+          importedAt: DateTime.now(),
+        ),
+      );
+
+      expect(notifier.state.resolvedPortraitAspectRatio, closeTo(1.6, 0.001));
+      expect(
+        notifier.state.resolvedAspectRatio(isLandscape: true),
+        closeTo(1.6, 0.001),
+      );
+      notifier.setAspectRatio(CameraAspectRatio.ratio9x16);
+      expect(
+        notifier.state.resolvedAspectRatio(isLandscape: true),
+        closeTo(16 / 9, 0.001),
+      );
+    });
+
+    test(
+      'Landscape geometry builds mirrored frame inside available bounds',
+      () {
+        final portraitFrame = ViewfinderFrameGeometry.resolve(
+          availableSize: const Size(730, 378),
+          aspectRatio: CameraAspectRatio.ratio3x4,
+          isLandscape: true,
+        );
+        expect(portraitFrame.frameAspectRatio, closeTo(4 / 3, 0.001));
+        expect(portraitFrame.frameSize.height, closeTo(378, 0.01));
+        expect(portraitFrame.frameSize.width, closeTo(504, 0.01));
+
+        final autoFrame = ViewfinderFrameGeometry.resolve(
+          availableSize: const Size(730, 378),
+          aspectRatio: CameraAspectRatio.matchRef,
+          referenceAspectRatio: 0.8,
+          isLandscape: true,
+        );
+        expect(autoFrame.frameAspectRatio, closeTo(0.8, 0.001));
+        expect(autoFrame.frameSize.height, closeTo(378, 0.01));
+        expect(autoFrame.frameSize.width, closeTo(302.4, 0.01));
+        expect(autoFrame.overlayFitSize, autoFrame.frameSize);
+      },
+    );
+  });
 }

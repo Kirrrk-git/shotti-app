@@ -56,6 +56,12 @@ class TogetherScreen extends ConsumerStatefulWidget {
 const bool _kEnableUserChallengeCreation = false;
 const bool _kEnableLiveChallenges = false;
 
+// Neutral social surface tokens (no pink accents on Friends & Invites flows).
+const Color _kTogetherInk = AppColors.obsidian;
+const Color _kTogetherMuted = Color(0xFF64646C);
+const Color _kTogetherHairline = Color(0xFFE7E7EC);
+const Color _kTogetherSurfaceMuted = Color(0xFFF2F2F5);
+
 enum _TogetherSegment {
   friends('Friends'),
   challenges('Challenges');
@@ -2858,20 +2864,17 @@ class _CircleFeedView extends ConsumerWidget {
               pendingCount: demoCircle.pendingRequests.length,
               onOpenPeople: onOpenPeople,
             ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTheme.space20),
-              child: Column(
-                children: demoCircle.posts
-                    .map(
-                      (post) => _DemoFeedPostCard(
-                        post: post,
-                        currentUserName: currentUserName,
-                        onTryShot: () => onTryReference(post),
-                      ),
-                    )
-                    .toList(),
-              ),
+            const SizedBox(height: 8),
+            Column(
+              children: demoCircle.posts
+                  .map(
+                    (post) => _DemoFeedPostCard(
+                      post: post,
+                      currentUserName: currentUserName,
+                      onTryShot: () => onTryReference(post),
+                    ),
+                  )
+                  .toList(),
             ),
           ] else if (realPosts.isEmpty)
             Padding(
@@ -2888,18 +2891,15 @@ class _CircleFeedView extends ConsumerWidget {
               ),
             )
           else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTheme.space20),
-              child: Column(
-                children: realPosts
-                    .map(
-                      (post) => _ReferenceFeedPostCard(
-                        post: post,
-                        currentUserId: currentUserId,
-                      ),
-                    )
-                    .toList(),
-              ),
+            Column(
+              children: realPosts
+                  .map(
+                    (post) => _ReferenceFeedPostCard(
+                      post: post,
+                      currentUserId: currentUserId,
+                    ),
+                  )
+                  .toList(),
             ),
         ],
       ),
@@ -2949,202 +2949,79 @@ class _ReferenceFeedPostCardState
         ? post.recreationImageUrl
         : post.referenceImageUrl;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: AppColors.studioBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.textPrimary.withValues(alpha: 0.06),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
+    final caption = post.caption?.trim() ?? '';
+
+    return Column(
+      key: ValueKey('feed_post_${post.id}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FeedPostHeader(
+          leading: _FeedInitialAvatar(
+            initial: post.ownerDisplayName.isNotEmpty
+                ? post.ownerDisplayName[0].toUpperCase()
+                : '?',
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: const Color(0xFFE9EAEE),
-                  radius: 17,
+          name: post.ownerDisplayName,
+          subtitle: _formatTime(post.createdAt),
+          trailing: PopupMenuButton<String>(
+            tooltip: 'Post options',
+            padding: EdgeInsets.zero,
+            icon: const Icon(
+              Icons.more_horiz_rounded,
+              size: 20,
+              color: _kTogetherMuted,
+            ),
+            onSelected: (val) => _handleMenuAction(context, ref, val),
+            itemBuilder: (_) => [
+              if (currentUserId != null && currentUserId == post.ownerId)
+                const PopupMenuItem(
+                  value: 'delete',
                   child: Text(
-                    post.ownerDisplayName.isNotEmpty
-                        ? post.ownerDisplayName[0].toUpperCase()
-                        : '?',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.obsidian,
-                    ),
+                    'Delete Post',
+                    style: TextStyle(color: AppColors.error),
                   ),
+                )
+              else ...[
+                const PopupMenuItem(
+                  value: 'report',
+                  child: Text('Report Inappropriate'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        post.ownerDisplayName,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        _formatTime(post.createdAt),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.navInactive,
-                        ),
-                      ),
-                    ],
+                const PopupMenuItem(
+                  value: 'block',
+                  child: Text(
+                    'Block Creator',
+                    style: TextStyle(color: AppColors.error),
                   ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Post options',
-                  icon: const Icon(
-                    Icons.more_horiz_rounded,
-                    size: 20,
-                    color: AppColors.textMuted,
-                  ),
-                  onSelected: (val) => _handleMenuAction(context, ref, val),
-                  itemBuilder: (_) => [
-                    if (currentUserId != null && currentUserId == post.ownerId)
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Text(
-                          'Delete Post',
-                          style: TextStyle(color: AppColors.error),
-                        ),
-                      )
-                    else ...[
-                      const PopupMenuItem(
-                        value: 'report',
-                        child: Text('Report Inappropriate'),
-                      ),
-                      const PopupMenuItem(
-                        value: 'block',
-                        child: Text(
-                          'Block Creator',
-                          style: TextStyle(color: AppColors.error),
-                        ),
-                      ),
-                    ],
-                  ],
                 ),
               ],
-            ),
+            ],
           ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: AspectRatio(
-              aspectRatio: 0.90,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  primaryUrl.startsWith('http')
-                      ? Image.network(
-                          primaryUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => _errorPlaceholder(),
-                        )
-                      : _errorPlaceholder(),
-                  Positioned(
-                    left: 12,
-                    top: 12,
-                    child: Semantics(
-                      button: true,
-                      label: _showReferencePrimary
-                          ? 'Showing reference, tap to show recreation'
-                          : 'Showing recreation, tap to show reference',
-                      child: GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(
-                            () =>
-                                _showReferencePrimary = !_showReferencePrimary,
-                          );
-                        },
-                        child: Container(
-                          width: 84,
-                          height: 108,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: Colors.white, width: 2.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                blurRadius: 14,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(11.5),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                pipUrl.startsWith('http')
-                                    ? Image.network(
-                                        pipUrl,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, _, _) =>
-                                            _errorPlaceholder(),
-                                      )
-                                    : _errorPlaceholder(),
-                                Positioned(
-                                  left: 6,
-                                  bottom: 6,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.obsidian.withValues(
-                                        alpha: 0.95,
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.86,
-                                        ),
-                                        width: 0.9,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      _showReferencePrimary ? 'SHOT' : 'REF',
-                                      style: AppTypography.monoTelemetry(
-                                        color: Colors.white,
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.4,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppTheme.space4),
-          _FriendPostActionRow(
+        ),
+        _FeedPostMedia(
+          showingReference: _showReferencePrimary,
+          onToggle: () {
+            HapticFeedback.selectionClick();
+            setState(() => _showReferencePrimary = !_showReferencePrimary);
+          },
+          primary: primaryUrl.startsWith('http')
+              ? Image.network(
+                  primaryUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => _errorPlaceholder(),
+                )
+              : _errorPlaceholder(),
+          secondary: pipUrl.startsWith('http')
+              ? Image.network(
+                  pipUrl,
+                  fit: BoxFit.cover,
+                  cacheWidth: 240,
+                  errorBuilder: (_, _, _) => _errorPlaceholder(),
+                )
+              : _errorPlaceholder(),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 16, 0),
+          child: _FriendPostActionRow(
             isLiked: hasLiked,
             likeCount: post.likeCount,
             commentCount: commentCount,
@@ -3171,27 +3048,25 @@ class _ReferenceFeedPostCardState
               } catch (_) {}
             },
           ),
-          if (post.caption != null && post.caption!.isNotEmpty) ...[
-            const SizedBox(height: AppTheme.space4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                post.caption!,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(fontSize: 13, color: AppColors.textSecondary),
-              ),
+        ),
+        if (caption.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+            child: _FeedPostCaption(
+              author: post.ownerDisplayName,
+              caption: caption,
             ),
-          ],
-        ],
-      ),
+          ),
+        const _FeedPostDivider(),
+      ],
     );
   }
 
   Widget _errorPlaceholder() {
     return Container(
-      color: AppColors.surfaceSoft,
+      color: _kTogetherSurfaceMuted,
       child: const Center(
-        child: Icon(Icons.image_outlined, color: AppColors.textMuted, size: 28),
+        child: Icon(Icons.image_outlined, color: _kTogetherMuted, size: 28),
       ),
     );
   }
@@ -3269,6 +3144,222 @@ class _ReferenceFeedPostCardState
   }
 }
 
+class _FeedPostHeader extends StatelessWidget {
+  const _FeedPostHeader({
+    required this.leading,
+    required this.name,
+    required this.subtitle,
+    this.trailing,
+  });
+
+  final Widget leading;
+  final String name;
+  final String subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 12, 8),
+      child: Row(
+        children: [
+          leading,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.1,
+                    color: _kTogetherInk,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: _kTogetherMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedInitialAvatar extends StatelessWidget {
+  const _FeedInitialAvatar({required this.initial});
+
+  final String initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: 17,
+      backgroundColor: _kTogetherSurfaceMuted,
+      child: Text(
+        initial,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: _kTogetherInk,
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedPostMedia extends StatelessWidget {
+  const _FeedPostMedia({
+    required this.primary,
+    required this.secondary,
+    required this.showingReference,
+    required this.onToggle,
+  });
+
+  final Widget primary;
+  final Widget secondary;
+  final bool showingReference;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: AspectRatio(
+          aspectRatio: 4 / 5,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              primary,
+              Positioned(
+                left: 12,
+                top: 12,
+                child: Semantics(
+                  button: true,
+                  label: showingReference
+                      ? 'Showing reference, tap to show recreation'
+                      : 'Showing recreation, tap to show reference',
+                  child: GestureDetector(
+                    onTap: onToggle,
+                    child: Container(
+                      width: 56,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8.5),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            secondary,
+                            Positioned(
+                              left: 5,
+                              bottom: 5,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _kTogetherInk.withValues(alpha: 0.88),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  showingReference ? 'SHOT' : 'REF',
+                                  style: AppTypography.monoTelemetry(
+                                    color: Colors.white,
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedPostCaption extends StatelessWidget {
+  const _FeedPostCaption({required this.author, required this.caption});
+
+  final String author;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$author ',
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: _kTogetherInk,
+            ),
+          ),
+          TextSpan(
+            text: caption,
+            style: TextStyle(color: _kTogetherInk.withValues(alpha: 0.82)),
+          ),
+        ],
+        style: const TextStyle(fontSize: 13.5, height: 1.4),
+      ),
+    );
+  }
+}
+
+class _FeedPostDivider extends StatelessWidget {
+  const _FeedPostDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.only(top: 14),
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        indent: 20,
+        endIndent: 20,
+        color: _kTogetherHairline,
+      ),
+    );
+  }
+}
+
 class _PeopleCircleView extends ConsumerWidget {
   const _PeopleCircleView({
     required this.currentUserId,
@@ -3304,90 +3395,21 @@ class _PeopleCircleView extends ConsumerWidget {
         AppTheme.floatingNavBottomClearance + 28,
       ),
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppTheme.space16,
-            vertical: AppTheme.space12,
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'FRIEND CODE · USER ID',
-                      style: AppTypography.monoTelemetry(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textMuted,
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      currentUserId != null
-                          ? '${_demoFriendCodeFor(currentUserId!)} · ${currentUserId!}'
-                          : 'Sign in to get your shareable Friend Code & QR',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: currentUserId != null
-                          ? AppTypography.monoTelemetry(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            )
-                          : const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.textSecondary,
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-              if (currentUserId != null)
-                IconButton(
-                  tooltip: 'Copy Friend Code',
-                  onPressed: () {
-                    final code = _demoFriendCodeFor(currentUserId!);
-                    Clipboard.setData(ClipboardData(text: code));
-                    ShottiToast.show(
-                      context,
-                      message: 'Copied Friend Code $code',
-                      type: ShottiToastType.success,
-                    );
-                  },
-                  icon: const Icon(
-                    Icons.copy_rounded,
-                    size: 18,
-                    color: AppColors.obsidian,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppTheme.space24),
+        _FriendCodeCard(currentUserId: currentUserId),
+        const SizedBox(height: AppTheme.space20),
         const Text(
           'Connect with Friends',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.35,
-            color: AppColors.textPrimary,
+            color: _kTogetherInk,
           ),
         ),
         const SizedBox(height: 4),
         const Text(
-          'Find creators by @username, scan a QR card, share an invite link, or enter a friend code.',
-          style: TextStyle(
-            fontSize: 13.5,
-            color: AppColors.textSecondary,
-            height: 1.4,
-          ),
+          'Find creators by @username, share your QR code or invite link, or enter a Code.',
+          style: TextStyle(fontSize: 13.5, color: _kTogetherMuted, height: 1.4),
         ),
         const SizedBox(height: AppTheme.space16),
         AppButton(
@@ -3487,6 +3509,319 @@ class _PeopleCircleView extends ConsumerWidget {
   }
 }
 
+class _FriendCodeCard extends StatelessWidget {
+  const _FriendCodeCard({required this.currentUserId});
+
+  final String? currentUserId;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool signedIn = currentUserId != null;
+    final String? code = signedIn ? _demoFriendCodeFor(currentUserId!) : null;
+
+    return Container(
+      key: const Key('friends_invites_code_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _kTogetherHairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Your Code',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: _kTogetherInk,
+                  ),
+                ),
+              ),
+              if (signedIn)
+                Material(
+                  color: _kTogetherSurfaceMuted,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: IconButton(
+                    key: const Key('together_show_qr_button'),
+                    tooltip: 'Show QR code',
+                    onPressed: () => _showQrCodeDialog(
+                      context,
+                      code: code!,
+                      userId: currentUserId!,
+                    ),
+                    icon: const Icon(
+                      Icons.qr_code_2_rounded,
+                      size: 22,
+                      color: _kTogetherInk,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (!signedIn) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'Sign in to get your Code and QR.',
+              style: TextStyle(fontSize: 13, color: _kTogetherMuted),
+            ),
+          ] else ...[
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    code!,
+                    style: AppTypography.monoTelemetry(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                      color: _kTogetherInk,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const Key('together_copy_code_button'),
+                  tooltip: 'Copy Code',
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: code));
+                    ShottiToast.show(
+                      context,
+                      message: 'Copied Code $code',
+                      type: ShottiToastType.success,
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.copy_rounded,
+                    size: 18,
+                    color: _kTogetherInk,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Divider(height: 1, thickness: 1, color: _kTogetherHairline),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'User ID',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
+                          color: _kTogetherMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      SelectableText(
+                        currentUserId!,
+                        style: AppTypography.monoTelemetry(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: _kTogetherInk,
+                        ).copyWith(height: 1.35),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const Key('together_copy_user_id_button'),
+                  tooltip: 'Copy User ID',
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: currentUserId!));
+                    ShottiToast.show(
+                      context,
+                      message: 'Copied User ID',
+                      type: ShottiToastType.success,
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.copy_rounded,
+                    size: 18,
+                    color: _kTogetherInk,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _showQrCodeDialog(
+  BuildContext context, {
+  required String code,
+  required String userId,
+}) {
+  return showShottiDialog<void>(
+    context: context,
+    builder: (dialogCtx) => _TogetherQrDialog(code: code, userId: userId),
+  );
+}
+
+class _TogetherQrDialog extends StatelessWidget {
+  const _TogetherQrDialog({required this.code, required this.userId});
+
+  final String code;
+  final String userId;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + bottomInset),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: SizedBox(
+            width: double.infinity,
+            child: Container(
+              key: const Key('together_qr_dialog'),
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x24171216),
+                    blurRadius: 32,
+                    offset: Offset(0, 14),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Your QR Code',
+                          style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.35,
+                            color: _kTogetherInk,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('together_qr_dialog_close_button'),
+                        tooltip: 'Close QR code',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: _kTogetherMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: _kTogetherSurfaceMuted,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: SizedBox(
+                        width: 180,
+                        height: 180,
+                        child: CustomPaint(
+                          painter: _DemoQrPainter(seedText: userId),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: SelectableText(
+                      code,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.monoTelemetry(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                        color: _kTogetherInk,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Show this QR code or share your Code so friends can connect with you on Shotti.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: _kTogetherMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  AppButton(
+                    key: const Key('together_qr_share_button'),
+                    label: 'Share Code',
+                    icon: Icons.ios_share_rounded,
+                    variant: AppButtonVariant.primary,
+                    isFullWidth: true,
+                    onPressed: () async {
+                      HapticFeedback.selectionClick();
+                      try {
+                        await SharePlus.instance.share(
+                          ShareParams(text: 'Add me on Shotti with Code $code'),
+                        );
+                      } catch (_) {
+                        Clipboard.setData(ClipboardData(text: code));
+                        if (context.mounted) {
+                          ShottiToast.show(
+                            context,
+                            message: 'Copied Code $code',
+                            type: ShottiToastType.info,
+                          );
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  AppButton(
+                    key: const Key('together_qr_copy_button'),
+                    label: 'Copy Code',
+                    icon: Icons.copy_rounded,
+                    variant: AppButtonVariant.neutral,
+                    isFullWidth: true,
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: code));
+                      ShottiToast.show(
+                        context,
+                        message: 'Copied Code $code',
+                        type: ShottiToastType.success,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DemoDirectoryEntry {
   const _DemoDirectoryEntry({
     required this.friend,
@@ -3566,7 +3901,7 @@ String _demoFriendCodeFor(String uid) {
 }
 
 enum _AddFriendMethod {
-  username('@Username'),
+  username('@username'),
   qr('QR'),
   link('Link'),
   code('Code');
@@ -3603,7 +3938,6 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
   String _searchQuery = '';
-  bool _isScanningPreview = false;
 
   @override
   void dispose() {
@@ -3678,88 +4012,96 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
     final inviteUrl =
         'https://shotti.app/invite/${handleSlug.isEmpty ? 'creator' : handleSlug}?code=$myCode';
 
+    // Fixed sheet height keeps every method tab visually stable; it only
+    // shrinks when the keyboard reduces the available viewport.
+    final double targetHeight = screenH * 0.82;
+    final double availableHeight = screenH - bottomInset;
+    final double sheetHeight = targetHeight < availableHeight
+        ? targetHeight
+        : availableHeight;
+
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        constraints: BoxConstraints(maxHeight: screenH * 0.82),
-        decoration: const BoxDecoration(
-          color: AppColors.background,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 12, bottom: 8),
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.divider,
-                    borderRadius: BorderRadius.circular(999),
+      child: SizedBox(
+        key: const Key('add_friends_sheet'),
+        height: sheetHeight,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 12, bottom: 8),
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD8D8DF),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 12, 10),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Add Friends',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                          color: AppColors.textPrimary,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 12, 10),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Add Friends',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: _kTogetherInk,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: AppColors.textSecondary,
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: _kTogetherMuted,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: LiquidRubberSwitcher<_AddFriendMethod>(
-                  selectedValue: _method,
-                  height: 44,
-                  onChanged: (next) => setState(() {
-                    _method = next;
-                    _isScanningPreview = false;
-                  }),
-                  items: [
-                    for (final m in _AddFriendMethod.values)
-                      LiquidSegmentItem(
-                        key: Key('add_friend_tab_${m.name}'),
-                        value: m,
-                        label: m.label,
-                      ),
-                  ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: LiquidRubberSwitcher<_AddFriendMethod>(
+                    selectedValue: _method,
+                    height: 48,
+                    onChanged: (next) => setState(() => _method = next),
+                    items: [
+                      for (final m in _AddFriendMethod.values)
+                        LiquidSegmentItem(
+                          key: Key('add_friend_tab_${m.name}'),
+                          value: m,
+                          label: m.label,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                  child: switch (_method) {
-                    _AddFriendMethod.username => _buildUsernameTab(demoState),
-                    _AddFriendMethod.qr => _buildQrTab(demoState, myCode),
-                    _AddFriendMethod.link => _buildInviteLinkTab(inviteUrl),
-                    _AddFriendMethod.code => _buildFriendCodeTab(myCode),
-                  },
+                const SizedBox(height: 12),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                    child: switch (_method) {
+                      _AddFriendMethod.username => _buildUsernameTab(demoState),
+                      _AddFriendMethod.qr => _buildQrTab(myCode),
+                      _AddFriendMethod.link => _buildInviteLinkTab(inviteUrl),
+                      _AddFriendMethod.code => _buildFriendCodeTab(myCode),
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -3779,20 +4121,21 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.studioBorder),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _kTogetherHairline),
           ),
           child: TextField(
             key: const Key('add_friends_username_search'),
             controller: _searchController,
+            textInputAction: TextInputAction.search,
             onChanged: (v) => setState(() => _searchQuery = v),
             decoration: InputDecoration(
               hintText: 'Search @username or name...',
               hintStyle: const TextStyle(
-                color: AppColors.textMuted,
+                color: _kTogetherMuted,
                 fontSize: 13.5,
               ),
               filled: false,
@@ -3802,10 +4145,11 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
               prefixIcon: const Icon(
                 Icons.alternate_email_rounded,
                 size: 19,
-                color: AppColors.textSecondary,
+                color: _kTogetherMuted,
               ),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
+                      tooltip: 'Clear search',
                       onPressed: () {
                         _searchController.clear();
                         setState(() => _searchQuery = '');
@@ -3813,14 +4157,14 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
                       icon: const Icon(
                         Icons.close_rounded,
                         size: 18,
-                        color: AppColors.textSecondary,
+                        color: _kTogetherMuted,
                       ),
                     )
                   : null,
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         if (filtered.isEmpty)
           const AppEmptyState(
             icon: Icons.person_search_rounded,
@@ -3830,24 +4174,20 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
             padding: EdgeInsets.symmetric(vertical: 20),
           )
         else
-          for (final entry in filtered) ...[
+          for (int i = 0; i < filtered.length; i++) ...[
             Builder(
               builder: (context) {
+                final entry = filtered[i];
                 final isAdded = demoState.friends.any(
                   (f) => f.id == entry.friend.id,
                 );
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.divider),
-                  ),
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Row(
                     children: [
                       CircleAvatar(
                         radius: 22,
+                        backgroundColor: _kTogetherSurfaceMuted,
                         backgroundImage: AssetImage(entry.friend.avatarAsset),
                       ),
                       const SizedBox(width: 12),
@@ -3858,24 +4198,33 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
                             Text(
                               entry.friend.name,
                               style: const TextStyle(
-                                fontSize: 14,
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                                color: _kTogetherInk,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
-                              '${entry.friend.handle} · ${entry.specialty}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              entry.friend.handle,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: _kTogetherMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              entry.specialty,
                               style: const TextStyle(
                                 fontSize: 12,
-                                color: AppColors.textSecondary,
+                                height: 1.3,
+                                color: _kTogetherMuted,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       SpringPressable(
                         key: Key('add_friend_dir_${entry.friend.id}'),
                         pressedScale: 0.94,
@@ -3883,23 +4232,28 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
                             ? null
                             : () => _addDirectoryFriend(entry),
                         child: Container(
-                          constraints: const BoxConstraints(minHeight: 36),
+                          constraints: const BoxConstraints(
+                            minWidth: 76,
+                            minHeight: 44,
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 8,
+                            vertical: 10,
                           ),
                           decoration: BoxDecoration(
                             color: isAdded
-                                ? AppColors.successTint
-                                : AppColors.obsidian,
+                                ? _kTogetherSurfaceMuted
+                                : _kTogetherInk,
                             borderRadius: BorderRadius.circular(999),
                           ),
+                          alignment: Alignment.center,
                           child: Text(
                             isAdded ? 'Added' : 'Add',
+                            maxLines: 1,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: isAdded ? AppColors.success : Colors.white,
+                              color: isAdded ? _kTogetherMuted : Colors.white,
                             ),
                           ),
                         ),
@@ -3909,12 +4263,14 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
                 );
               },
             ),
+            if (i < filtered.length - 1)
+              const Divider(height: 1, thickness: 1, color: _kTogetherHairline),
           ],
       ],
     );
   }
 
-  Widget _buildQrTab(_DemoCircleState demoState, String myCode) {
+  Widget _buildQrTab(String myCode) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3922,41 +4278,44 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.studioBorder),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: _kTogetherHairline),
           ),
           child: Column(
             children: [
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.studioPaper,
-                  borderRadius: BorderRadius.circular(20),
+                  color: _kTogetherSurfaceMuted,
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 child: SizedBox(
-                  width: 148,
-                  height: 148,
+                  width: 156,
+                  height: 156,
                   child: CustomPaint(
                     painter: _DemoQrPainter(seedText: widget.currentUserId),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Text(
+              const SizedBox(height: 14),
+              SelectableText(
                 myCode,
+                textAlign: TextAlign.center,
                 style: AppTypography.monoTelemetry(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  color: _kTogetherInk,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               const Text(
-                'Have a friend scan this Shotti QR card to connect instantly.',
+                'Show this QR code or share your Code so friends can connect with you on Shotti.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                  color: _kTogetherMuted,
                 ),
               ),
             ],
@@ -3964,184 +4323,135 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
         ),
         const SizedBox(height: 14),
         AppButton(
-          key: const Key('add_friends_scan_qr_button'),
-          label: _isScanningPreview ? 'Hide Demo QR Scanner' : 'Scan Friend QR',
-          icon: Icons.qr_code_scanner_rounded,
-          variant: AppButtonVariant.secondary,
+          key: const Key('add_friends_copy_qr_code_button'),
+          label: 'Copy Code',
+          icon: Icons.copy_rounded,
+          variant: AppButtonVariant.primary,
           isFullWidth: true,
           onPressed: () {
             HapticFeedback.selectionClick();
-            setState(() => _isScanningPreview = !_isScanningPreview);
+            Clipboard.setData(ClipboardData(text: myCode));
+            ShottiToast.show(
+              context,
+              message: 'Copied Code $myCode',
+              type: ShottiToastType.success,
+            );
           },
         ),
-        if (_isScanningPreview) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.darkroomSheet,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Demo Scanner Preview — tap a detected creator card to connect',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                for (final entry in _demoDirectoryProfiles.take(2))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundImage: AssetImage(entry.friend.avatarAsset),
-                    ),
-                    title: Text(
-                      entry.friend.handle,
-                      style: const TextStyle(
-                        color: AppColors.darkroomPorcelain,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    subtitle: Text(
-                      entry.friend.name,
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 12,
-                      ),
-                    ),
-                    trailing: TextButton(
-                      onPressed:
-                          demoState.friends.any((f) => f.id == entry.friend.id)
-                          ? null
-                          : () {
-                              _addDirectoryFriend(entry);
-                              setState(() => _isScanningPreview = false);
-                            },
-                      child: Text(
-                        demoState.friends.any((f) => f.id == entry.friend.id)
-                            ? 'Added'
-                            : 'Connect',
-                        style: const TextStyle(color: AppColors.darkroomGold),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+        const SizedBox(height: 10),
+        AppButton(
+          key: const Key('add_friends_share_qr_code_button'),
+          label: 'Share Code',
+          icon: Icons.ios_share_rounded,
+          variant: AppButtonVariant.neutral,
+          isFullWidth: true,
+          onPressed: () async {
+            HapticFeedback.selectionClick();
+            try {
+              await SharePlus.instance.share(
+                ShareParams(text: 'Add me on Shotti with Code $myCode'),
+              );
+            } catch (_) {
+              Clipboard.setData(ClipboardData(text: myCode));
+              if (!mounted) return;
+              ShottiToast.show(
+                context,
+                message: 'Copied Code $myCode',
+                type: ShottiToastType.info,
+              );
+            }
+          },
+        ),
       ],
     );
   }
 
   Widget _buildInviteLinkTab(String inviteUrl) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.studioBorder),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _kTogetherHairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Personal Invitation Link',
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: _kTogetherInk,
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Personal Invitation Link',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Share this link in any chat so friends can join your private recreation circle.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF4F4F6),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  inviteUrl,
-                  style: AppTypography.monoTelemetry(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      key: const Key('add_friends_copy_link_button'),
-                      label: 'Copy Link',
-                      icon: Icons.copy_rounded,
-                      variant: AppButtonVariant.secondary,
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        Clipboard.setData(ClipboardData(text: inviteUrl));
-                        ShottiToast.show(
-                          context,
-                          message: 'Invitation link copied',
-                          type: ShottiToastType.success,
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: AppButton(
-                      key: const Key('add_friends_share_link_button'),
-                      label: 'Share Invite',
-                      icon: Icons.ios_share_rounded,
-                      variant: AppButtonVariant.primary,
-                      onPressed: () async {
-                        HapticFeedback.selectionClick();
-                        try {
-                          await SharePlus.instance.share(
-                            ShareParams(
-                              text:
-                                  'Recreate photos with me on Shotti: $inviteUrl',
-                            ),
-                          );
-                        } catch (_) {
-                          if (!mounted) return;
-                          Clipboard.setData(ClipboardData(text: inviteUrl));
-                          ShottiToast.show(
-                            context,
-                            message: 'Invitation link copied to share',
-                            type: ShottiToastType.info,
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
+          const SizedBox(height: 6),
+          const Text(
+            'Share this link in any chat so friends can join your private recreation circle.',
+            style: TextStyle(fontSize: 13, height: 1.4, color: _kTogetherMuted),
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: _kTogetherSurfaceMuted,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: SelectableText(
+              inviteUrl,
+              style: AppTypography.monoTelemetry(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: _kTogetherInk,
+              ).copyWith(height: 1.35),
+            ),
+          ),
+          const SizedBox(height: 14),
+          AppButton(
+            key: const Key('add_friends_share_link_button'),
+            label: 'Share Invite',
+            icon: Icons.ios_share_rounded,
+            variant: AppButtonVariant.primary,
+            isFullWidth: true,
+            onPressed: () async {
+              HapticFeedback.selectionClick();
+              try {
+                await SharePlus.instance.share(
+                  ShareParams(
+                    text: 'Recreate photos with me on Shotti: $inviteUrl',
+                  ),
+                );
+              } catch (_) {
+                if (!mounted) return;
+                Clipboard.setData(ClipboardData(text: inviteUrl));
+                ShottiToast.show(
+                  context,
+                  message: 'Invitation link copied to share',
+                  type: ShottiToastType.info,
+                );
+              }
+            },
+          ),
+          const SizedBox(height: 10),
+          AppButton(
+            key: const Key('add_friends_copy_link_button'),
+            label: 'Copy Link',
+            icon: Icons.copy_rounded,
+            variant: AppButtonVariant.neutral,
+            isFullWidth: true,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              Clipboard.setData(ClipboardData(text: inviteUrl));
+              ShottiToast.show(
+                context,
+                message: 'Invitation link copied',
+                type: ShottiToastType.success,
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -4154,7 +4464,7 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.studioBorder),
+            border: Border.all(color: _kTogetherHairline),
           ),
           child: Row(
             children: [
@@ -4163,28 +4473,29 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'YOUR FRIEND CODE',
+                      'Your Code',
                       style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textMuted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _kTogetherMuted,
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    SelectableText(
                       myCode,
                       style: AppTypography.monoTelemetry(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
+                        color: _kTogetherInk,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               AppButton(
                 label: 'Copy',
-                variant: AppButtonVariant.secondary,
+                variant: AppButtonVariant.neutral,
                 onPressed: () {
                   HapticFeedback.selectionClick();
                   Clipboard.setData(ClipboardData(text: myCode));
@@ -4200,11 +4511,11 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
         ),
         const SizedBox(height: 14),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.studioBorder),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _kTogetherHairline),
           ),
           child: TextField(
             key: const Key('add_friends_code_input'),
@@ -4212,8 +4523,8 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
             textInputAction: TextInputAction.send,
             onSubmitted: _submitCodeOrUserId,
             decoration: const InputDecoration(
-              hintText: 'Enter friend code (e.g. SH-LENA) or User ID',
-              hintStyle: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              hintText: 'Enter Code (e.g. SH-LENA) or User ID',
+              hintStyle: TextStyle(color: _kTogetherMuted, fontSize: 13),
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
@@ -4221,7 +4532,7 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
               prefixIcon: Icon(
                 Icons.tag_rounded,
                 size: 19,
-                color: AppColors.textSecondary,
+                color: _kTogetherMuted,
               ),
             ),
           ),
@@ -4229,18 +4540,18 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
         const SizedBox(height: 10),
         Wrap(
           spacing: 8,
-          runSpacing: 6,
+          runSpacing: 8,
           children: [
             for (final entry in _demoDirectoryProfiles.take(3))
               ActionChip(
-                backgroundColor: AppColors.surfaceSoft,
-                side: const BorderSide(color: AppColors.studioBorder),
+                backgroundColor: _kTogetherSurfaceMuted,
+                side: const BorderSide(color: _kTogetherHairline),
                 label: Text(
                   entry.friendCode,
                   style: AppTypography.monoTelemetry(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                    color: _kTogetherInk,
                   ),
                 ),
                 onPressed: () {
@@ -4273,7 +4584,7 @@ class _DemoQrPainter extends CustomPainter {
     const int grid = 15;
     final double cell = size.width / grid;
     final Paint darkPaint = Paint()..color = AppColors.obsidian;
-    final Paint accentPaint = Paint()..color = AppColors.primary;
+    final Paint accentPaint = Paint()..color = AppColors.obsidian;
 
     bool inFinder(int r, int c) {
       return (r < 5 && c < 5) ||
@@ -4339,23 +4650,17 @@ class _PendingRequestTile extends ConsumerWidget {
     final trimmedName = request.senderDisplayName.trim();
     final initial = trimmedName.isNotEmpty ? trimmedName[0].toUpperCase() : '?';
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.space8),
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-          side: const BorderSide(color: AppColors.divider),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
-            backgroundColor: const Color(0xFFE9EAEE),
+            backgroundColor: _kTogetherSurfaceMuted,
             child: Text(
               initial,
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
-                color: AppColors.obsidian,
+                color: _kTogetherInk,
               ),
             ),
           ),
@@ -4365,7 +4670,7 @@ class _PendingRequestTile extends ConsumerWidget {
           ),
           subtitle: const Text(
             'wants to be recreation friends',
-            style: TextStyle(fontSize: 12),
+            style: TextStyle(fontSize: 12, color: _kTogetherMuted),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -4399,7 +4704,8 @@ class _PendingRequestTile extends ConsumerWidget {
             ],
           ),
         ),
-      ),
+        const Divider(height: 1, thickness: 1, color: _kTogetherHairline),
+      ],
     );
   }
 }
@@ -4419,23 +4725,17 @@ class _FriendCard extends ConsumerWidget {
         ? friendship.receiverId
         : friendship.senderId;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.space12),
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-          side: const BorderSide(color: AppColors.divider),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
-            backgroundColor: const Color(0xFFE9EAEE),
+            backgroundColor: _kTogetherSurfaceMuted,
             child: Text(
               otherName.isNotEmpty ? otherName[0].toUpperCase() : '?',
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
-                color: AppColors.obsidian,
+                color: _kTogetherInk,
               ),
             ),
           ),
@@ -4445,7 +4745,7 @@ class _FriendCard extends ConsumerWidget {
           ),
           subtitle: const Text(
             'Sharing enabled with this friend',
-            style: TextStyle(fontSize: 12),
+            style: TextStyle(fontSize: 12, color: _kTogetherMuted),
           ),
           trailing: PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),
@@ -4506,7 +4806,8 @@ class _FriendCard extends ConsumerWidget {
             ],
           ),
         ),
-      ),
+        const Divider(height: 1, thickness: 1, color: _kTogetherHairline),
+      ],
     );
   }
 }
@@ -5566,7 +5867,7 @@ class _FriendsCircleStrip extends StatelessWidget {
                               width: 18,
                               height: 18,
                               decoration: BoxDecoration(
-                                color: AppColors.primary,
+                                color: _kTogetherInk,
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: Colors.white,
@@ -5683,147 +5984,35 @@ class _DemoFeedPostCardState extends ConsumerState<_DemoFeedPostCard> {
         ? post.recreationAsset
         : post.referenceAsset;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.obsidian.withValues(alpha: 0.06),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+    return Column(
+      key: ValueKey('demo_feed_post_${post.id}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FeedPostHeader(
+          leading: CircleAvatar(
+            radius: 17,
+            backgroundColor: _kTogetherSurfaceMuted,
+            backgroundImage: AssetImage(post.friendAvatarAsset),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: const Color(0xFFE9EAEE),
-                  backgroundImage: AssetImage(post.friendAvatarAsset),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        post.friendName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        post.timeLabel,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.navInactive,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          name: post.friendName,
+          subtitle: post.timeLabel,
+        ),
+        _FeedPostMedia(
+          showingReference: _showReferencePrimary,
+          onToggle: () {
+            HapticFeedback.selectionClick();
+            setState(() => _showReferencePrimary = !_showReferencePrimary);
+          },
+          primary: Image.asset(
+            primaryAsset,
+            fit: BoxFit.cover,
+            cacheWidth: 680,
           ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: AspectRatio(
-              aspectRatio: 0.90,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(primaryAsset, fit: BoxFit.cover, cacheWidth: 680),
-                  Positioned(
-                    left: 12,
-                    top: 12,
-                    child: Semantics(
-                      button: true,
-                      label: _showReferencePrimary
-                          ? 'Showing reference, tap to show recreation'
-                          : 'Showing recreation, tap to show reference',
-                      child: GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(
-                            () =>
-                                _showReferencePrimary = !_showReferencePrimary,
-                          );
-                        },
-                        child: Container(
-                          width: 84,
-                          height: 108,
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.32),
-                                blurRadius: 14,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Image.asset(
-                                  pipAsset,
-                                  fit: BoxFit.cover,
-                                  cacheWidth: 260,
-                                ),
-                                Positioned(
-                                  left: 6,
-                                  bottom: 6,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.obsidian.withValues(
-                                        alpha: 0.92,
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      _showReferencePrimary ? 'SHOT' : 'REF',
-                                      style: AppTypography.monoTelemetry(
-                                        color: Colors.white,
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.4,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppTheme.space4),
-          Row(
+          secondary: Image.asset(pipAsset, fit: BoxFit.cover, cacheWidth: 220),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 16, 0),
+          child: Row(
             children: [
               Expanded(
                 child: _FriendPostActionRow(
@@ -5852,13 +6041,14 @@ class _DemoFeedPostCardState extends ConsumerState<_DemoFeedPostCard> {
                 ),
               ),
               TextButton.icon(
+                key: Key('demo_post_try_shot_${post.id}'),
                 onPressed: widget.onTryShot,
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.obsidian,
-                  backgroundColor: const Color(0xFFF3F3F6),
-                  minimumSize: const Size(48, 38),
+                  foregroundColor: _kTogetherInk,
+                  backgroundColor: _kTogetherSurfaceMuted,
+                  minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                    horizontal: 14,
                     vertical: 8,
                   ),
                   shape: const StadiumBorder(),
@@ -5866,22 +6056,22 @@ class _DemoFeedPostCardState extends ConsumerState<_DemoFeedPostCard> {
                 icon: const Icon(Icons.camera_alt_outlined, size: 16),
                 label: const Text(
                   'Try shot',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppTheme.space4),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              post.caption,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(fontSize: 13, color: AppColors.textSecondary),
-            ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+          child: _FeedPostCaption(
+            author: post.friendName,
+            caption: post.caption,
           ),
-        ],
-      ),
+        ),
+        const _FeedPostDivider(),
+      ],
     );
   }
 }
@@ -6102,17 +6292,12 @@ class _DemoPendingRequestTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.space8),
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
-            backgroundColor: const Color(0xFFE9EAEE),
+            backgroundColor: _kTogetherSurfaceMuted,
             backgroundImage: AssetImage(request.avatarAsset),
           ),
           title: Text(
@@ -6121,7 +6306,7 @@ class _DemoPendingRequestTile extends ConsumerWidget {
           ),
           subtitle: Text(
             '${request.handle} · wants to trade shots',
-            style: const TextStyle(fontSize: 12),
+            style: const TextStyle(fontSize: 12, color: _kTogetherMuted),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -6157,7 +6342,8 @@ class _DemoPendingRequestTile extends ConsumerWidget {
             ],
           ),
         ),
-      ),
+        const Divider(height: 1, thickness: 1, color: _kTogetherHairline),
+      ],
     );
   }
 }
@@ -6169,17 +6355,12 @@ class _DemoFriendCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.space12),
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
-            backgroundColor: const Color(0xFFE9EAEE),
+            backgroundColor: _kTogetherSurfaceMuted,
             backgroundImage: AssetImage(friend.avatarAsset),
           ),
           title: Text(
@@ -6188,10 +6369,11 @@ class _DemoFriendCard extends StatelessWidget {
           ),
           subtitle: Text(
             '${friend.handle} · ${friend.activityLabel}',
-            style: const TextStyle(fontSize: 12),
+            style: const TextStyle(fontSize: 12, color: _kTogetherMuted),
           ),
         ),
-      ),
+        const Divider(height: 1, thickness: 1, color: _kTogetherHairline),
+      ],
     );
   }
 }

@@ -176,11 +176,20 @@ class StudioAccountSheet extends ConsumerWidget {
                                 label: 'Sign In or Create Account',
                                 icon: Icons.person_outline_rounded,
                                 isFullWidth: true,
-                                onPressed: () {
-                                  AuthModalSheet.show(
+                                onPressed: () async {
+                                  final router = GoRouter.of(context);
+                                  await AuthModalSheet.show(
                                     context,
                                     showReplayOnboarding: false,
                                   );
+                                  if (!context.mounted) return;
+                                  final signedInUser =
+                                      ref.read(authNotifierProvider).value ??
+                                      ref.read(authStateProvider).value;
+                                  if (signedInUser != null) {
+                                    Navigator.of(context).pop();
+                                    router.go('/studio');
+                                  }
                                 },
                               )
                             else
@@ -188,9 +197,10 @@ class StudioAccountSheet extends ConsumerWidget {
                                 key: const Key('settings_sign_out_button'),
                                 label: 'Sign Out',
                                 icon: Icons.logout_rounded,
-                                variant: AppButtonVariant.secondary,
+                                variant: AppButtonVariant.neutral,
                                 isFullWidth: true,
                                 onPressed: () async {
+                                  final router = GoRouter.of(context);
                                   final bool? confirmed =
                                       await showShottiDialog<bool>(
                                         context: context,
@@ -215,6 +225,7 @@ class StudioAccountSheet extends ConsumerWidget {
                                       .signOut();
                                   if (context.mounted) {
                                     Navigator.of(context).pop();
+                                    router.go('/studio');
                                   }
                                 },
                               ),

@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/shotti_soft_icons.dart';
 import 'package:shotti_app/features/auth/domain/auth_repository.dart';
 import 'package:shotti_app/features/auth/domain/user_profile.dart';
 import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
+import 'package:shotti_app/features/camera/domain/camera_state.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/camera_screen.dart';
@@ -353,7 +355,7 @@ void main() {
         await tester.tap(find.byKey(const Key('together_add_friends_button')));
         await tester.pumpAndSettle();
 
-        expect(find.text('@Username'), findsOneWidget);
+        expect(find.text('@username'), findsOneWidget);
         expect(find.text('QR'), findsOneWidget);
         expect(find.text('Link'), findsOneWidget);
         expect(find.text('Code'), findsOneWidget);
@@ -369,6 +371,323 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Added'), findsOneWidget);
         expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('Together Friends & Invites polish', () {
+    Widget buildTogether({
+      required UserProfile user,
+      String initialTab = 'friends',
+    }) {
+      return ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_FakeSignedInAuthRepo(user)),
+          recreationRepositoryProvider.overrideWithValue(_TestEmptyRecRepo()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: TogetherScreen(initialTab: initialTab),
+        ),
+      );
+    }
+
+    testWidgets(
+      'Friends & Invites card shows Your Code with QR popup and no demo QR scanner',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final user = UserProfile(
+          uid: 'demo_prof_user_1',
+          displayName: 'Prof Demo',
+          isAnonymous: false,
+          createdAt: DateTime(2026, 3, 1),
+        );
+
+        await tester.pumpWidget(buildTogether(user: user));
+        await tester.pumpAndSettle();
+
+        // Flat editorial demo feed with compact Try shot pill.
+        expect(find.text('Try shot'), findsWidgets);
+        expect(find.byType(Card), findsNothing);
+
+        await tester.tap(find.byKey(const Key('together_people_button')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('friends_invites_code_card')),
+          findsOneWidget,
+        );
+        expect(find.text('Your Code'), findsOneWidget);
+        expect(find.text('User ID'), findsOneWidget);
+        expect(find.textContaining('Your friend code'), findsNothing);
+        expect(find.textContaining('Scan Friend QR'), findsNothing);
+        expect(
+          find.byKey(const Key('together_copy_code_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('together_copy_user_id_button')),
+          findsOneWidget,
+        );
+
+        final qrButton = find.byKey(const Key('together_show_qr_button'));
+        expect(qrButton, findsOneWidget);
+        expect(tester.getSize(qrButton).height, greaterThanOrEqualTo(48));
+
+        await tester.tap(qrButton);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('together_qr_dialog')), findsOneWidget);
+        expect(find.text('Your QR Code'), findsOneWidget);
+        expect(
+          find.byKey(const Key('together_qr_dialog_close_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('together_qr_share_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('together_qr_copy_button')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const Key('together_qr_dialog_close_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('together_qr_dialog')), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Add Friends sheet keeps constant height across tabs and uses no pink brand buttons',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final user = UserProfile(
+          uid: 'demo_prof_user_1',
+          displayName: 'Prof Demo',
+          isAnonymous: false,
+          createdAt: DateTime(2026, 3, 1),
+        );
+
+        await tester.pumpWidget(buildTogether(user: user));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('together_people_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('together_add_friends_button')));
+        await tester.pumpAndSettle();
+
+        final sheetFinder = find.byKey(const Key('add_friends_sheet'));
+        expect(sheetFinder, findsOneWidget);
+        final double initialHeight = tester.getSize(sheetFinder).height;
+        expect(initialHeight, closeTo(844 * 0.82, 1.0));
+        expect(find.text('@username'), findsOneWidget);
+        expect(find.textContaining('Scan Friend QR'), findsNothing);
+
+        void expectNeutralSheetButtons() {
+          final buttons = tester.widgetList<AppButton>(
+            find.descendant(of: sheetFinder, matching: find.byType(AppButton)),
+          );
+          for (final button in buttons) {
+            expect(button.variant, isNot(AppButtonVariant.brand));
+          }
+        }
+
+        expectNeutralSheetButtons();
+
+        final Map<String, List<Key>> tabChecks = {
+          'qr': const [
+            Key('add_friends_copy_qr_code_button'),
+            Key('add_friends_share_qr_code_button'),
+          ],
+          'link': const [
+            Key('add_friends_share_link_button'),
+            Key('add_friends_copy_link_button'),
+          ],
+          'code': const [
+            Key('add_friends_code_input'),
+            Key('add_friends_code_submit_button'),
+          ],
+        };
+
+        for (final entry in tabChecks.entries) {
+          await tester.tap(find.byKey(Key('add_friend_tab_${entry.key}')));
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSize(sheetFinder).height,
+            closeTo(initialHeight, 0.5),
+          );
+          expect(find.textContaining('Scan Friend QR'), findsNothing);
+          expectNeutralSheetButtons();
+          for (final key in entry.value) {
+            expect(find.byKey(key), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'Add Friends sheet stays overflow-free on compact screens at 1.3x text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final user = UserProfile(
+          uid: 'demo_prof_user_1',
+          displayName: 'Prof Demo',
+          isAnonymous: false,
+          createdAt: DateTime(2026, 3, 1),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authRepositoryProvider.overrideWithValue(
+                _FakeSignedInAuthRepo(user),
+              ),
+              recreationRepositoryProvider.overrideWithValue(
+                _TestEmptyRecRepo(),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              builder: (context, inner) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.3)),
+                child: inner!,
+              ),
+              home: const TogetherScreen(initialTab: 'friends'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('together_people_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('together_add_friends_button')));
+        await tester.pumpAndSettle();
+
+        final sheetFinder = find.byKey(const Key('add_friends_sheet'));
+        final double initialHeight = tester.getSize(sheetFinder).height;
+        expect(initialHeight, closeTo(640 * 0.82, 1.0));
+        expect(tester.takeException(), isNull);
+
+        for (final tab in const ['qr', 'link', 'code', 'username']) {
+          await tester.tap(find.byKey(Key('add_friend_tab_$tab')));
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSize(sheetFinder).height,
+            closeTo(initialHeight, 0.5),
+          );
+          expect(tester.takeException(), isNull, reason: 'tab $tab at 1.3x');
+        }
+      },
+    );
+  });
+
+  group('CameraScreen — Landscape rail layout', () {
+    testWidgets(
+      'Landscape camera uses left viewfinder and slim control rail without overflow at 844x390 and 640x360',
+      (tester) async {
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        for (final size in const [Size(844, 390), Size(640, 360)]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
+          final cameraNotifier = CameraNotifier(
+            cameraService: _TestFakeCameraService(),
+          );
+          await cameraNotifier.initialize();
+          cameraNotifier.setReferenceImage(
+            ReferenceImage(
+              id: 'landscape_ref',
+              filePath: '/tmp/landscape_ref.jpg',
+              width: 1600,
+              height: 1000,
+              importedAt: DateTime.now(),
+            ),
+          );
+          cameraNotifier.setAspectRatio(CameraAspectRatio.ratio3x4);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey(size),
+              overrides: [
+                cameraControllerProvider.overrideWith((_) => cameraNotifier),
+                referenceInboxRepositoryProvider.overrideWithValue(
+                  InMemoryReferenceInboxRepository(),
+                ),
+                recreationRepositoryProvider.overrideWithValue(
+                  _TestEmptyRecRepo(),
+                ),
+              ],
+              child: MaterialApp(
+                theme: AppTheme.cameraDarkTheme,
+                home: const CameraScreen(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const Key('camera_landscape_rail')),
+            findsOneWidget,
+          );
+          for (final key in const [
+            'camera_back_button',
+            'camera_ratio_button',
+            'camera_flash_button',
+            'camera_tools_button',
+            'camera_reference_slot_button',
+            'camera_shutter_button',
+            'camera_switch_lens_button',
+          ]) {
+            final control = find.byKey(Key(key));
+            expect(control, findsOneWidget, reason: '$key at $size');
+            final controlSize = tester.getSize(control);
+            expect(
+              controlSize.width,
+              greaterThanOrEqualTo(48.0),
+              reason: '$key width at $size',
+            );
+            expect(
+              controlSize.height,
+              greaterThanOrEqualTo(48.0),
+              reason: '$key height at $size',
+            );
+          }
+
+          // Landscape mirrors 3:4 preset to a 4:3 frame.
+          final frameSize = tester.getSize(
+            find.byKey(const Key('camera_viewfinder_frame')),
+          );
+          expect(frameSize.width, greaterThan(frameSize.height));
+          expect(frameSize.aspectRatio, closeTo(4 / 3, 0.02));
+
+          expect(find.byType(GhostOpacityDock), findsOneWidget);
+          expect(find.byType(CameraModeBar), findsOneWidget);
+
+          await tester.tap(find.byKey(const Key('camera_tools_button')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('camera_tools_panel')), findsOneWidget);
+          expect(find.byKey(const Key('camera_timer_button')), findsOneWidget);
+          expect(find.byKey(const Key('camera_grid_button')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.tapAt(const Offset(80, 80));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('camera_tools_panel')), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
       },
     );
   });

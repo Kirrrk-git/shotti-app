@@ -23,6 +23,7 @@ class ReferenceShutterDeck extends StatelessWidget {
     required this.onCapturePressed,
     required this.onSwitchCamera,
     this.lensFlipTurns = 0.0,
+    this.compact = false,
   });
 
   final ReferenceImage? reference;
@@ -35,10 +36,182 @@ class ReferenceShutterDeck extends StatelessWidget {
   final VoidCallback onSwitchCamera;
   final double lensFlipTurns;
 
+  /// When true, renders a narrow vertical-rail arrangement for landscape:
+  /// shutter above a centered reference slot + lens switch row.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final bool canCapture = isInitialized && !isCapturing;
     final bool isInteractive = canCapture || countdownRemaining != null;
+
+    // Reference Upload / Active Reference Slot
+    final Widget referenceSlot = Semantics(
+      button: true,
+      label: reference != null
+          ? 'Change active reference guide (${reference!.title ?? 'Guide'})'
+          : 'Upload a reference photo to guide framing',
+      child: SpringPressable(
+        key: const Key('camera_reference_slot_button'),
+        pressedScale: 0.94,
+        onTap: onOpenReferenceTray,
+        child: SizedBox(
+          width: compact ? 48 : 56,
+          height: compact ? 48 : 56,
+          child: Center(
+            child: _ReferenceSlotCard(
+              reference: reference,
+              size: compact ? 42 : 48,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Sculpted Shotti Aperture Shutter
+    final Widget shutter = Semantics(
+      button: true,
+      enabled: isInteractive,
+      label: countdownRemaining != null
+          ? 'Cancel timer countdown'
+          : (isCapturing ? 'Capturing photo' : 'Take photo'),
+      child: SpringPressable(
+        key: const Key('camera_shutter_button'),
+        pressedScale: 0.92,
+        onTap: isInteractive ? onCapturePressed : null,
+        child: SizedBox(
+          width: 78,
+          height: 78,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: hasActiveGuide ? 1.0 : 0.0),
+                duration: AppMotion.resolveDuration(context, AppMotion.state),
+                curve: AppMotion.easeOutExpo,
+                builder: (context, guidedFactor, _) {
+                  return CustomPaint(
+                    size: const Size.square(78),
+                    painter: _ShottiShutterRingPainter(
+                      color: AppColors.darkroomPorcelain.withValues(
+                        alpha: isInteractive ? 0.96 : 0.36,
+                      ),
+                      guidedFactor: guidedFactor,
+                    ),
+                  );
+                },
+              ),
+              AnimatedContainer(
+                duration: AppMotion.resolveDuration(context, AppMotion.state),
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: isInteractive
+                      ? const RadialGradient(
+                          center: Alignment(0.0, -0.45),
+                          radius: 0.95,
+                          colors: [Colors.white, Color(0xFFECEAE4)],
+                        )
+                      : null,
+                  color: isInteractive ? null : Colors.white38,
+                  boxShadow: isInteractive
+                      ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 12,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Center(
+                  child: isCapturing
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: AppColors.darkroomCanvas,
+                          ),
+                        )
+                      : countdownRemaining != null
+                      ? Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: AppColors.darkroomCanvas,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // Camera Flip / Switch Lens Button
+    final Widget switchLens = Semantics(
+      button: true,
+      label: 'Switch camera lens',
+      child: SpringPressable(
+        key: const Key('camera_switch_lens_button'),
+        pressedScale: 0.90,
+        onTap: onSwitchCamera,
+        child: SizedBox(
+          width: compact ? 48 : 56,
+          height: compact ? 48 : 56,
+          child: Center(
+            child: Container(
+              width: compact ? 40 : 48,
+              height: compact ? 40 : 48,
+              decoration: BoxDecoration(
+                color: AppColors.darkroomSurface,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.30),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: AnimatedRotation(
+                turns: lensFlipTurns,
+                duration: AppMotion.resolveDuration(
+                  context,
+                  const Duration(milliseconds: 300),
+                ),
+                curve: AppMotion.easeOutExpo,
+                child: CameraSoftIcon(
+                  type: CameraSoftIconType.flipLens,
+                  size: compact ? 20 : 22,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          shutter,
+          const SizedBox(height: 2),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [referenceSlot, const SizedBox(width: 4), switchLens],
+          ),
+        ],
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -47,164 +220,7 @@ class ReferenceShutterDeck extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // Left: Reference Upload / Active Reference Slot
-            Semantics(
-              button: true,
-              label: reference != null
-                  ? 'Change active reference guide (${reference!.title ?? 'Guide'})'
-                  : 'Upload a reference photo to guide framing',
-              child: SpringPressable(
-                key: const Key('camera_reference_slot_button'),
-                pressedScale: 0.94,
-                onTap: onOpenReferenceTray,
-                child: SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: Center(
-                    child: _ReferenceSlotCard(reference: reference),
-                  ),
-                ),
-              ),
-            ),
-
-            // Center: Sculpted Shotti Aperture Shutter
-            Semantics(
-              button: true,
-              enabled: isInteractive,
-              label: countdownRemaining != null
-                  ? 'Cancel timer countdown'
-                  : (isCapturing ? 'Capturing photo' : 'Take photo'),
-              child: SpringPressable(
-                key: const Key('camera_shutter_button'),
-                pressedScale: 0.92,
-                onTap: isInteractive ? onCapturePressed : null,
-                child: SizedBox(
-                  width: 78,
-                  height: 78,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      TweenAnimationBuilder<double>(
-                        tween: Tween<double>(end: hasActiveGuide ? 1.0 : 0.0),
-                        duration: AppMotion.resolveDuration(
-                          context,
-                          AppMotion.state,
-                        ),
-                        curve: AppMotion.easeOutExpo,
-                        builder: (context, guidedFactor, _) {
-                          return CustomPaint(
-                            size: const Size.square(78),
-                            painter: _ShottiShutterRingPainter(
-                              color: AppColors.darkroomPorcelain.withValues(
-                                alpha: isInteractive ? 0.96 : 0.36,
-                              ),
-                              guidedFactor: guidedFactor,
-                            ),
-                          );
-                        },
-                      ),
-                      AnimatedContainer(
-                        duration: AppMotion.resolveDuration(
-                          context,
-                          AppMotion.state,
-                        ),
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: isInteractive
-                              ? const RadialGradient(
-                                  center: Alignment(0.0, -0.45),
-                                  radius: 0.95,
-                                  colors: [Colors.white, Color(0xFFECEAE4)],
-                                )
-                              : null,
-                          color: isInteractive ? null : Colors.white38,
-                          boxShadow: isInteractive
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.35),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: Center(
-                          child: isCapturing
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color: AppColors.darkroomCanvas,
-                                  ),
-                                )
-                              : countdownRemaining != null
-                              ? Container(
-                                  width: 18,
-                                  height: 18,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.darkroomCanvas,
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Right: Camera Flip / Switch Lens Button
-            Semantics(
-              button: true,
-              label: 'Switch camera lens',
-              child: SpringPressable(
-                key: const Key('camera_switch_lens_button'),
-                pressedScale: 0.90,
-                onTap: onSwitchCamera,
-                child: SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: Center(
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.darkroomSurface,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.30),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: AnimatedRotation(
-                        turns: lensFlipTurns,
-                        duration: AppMotion.resolveDuration(
-                          context,
-                          const Duration(milliseconds: 300),
-                        ),
-                        curve: AppMotion.easeOutExpo,
-                        child: const CameraSoftIcon(
-                          type: CameraSoftIconType.flipLens,
-                          size: 22,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+          children: [referenceSlot, shutter, switchLens],
         ),
       ),
     );
@@ -258,9 +274,10 @@ class _ShottiShutterRingPainter extends CustomPainter {
 }
 
 class _ReferenceSlotCard extends StatelessWidget {
-  const _ReferenceSlotCard({required this.reference});
+  const _ReferenceSlotCard({required this.reference, this.size = 48});
 
   final ReferenceImage? reference;
+  final double size;
 
   Widget _buildImage(ReferenceImage ref) {
     if (ref.isAsset && ref.filePath.isEmpty) {
@@ -297,11 +314,11 @@ class _ReferenceSlotCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool hasRef = reference != null;
     return Container(
-      width: 48,
-      height: 48,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: AppColors.darkroomSurface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(size == 48 ? 14 : 12),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.30),
