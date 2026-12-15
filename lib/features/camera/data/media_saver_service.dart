@@ -149,8 +149,12 @@ class MediaSaverService implements BaseMediaSaverService {
     required String referencePath,
     required String capturedPath,
   }) async {
+    ui.Codec? refCodec;
+    ui.Codec? capCodec;
+    ui.Codec? markCodec;
     ui.Image? refImg;
     ui.Image? capImg;
+    ui.Image? markImg;
     ui.Picture? picture;
     ui.Image? compositeImg;
 
@@ -167,82 +171,244 @@ class MediaSaverService implements BaseMediaSaverService {
       }
       final capBytes = await File(capturedPath).readAsBytes();
 
-      final refCodec = await ui.instantiateImageCodec(refBytes);
+      refCodec = await ui.instantiateImageCodec(refBytes);
       final refImageFrame = await refCodec.getNextFrame();
       refImg = refImageFrame.image;
 
-      final capCodec = await ui.instantiateImageCodec(capBytes);
+      capCodec = await ui.instantiateImageCodec(capBytes);
       final capFrame = await capCodec.getNextFrame();
       capImg = capFrame.image;
 
-      // Target size for each side in composite
-      const targetHeight = 1200;
-      final refTargetWidth = (refImg.width * (targetHeight / refImg.height))
-          .round();
-      final capTargetWidth = (capImg.width * (targetHeight / capImg.height))
-          .round();
-      const padding = 24.0;
-      const headerHeight = 80.0;
+      try {
+        final markData = await rootBundle.load(
+          'assets/brand/shotti_s_mark.png',
+        );
+        markCodec = await ui.instantiateImageCodec(
+          markData.buffer.asUint8List(
+            markData.offsetInBytes,
+            markData.lengthInBytes,
+          ),
+        );
+        markImg = (await markCodec.getNextFrame()).image;
+      } catch (_) {
+        markImg = null;
+      }
 
-      final totalWidth = (refTargetWidth + capTargetWidth + (padding * 3))
+      Rect coverSrcRect(ui.Image img, double dstAspect) {
+        final double srcW = img.width.toDouble();
+        final double srcH = img.height.toDouble();
+        final double srcAspect = srcW / srcH;
+        if (srcAspect > dstAspect) {
+          final double cropW = srcH * dstAspect;
+          final double dx = (srcW - cropW) / 2.0;
+          return Rect.fromLTWH(dx, 0, cropW, srcH);
+        }
+        final double cropH = srcW / dstAspect;
+        final double dy = (srcH - cropH) / 2.0;
+        return Rect.fromLTWH(0, dy, srcW, cropH);
+      }
+
+      const double cardW = 900.0;
+      final double targetAspect = (refImg.width / refImg.height)
+          .clamp(0.55, 1.35)
           .toDouble();
-      final totalHeight = (targetHeight + headerHeight + (padding * 2))
-          .toDouble();
+      final double cardH = (cardW / targetAspect).roundToDouble();
+      const double outerPad = 52.0;
+      const double topHeaderH = 148.0;
+      const double gutter = 32.0;
+      const double footerH = 104.0;
+      const double radius = 34.0;
+
+      final double totalW = outerPad * 2 + cardW * 2 + gutter;
+      final double totalH = outerPad + topHeaderH + cardH + footerH + outerPad;
+      final double photoTop = outerPad + topHeaderH;
 
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
 
-      // Background
-      final bgPaint = Paint()..color = const Color(0xFF1B1B1F);
-      canvas.drawRect(Rect.fromLTWH(0, 0, totalWidth, totalHeight), bgPaint);
+      // Pure gallery-white print mount (matches S-mark face seamlessly)
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, totalW, totalH),
+        Paint()..color = Colors.white,
+      );
 
-      // Header Text: "Shotti Inspiration & Recreation"
-      final titlePainter = TextPainter(
-        text: const TextSpan(
-          text: 'Shotti Comparison',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 28,
-            fontWeight: FontWeight.bold,
+      // Centered background-free S-mark + pink Fredoka wordmark at top center
+      const double wordH = 86.0;
+      final Paint wordGradientPaint = Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, 0),
+          const Offset(240, wordH),
+          const [Color(0xFFFA428B), Color(0xFFF62B7A), Color(0xFFE01064)],
+          const [0.0, 0.5, 1.0],
+        );
+
+      final double centerY = outerPad + (topHeaderH - 16.0) / 2.0;
+      if (markImg != null) {
+        final TextPainter wordPainter = TextPainter(
+          text: TextSpan(
+            text: 'hotti',
+            style: TextStyle(
+              fontFamily: 'Fredoka',
+              fontSize: wordH,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1.6,
+              height: 1.0,
+              foreground: wordGradientPaint,
+            ),
           ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+
+        final double markH = wordH * 1.12;
+        final double markW = markH * (markImg.width / markImg.height);
+        const double overlap = wordH * 0.11;
+        final double combinedW = markW - overlap + wordPainter.width;
+        final double startX = (totalW - combinedW) / 2.0;
+
+        canvas.drawImageRect(
+          markImg,
+          Rect.fromLTWH(
+            0,
+            0,
+            markImg.width.toDouble(),
+            markImg.height.toDouble(),
+          ),
+          Rect.fromLTWH(startX, centerY - markH / 2.0, markW, markH),
+          Paint()..filterQuality = FilterQuality.high,
+        );
+        wordPainter.paint(
+          canvas,
+          Offset(
+            startX + markW - overlap,
+            centerY - wordPainter.height / 2.0 + wordH * 0.02,
+          ),
+        );
+      } else {
+        final TextPainter fallbackPainter = TextPainter(
+          text: TextSpan(
+            text: 'Shotti',
+            style: TextStyle(
+              fontFamily: 'Fredoka',
+              fontSize: wordH,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1.6,
+              height: 1.0,
+              foreground: wordGradientPaint,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        fallbackPainter.paint(
+          canvas,
+          Offset(
+            (totalW - fallbackPainter.width) / 2.0,
+            centerY - fallbackPainter.height / 2.0,
+          ),
+        );
+      }
+
+      final Paint imagePaint = Paint()..filterQuality = FilterQuality.high;
+      final Paint borderPaint = Paint()
+        ..color = const Color(0x14171216)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0;
+
+      // Left photo: 01 Reference (rounded edge-to-edge cover crop)
+      final Rect refDstRect = Rect.fromLTWH(outerPad, photoTop, cardW, cardH);
+      final RRect refRRect = RRect.fromRectAndRadius(
+        refDstRect,
+        const Radius.circular(radius),
+      );
+      canvas.save();
+      canvas.clipRRect(refRRect);
+      canvas.drawImageRect(
+        refImg,
+        coverSrcRect(refImg, targetAspect),
+        refDstRect,
+        imagePaint,
+      );
+      canvas.restore();
+      canvas.drawRRect(refRRect, borderPaint);
+
+      // Right photo: 02 Recreation (matched frame and rounded corners)
+      final Rect capDstRect = Rect.fromLTWH(
+        outerPad + cardW + gutter,
+        photoTop,
+        cardW,
+        cardH,
+      );
+      final RRect capRRect = RRect.fromRectAndRadius(
+        capDstRect,
+        const Radius.circular(radius),
+      );
+      canvas.save();
+      canvas.clipRRect(capRRect);
+      canvas.drawImageRect(
+        capImg,
+        coverSrcRect(capImg, targetAspect),
+        capDstRect,
+        imagePaint,
+      );
+      canvas.restore();
+      canvas.drawRRect(capRRect, borderPaint);
+
+      // Bold gallery footer labels below each frame
+      final double footerY = photoTop + cardH + 34.0;
+
+      final TextPainter refFooter = TextPainter(
+        text: const TextSpan(
+          children: [
+            TextSpan(
+              text: '01  ',
+              style: TextStyle(
+                fontFamily: 'JetBrainsMono',
+                color: Color(0xFF8C8892),
+                fontSize: 34,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            TextSpan(
+              text: 'Reference',
+              style: TextStyle(
+                color: Color(0xFF4A4650),
+                fontSize: 36,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      titlePainter.paint(canvas, const Offset(padding, padding));
+      refFooter.paint(canvas, Offset(outerPad + 8, footerY));
 
-      // Draw Reference Image
-      final refDstRect = Rect.fromLTWH(
-        padding,
-        headerHeight + padding,
-        refTargetWidth.toDouble(),
-        targetHeight.toDouble(),
-      );
-      canvas.drawImageRect(
-        refImg,
-        Rect.fromLTWH(0, 0, refImg.width.toDouble(), refImg.height.toDouble()),
-        refDstRect,
-        Paint(),
-      );
-
-      // Draw Captured Image
-      final capDstRect = Rect.fromLTWH(
-        padding * 2 + refTargetWidth,
-        headerHeight + padding,
-        capTargetWidth.toDouble(),
-        targetHeight.toDouble(),
-      );
-      canvas.drawImageRect(
-        capImg,
-        Rect.fromLTWH(0, 0, capImg.width.toDouble(), capImg.height.toDouble()),
-        capDstRect,
-        Paint(),
-      );
+      final TextPainter recFooter = TextPainter(
+        text: const TextSpan(
+          children: [
+            TextSpan(
+              text: '02  ',
+              style: TextStyle(
+                fontFamily: 'JetBrainsMono',
+                color: Color(0xFF8C8892),
+                fontSize: 34,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            TextSpan(
+              text: 'Recreation',
+              style: TextStyle(
+                color: Color(0xFF171216),
+                fontSize: 36,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      recFooter.paint(canvas, Offset(outerPad + cardW + gutter + 8, footerY));
 
       picture = recorder.endRecording();
-      compositeImg = await picture.toImage(
-        totalWidth.round(),
-        totalHeight.round(),
-      );
+      compositeImg = await picture.toImage(totalW.round(), totalH.round());
       final byteData = await compositeImg.toByteData(
         format: ui.ImageByteFormat.png,
       );
@@ -272,8 +438,12 @@ class MediaSaverService implements BaseMediaSaverService {
       rethrow;
     } finally {
       // Vital: Dispose native Skia / Impeller handles to prevent fatal OOM crashes
+      refCodec?.dispose();
+      capCodec?.dispose();
+      markCodec?.dispose();
       refImg?.dispose();
       capImg?.dispose();
+      markImg?.dispose();
       picture?.dispose();
       compositeImg?.dispose();
     }

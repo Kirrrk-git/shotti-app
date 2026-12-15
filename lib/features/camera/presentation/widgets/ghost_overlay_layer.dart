@@ -1,14 +1,15 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
-import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/camera/data/image_contour_service.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
 import 'package:shotti_app/features/pose_guidance/domain/pose_comparison_result.dart';
 import 'package:shotti_app/features/pose_guidance/domain/pose_landmark.dart';
 
@@ -26,6 +27,7 @@ class GhostOverlayLayer extends StatefulWidget {
     this.comparisonResult,
     this.referencePose,
     this.isPeekingLive = false,
+    this.coverFill = false,
   });
 
   final ReferenceImage reference;
@@ -36,6 +38,7 @@ class GhostOverlayLayer extends StatefulWidget {
   final PoseComparisonResult? comparisonResult;
   final PoseFrame? referencePose;
   final bool isPeekingLive;
+  final bool coverFill;
 
   @override
   State<GhostOverlayLayer> createState() => _GhostOverlayLayerState();
@@ -50,6 +53,8 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
   Uint8List? _outlineStencilBytes;
   String? _loadedReferenceKey;
   OverlayDisplayMode? _lastLoadedMode;
+  bool _isExtractingOutline = false;
+  int _outlineRequestId = 0;
 
   @override
   void initState() {
@@ -76,6 +81,7 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
           oldWidget.reference.filePath != widget.reference.filePath ||
           oldWidget.reference.assetPath != widget.reference.assetPath) {
         _outlineStencilBytes = null;
+        _isExtractingOutline = false;
       }
       _loadOverlayData();
     }
@@ -124,16 +130,29 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
     final assetPath = widget.reference.assetPath;
 
     if (mode == OverlayDisplayMode.outline) {
-      final stencil = await ImageContourService.extractOutlineStencil(
-        filePath: filePath,
-        assetPath: assetPath,
-        subjectBounds: subjectBounds,
-      );
-      if (mounted) {
-        setState(() {
-          _outlineStencilBytes = stencil;
-        });
+      final int requestId = ++_outlineRequestId;
+      if (_outlineStencilBytes == null && mounted) {
+        setState(() => _isExtractingOutline = true);
       }
+      try {
+        final stencil = await ImageContourService.extractOutlineStencil(
+          filePath: filePath,
+          assetPath: assetPath,
+          subjectBounds: subjectBounds,
+        );
+        if (mounted && requestId == _outlineRequestId) {
+          setState(() {
+            _outlineStencilBytes = stencil;
+            _isExtractingOutline = false;
+          });
+        }
+      } finally {
+        if (mounted && requestId == _outlineRequestId && _isExtractingOutline) {
+          setState(() => _isExtractingOutline = false);
+        }
+      }
+    } else if (_isExtractingOutline && mounted) {
+      setState(() => _isExtractingOutline = false);
     }
   }
 
@@ -178,12 +197,22 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
               : refAspect;
           final double fitWidth;
           final double fitHeight;
-          if (viewAspect > refAspect) {
-            fitHeight = containerSize.height;
-            fitWidth = fitHeight * refAspect;
+          if (widget.coverFill) {
+            if (viewAspect > refAspect) {
+              fitWidth = containerSize.width;
+              fitHeight = fitWidth / refAspect;
+            } else {
+              fitHeight = containerSize.height;
+              fitWidth = fitHeight * refAspect;
+            }
           } else {
-            fitWidth = containerSize.width;
-            fitHeight = fitWidth / refAspect;
+            if (viewAspect > refAspect) {
+              fitHeight = containerSize.height;
+              fitWidth = fitHeight * refAspect;
+            } else {
+              fitWidth = containerSize.width;
+              fitHeight = fitWidth / refAspect;
+            }
           }
 
           final pixelOffset = Offset(
@@ -241,6 +270,46 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                       child: _buildReferenceVisual(reference),
                     ),
                   ),
+                if (_isExtractingOutline && !widget.isPeekingLive)
+                  IgnorePointer(
+                    child: Center(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            color: AppColors.darkroomScrim,
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 13,
+                                  height: 13,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.8,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Tracing outline',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           };
@@ -257,20 +326,27 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                 1.0,
               ),
             child: Center(
-              child: SizedBox(
-                width: fitWidth,
-                height: fitHeight,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    overlayVisual,
-                    if (_isAdjusting && !transform.isLocked)
-                      IgnorePointer(
-                        child: CustomPaint(
-                          painter: _ActiveTransformFramePainter(),
+              child: OverflowBox(
+                minWidth: fitWidth,
+                maxWidth: fitWidth,
+                minHeight: fitHeight,
+                maxHeight: fitHeight,
+                alignment: Alignment.center,
+                child: SizedBox(
+                  width: fitWidth,
+                  height: fitHeight,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      overlayVisual,
+                      if (_isAdjusting && !transform.isLocked)
+                        IgnorePointer(
+                          child: CustomPaint(
+                            painter: _ActiveTransformFramePainter(),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -282,7 +358,7 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                   clipper: _LiveSplitClipper(fraction: _splitFraction),
                   child: transformedContent,
                 )
-              : transformedContent;
+              : ClipRect(child: transformedContent);
 
           Widget guideLayer;
           if (transform.isLocked || widget.isPeekingLive) {
@@ -345,29 +421,11 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                   fit: StackFit.expand,
                   children: [
                     Positioned(
-                      top: 108,
-                      left: 12,
-                      child: _SplitMicroBadge(
-                        label: 'REF',
-                        backgroundColor: Colors.black.withValues(alpha: 0.62),
-                      ),
-                    ),
-                    Positioned(
-                      top: 68,
-                      right: 12,
-                      child: _SplitMicroBadge(
-                        label: 'LIVE',
-                        backgroundColor: AppColors.primary.withValues(
-                          alpha: 0.88,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: dividerX - 1.25,
+                      left: dividerX - 1.0,
                       top: 0,
                       bottom: 0,
                       child: Container(
-                        width: 2.5,
+                        width: 2.0,
                         color: Colors.white.withValues(alpha: 0.92),
                       ),
                     ),
@@ -400,11 +458,11 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                         height: 48,
                         child: Center(
                           child: Container(
-                            width: 34,
-                            height: 34,
+                            width: 22,
+                            height: 38,
                             decoration: BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
+                              color: AppColors.darkroomPorcelain,
+                              borderRadius: BorderRadius.circular(999),
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.35),
@@ -412,10 +470,11 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
                                 ),
                               ],
                             ),
-                            child: const Icon(
-                              Icons.compare_arrows_rounded,
-                              color: AppColors.cameraBackground,
-                              size: 18,
+                            alignment: Alignment.center,
+                            child: const CameraSoftIcon(
+                              type: CameraSoftIconType.compareArrows,
+                              color: AppColors.darkroomCanvas,
+                              size: 16,
                             ),
                           ),
                         ),
@@ -477,64 +536,53 @@ class _LiveSplitClipper extends CustomClipper<Rect> {
   }
 }
 
-class _SplitMicroBadge extends StatelessWidget {
-  const _SplitMicroBadge({required this.label, required this.backgroundColor});
-
-  final String label;
-  final Color backgroundColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: AppTypography.monoTelemetry(
-          color: Colors.white,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
-        ),
-      ),
-    );
-  }
-}
-
 class _ActiveTransformFramePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = AppColors.coralVibrant.withValues(alpha: 0.9)
-      ..strokeWidth = 2.5
+      ..color = Colors.white.withValues(alpha: 0.90)
+      ..strokeWidth = 2.0
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
 
     const len = 18.0;
-    canvas.drawLine(Offset.zero, const Offset(len, 0), paint);
-    canvas.drawLine(Offset.zero, const Offset(0, len), paint);
-
-    canvas.drawLine(Offset(size.width, 0), Offset(size.width - len, 0), paint);
-    canvas.drawLine(Offset(size.width, 0), Offset(size.width, len), paint);
-
-    canvas.drawLine(Offset(0, size.height), Offset(len, size.height), paint);
-    canvas.drawLine(
-      Offset(0, size.height),
-      Offset(0, size.height - len),
+    const curve = 8.0;
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, len)
+        ..lineTo(0, curve)
+        ..quadraticBezierTo(0, 0, curve, 0)
+        ..lineTo(len, 0),
       paint,
     );
-
-    canvas.drawLine(
-      Offset(size.width, size.height),
-      Offset(size.width - len, size.height),
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - len, 0)
+        ..lineTo(size.width - curve, 0)
+        ..quadraticBezierTo(size.width, 0, size.width, curve)
+        ..lineTo(size.width, len),
       paint,
     );
-    canvas.drawLine(
-      Offset(size.width, size.height),
-      Offset(size.width, size.height - len),
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, size.height - len)
+        ..lineTo(0, size.height - curve)
+        ..quadraticBezierTo(0, size.height, curve, size.height)
+        ..lineTo(len, size.height),
+      paint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - len, size.height)
+        ..lineTo(size.width - curve, size.height)
+        ..quadraticBezierTo(
+          size.width,
+          size.height,
+          size.width,
+          size.height - curve,
+        )
+        ..lineTo(size.width, size.height - len),
       paint,
     );
   }

@@ -113,11 +113,10 @@ class SplashScreen extends ConsumerStatefulWidget {
 }
 
 class _SplashScreenState extends ConsumerState<SplashScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const String _posterAsset = 'assets/media/shotti_splash_poster.png';
   static const Duration _fallbackDuration = Duration(milliseconds: 2400);
   static const Duration _reducedHold = Duration(milliseconds: 650);
-  static const Duration _returningHold = Duration(milliseconds: 280);
   static const Duration _videoInitTimeout = Duration(milliseconds: 4500);
   static const Duration _destinationWarmTimeout = Duration(milliseconds: 400);
   static const Duration _firstFrameTimeout = Duration(milliseconds: 3500);
@@ -208,6 +207,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _fallbackRevealController =
         AnimationController(vsync: this, duration: _fallbackRevealDuration)
           ..addListener(_handleFallbackRevealTick)
@@ -217,6 +217,18 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             }
           });
     _preloadOnboardingState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_hasNavigated && !_isExiting) {
+      final controller = _videoController;
+      if (controller != null &&
+          controller.value.isInitialized &&
+          !controller.value.isPlaying) {
+        _beginFallbackReveal();
+      }
+    }
   }
 
   @override
@@ -296,24 +308,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   Future<void> _startSplashSequence() async {
-    // Wait briefly for persisted onboarding status so returning launches can
-    // skip the 3.2s video and land in <400ms.
-    if (_onboardingCompleted == null) {
-      await _destinationReadyCompleter.future.timeout(
-        _destinationWarmTimeout,
-        onTimeout: () {},
-      );
-      if (!mounted || _hasNavigated) return;
-    }
-
-    if (_onboardingCompleted == true) {
-      _videoFailed = true;
-      AppBootstrap.startDeferredServices();
-      _dispatchPrepareDestination();
-      _scheduleFallback(_returningHold);
-      return;
-    }
-
     final bool reduce = AppMotion.reduceMotion(context);
     if (reduce) {
       AppBootstrap.startDeferredServices();
@@ -376,6 +370,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     try {
       await controller.play();
       if (!mounted || _hasNavigated || _isExiting) return;
+      AppBootstrap.startDeferredServices();
 
       _lastReportedPosition = controller.value.position;
       _hasRenderedFirstFrame = _lastReportedPosition > Duration.zero;
@@ -656,6 +651,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _syncTicker?.dispose();
     _irisFrame.dispose();
     _fallbackRevealController.dispose();

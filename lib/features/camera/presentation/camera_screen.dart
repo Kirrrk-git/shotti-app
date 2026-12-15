@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import 'package:shotti_app/features/camera/domain/camera_state.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/camera_mode_bar.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/camera_viewfinder.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/focus_exposure_reticle.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/ghost_opacity_dock.dart';
@@ -22,8 +24,6 @@ import 'package:shotti_app/features/camera/presentation/widgets/in_camera_refere
 import 'package:shotti_app/features/camera/presentation/widgets/reference_shutter_deck.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/viewfinder_grid_overlay.dart';
 import 'package:shotti_app/features/pose_guidance/presentation/pose_guidance_controller.dart';
-import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
-import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
 import 'package:shotti_app/features/review/domain/photo_filter.dart';
 
 enum _ViewfinderDragMode { none, zoom, brightness }
@@ -66,6 +66,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   _ViewfinderDragMode _dragMode = _ViewfinderDragMode.none;
   double _pinchBaseZoom = 1.0;
   bool _isDraggingGuide = false;
+  double _lensFlipTurns = 0.0;
+  double? _lastViewfinderAspectRatio;
 
   CameraViewMode _viewModeFromOverlay(OverlayDisplayMode mode) =>
       switch (mode) {
@@ -82,7 +84,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     final initialState = ref.read(cameraControllerProvider);
     _viewMode = initialState.hasReference
         ? _viewModeFromOverlay(initialState.overlayTransform.displayMode)
-        : CameraViewMode.off;
+        : CameraViewMode.ghost;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -172,8 +174,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         notifier.setDisplayMode(OverlayDisplayMode.outline);
       case CameraViewMode.split:
         notifier.setDisplayMode(OverlayDisplayMode.split);
-      case CameraViewMode.off:
-        break;
     }
   }
 
@@ -271,7 +271,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       });
     }
 
-    final capturedPath = await notifier.takePicture();
+    final cameraState = ref.read(cameraControllerProvider);
+    final double? targetRatio =
+        _lastViewfinderAspectRatio ?? cameraState.resolvedPortraitAspectRatio;
+    final capturedPath = await notifier.takePicture(
+      targetAspectRatio: targetRatio,
+    );
     if (capturedPath != null && mounted) {
       context.push(
         '/review',
@@ -290,19 +295,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       final prevId = prev?.referenceImage?.id;
       final nextId = next.referenceImage?.id;
       if (next.hasReference && (!hadRef || prevId != nextId)) {
-        if (_viewMode == CameraViewMode.off) {
-          setState(() => _viewMode = CameraViewMode.ghost);
-          ref
-              .read(cameraControllerProvider.notifier)
-              .setDisplayMode(OverlayDisplayMode.ghost);
+        final mode = _viewModeFromOverlay(next.overlayTransform.displayMode);
+        if (_viewMode != mode) {
+          setState(() => _viewMode = mode);
         }
       } else if (hadRef && !next.hasReference) {
-        if (_viewMode != CameraViewMode.off ||
-            _isDraggingGuide ||
-            _isPeekingLive ||
-            _isGuideMoreExpanded) {
+        if (_isDraggingGuide || _isPeekingLive || _isGuideMoreExpanded) {
           setState(() {
-            _viewMode = CameraViewMode.off;
             _isDraggingGuide = false;
             _isPeekingLive = false;
             _isGuideMoreExpanded = false;
@@ -328,18 +327,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     final notifier = ref.read(cameraControllerProvider.notifier);
     final cameraService = ref.watch(cameraServiceProvider);
     final poseState = ref.watch(poseGuidanceControllerProvider);
-    final localPairs =
-        ref.watch(recreationsControllerProvider).value ??
-        const <RecreationPair>[];
-
-    String? latestGalleryPath = cameraState.lastCapturedPath;
-    if ((latestGalleryPath == null || latestGalleryPath.isEmpty) &&
-        localPairs.isNotEmpty) {
-      latestGalleryPath = localPairs.first.recreationImagePath;
-    }
-    if (latestGalleryPath == null || latestGalleryPath.isEmpty) {
-      latestGalleryPath = cameraState.recentGalleryPath;
-    }
 
     final showLiveOverlays =
         cameraState.isInitialized &&
@@ -348,8 +335,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
 
     final isLocked = cameraState.overlayTransform.isLocked;
     final isFlipped = cameraState.overlayTransform.isFlippedHorizontally;
-    final showGuideOverlay =
-        cameraState.hasReference && _viewMode != CameraViewMode.off;
+    final showGuideOverlay = cameraState.hasReference;
     final isGuideGesturesActive =
         showGuideOverlay && !isLocked && !_isPeekingLive;
 
@@ -366,273 +352,278 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         hoverColor: Colors.transparent,
         focusColor: Colors.transparent,
       ),
-      child: Scaffold(
-        backgroundColor: AppColors.cameraBackground,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            Column(
-              children: [
-                SizedBox(height: headerReservedHeight),
+      child: PopScope(
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) {
+            notifier.clearReference();
+          }
+        },
+        child: Scaffold(
+          backgroundColor: AppColors.darkroomCanvas,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              Column(
+                children: [
+                  SizedBox(height: headerReservedHeight),
 
-                // Center: Adaptive Rounded Viewfinder
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final maxW = constraints.maxWidth;
-                        final maxH = constraints.maxHeight;
-                        final targetRatio =
-                            cameraState.resolvedPortraitAspectRatio;
+                  // Center: Adaptive Rounded Viewfinder
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final maxW = constraints.maxWidth;
+                          final maxH = constraints.maxHeight;
+                          final geometry = ViewfinderFrameGeometry.resolve(
+                            availableSize: Size(maxW, maxH),
+                            aspectRatio: cameraState.aspectRatio,
+                            referenceAspectRatio:
+                                cameraState.referenceImage?.aspectRatio,
+                          );
+                          final frameW = geometry.frameSize.width;
+                          final frameH = geometry.frameSize.height;
 
-                        double frameW = maxW;
-                        double frameH = maxH;
-                        if (targetRatio != null && maxW > 0 && maxH > 0) {
-                          if (maxW / maxH > targetRatio) {
-                            frameH = maxH;
-                            frameW = maxH * targetRatio;
-                          } else {
-                            frameW = maxW;
-                            frameH = maxW / targetRatio;
+                          final hPad = ((maxW - frameW) / 2).clamp(0.0, maxW);
+                          final vMargin = (maxH - frameH).clamp(0.0, maxH);
+                          final topPad = vMargin / 2;
+                          final bottomPad = topPad;
+                          final duration = AppMotion.resolveDuration(
+                            context,
+                            AppMotion.transition,
+                          );
+                          final activeSize = Size(frameW, frameH);
+                          final activeRect = Offset.zero & activeSize;
+                          if (frameW > 0 && frameH > 0) {
+                            _lastViewfinderAspectRatio =
+                                geometry.frameAspectRatio;
                           }
-                        }
 
-                        final hPad = ((maxW - frameW) / 2).clamp(0.0, maxW);
-                        final vMargin = (maxH - frameH).clamp(0.0, maxH);
-                        final topPad = targetRatio == null ? 0.0 : vMargin / 2;
-                        final bottomPad = topPad;
-                        final duration = AppMotion.resolveDuration(
-                          context,
-                          AppMotion.transition,
-                        );
-                        final activeSize = Size(frameW, frameH);
-                        final activeRect = Offset.zero & activeSize;
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              AnimatedPositioned(
+                                duration: duration,
+                                curve: AppMotion.easeOutExpo,
+                                left: hPad,
+                                right: hPad,
+                                top: topPad,
+                                bottom: bottomPad,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(28),
+                                  child: Container(
+                                    color: Colors.black,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        // 1. Live Hardware Viewfinder (color-accurate)
+                                        CameraViewfinder(
+                                          controller: cameraService.controller,
+                                          isInitialized:
+                                              cameraState.isInitialized,
+                                          isLoading: cameraState.isLoading,
+                                          errorMessage:
+                                              cameraState.errorMessage,
+                                          onRetry: notifier.initialize,
+                                        ),
 
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            AnimatedPositioned(
-                              duration: duration,
-                              curve: AppMotion.easeOutExpo,
-                              left: hPad,
-                              right: hPad,
-                              top: topPad,
-                              bottom: bottomPad,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(24),
-                                child: Container(
-                                  color: Colors.black,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      // 1. Live Hardware Viewfinder (color-accurate)
-                                      CameraViewfinder(
-                                        controller: cameraService.controller,
-                                        isInitialized:
-                                            cameraState.isInitialized,
-                                        isLoading: cameraState.isLoading,
-                                        errorMessage: cameraState.errorMessage,
-                                        onRetry: notifier.initialize,
-                                      ),
-
-                                      // 1.5 Camera Gestures (Tap-to-focus, Pinch-to-zoom, Brightness)
-                                      // Active only when guide is absent, Off, Locked, or Peeking Live.
-                                      if (showLiveOverlays &&
-                                          !isGuideGesturesActive)
-                                        GestureDetector(
-                                          key: const Key(
-                                            'camera_viewfinder_gestures',
-                                          ),
-                                          behavior: HitTestBehavior.translucent,
-                                          onTapUp: (details) =>
-                                              _onViewfinderTapUp(
-                                                details,
-                                                activeSize,
-                                                activeRect,
-                                                notifier,
-                                              ),
-                                          onScaleStart: (details) {
-                                            if (details.pointerCount >= 2) {
-                                              notifier.cancelZoomAnimation();
-                                              _dragMode =
-                                                  _ViewfinderDragMode.zoom;
-                                              _pinchBaseZoom = notifier
-                                                  .liveZoomNotifier
-                                                  .value;
-                                            } else if (details.pointerCount ==
-                                                    1 &&
-                                                (_isFocusReticleVisible ||
-                                                    cameraState
-                                                        .isExposureLocked)) {
-                                              _dragMode = _ViewfinderDragMode
-                                                  .brightness;
-                                              _focusHideTimer?.cancel();
-                                              setState(() {
-                                                _isDraggingExposure = true;
-                                                _isFocusReticleVisible = true;
-                                              });
-                                            } else {
-                                              _dragMode =
-                                                  _ViewfinderDragMode.none;
-                                            }
-                                          },
-                                          onScaleUpdate: (details) {
-                                            if (details.pointerCount >= 2) {
-                                              if (_dragMode !=
-                                                  _ViewfinderDragMode.zoom) {
+                                        // 1.5 Camera Gestures (Tap-to-focus, Pinch-to-zoom, Brightness)
+                                        // Active only when guide is absent, Off, Locked, or Peeking Live.
+                                        if (showLiveOverlays &&
+                                            !isGuideGesturesActive)
+                                          GestureDetector(
+                                            key: const Key(
+                                              'camera_viewfinder_gestures',
+                                            ),
+                                            behavior:
+                                                HitTestBehavior.translucent,
+                                            onTapUp: (details) =>
+                                                _onViewfinderTapUp(
+                                                  details,
+                                                  activeSize,
+                                                  activeRect,
+                                                  notifier,
+                                                ),
+                                            onScaleStart: (details) {
+                                              if (details.pointerCount >= 2) {
                                                 notifier.cancelZoomAnimation();
                                                 _dragMode =
                                                     _ViewfinderDragMode.zoom;
                                                 _pinchBaseZoom = notifier
                                                     .liveZoomNotifier
                                                     .value;
+                                              } else if (details.pointerCount ==
+                                                      1 &&
+                                                  (_isFocusReticleVisible ||
+                                                      cameraState
+                                                          .isExposureLocked)) {
+                                                _dragMode = _ViewfinderDragMode
+                                                    .brightness;
+                                                _focusHideTimer?.cancel();
                                                 setState(() {
-                                                  _isDraggingExposure = false;
+                                                  _isDraggingExposure = true;
+                                                  _isFocusReticleVisible = true;
+                                                });
+                                              } else {
+                                                _dragMode =
+                                                    _ViewfinderDragMode.none;
+                                              }
+                                            },
+                                            onScaleUpdate: (details) {
+                                              if (details.pointerCount >= 2) {
+                                                if (_dragMode !=
+                                                    _ViewfinderDragMode.zoom) {
+                                                  notifier
+                                                      .cancelZoomAnimation();
+                                                  _dragMode =
+                                                      _ViewfinderDragMode.zoom;
+                                                  _pinchBaseZoom = notifier
+                                                      .liveZoomNotifier
+                                                      .value;
+                                                  setState(() {
+                                                    _isDraggingExposure = false;
+                                                  });
+                                                }
+                                                final curvedScale = math.pow(
+                                                  details.scale.clamp(0.2, 8.0),
+                                                  1.25,
+                                                );
+                                                notifier.setZoomLevel(
+                                                  _pinchBaseZoom * curvedScale,
+                                                  commitToState: false,
+                                                );
+                                              } else if (_dragMode ==
+                                                  _ViewfinderDragMode
+                                                      .brightness) {
+                                                _applyExposureDelta(
+                                                  -details.focalPointDelta.dy /
+                                                      220.0,
+                                                  notifier,
+                                                );
+                                              }
+                                            },
+                                            onScaleEnd: (_) {
+                                              if (_dragMode ==
+                                                  _ViewfinderDragMode
+                                                      .brightness) {
+                                                setState(
+                                                  () => _isDraggingExposure =
+                                                      false,
+                                                );
+                                                _scheduleFocusReticleFade();
+                                              } else if (_dragMode ==
+                                                  _ViewfinderDragMode.zoom) {
+                                                notifier.commitZoomState();
+                                              }
+                                              _dragMode =
+                                                  _ViewfinderDragMode.none;
+                                            },
+                                          ),
+
+                                        // 2. Ghost / Outline / Split Overlay Layer
+                                        if (showGuideOverlay)
+                                          GhostOverlayLayer(
+                                            key: ValueKey(
+                                              cameraState.referenceImage!.id,
+                                            ),
+                                            reference:
+                                                cameraState.referenceImage!,
+                                            transform:
+                                                cameraState.overlayTransform,
+                                            coverFill:
+                                                cameraState.aspectRatio ==
+                                                CameraAspectRatio.matchRef,
+                                            comparisonResult:
+                                                poseState.comparisonResult,
+                                            referencePose:
+                                                poseState.referencePose,
+                                            isPeekingLive: _isPeekingLive,
+                                            onOffsetDelta: (delta, size) =>
+                                                notifier.updateOffsetDelta(
+                                                  delta,
+                                                  size,
+                                                ),
+                                            onScaleChanged: (scale) =>
+                                                notifier.setScale(scale),
+                                            onDragActiveChanged: (isDragging) {
+                                              if (_isDraggingGuide !=
+                                                  isDragging) {
+                                                setState(() {
+                                                  _isDraggingGuide = isDragging;
                                                 });
                                               }
-                                              final curvedScale = math.pow(
-                                                details.scale.clamp(0.2, 8.0),
-                                                1.25,
-                                              );
-                                              notifier.setZoomLevel(
-                                                _pinchBaseZoom * curvedScale,
-                                                commitToState: false,
-                                              );
-                                            } else if (_dragMode ==
-                                                _ViewfinderDragMode
-                                                    .brightness) {
-                                              _applyExposureDelta(
-                                                -details.focalPointDelta.dy /
-                                                    220.0,
-                                                notifier,
-                                              );
-                                            }
-                                          },
-                                          onScaleEnd: (_) {
-                                            if (_dragMode ==
-                                                _ViewfinderDragMode
-                                                    .brightness) {
+                                            },
+                                          ),
+
+                                        // 3. Composition Grid overlay
+                                        if (showLiveOverlays &&
+                                            cameraState.isGridEnabled)
+                                          const IgnorePointer(
+                                            child: ViewfinderGridOverlay(),
+                                          ),
+
+                                        // 4. Tap-to-Focus reticle + brightness slider + top lock
+                                        if (showLiveOverlays &&
+                                            _focusPoint != null)
+                                          FocusExposureReticle(
+                                            viewportSize: Size(
+                                              frameW,
+                                              frameH.clamp(170.0, maxH),
+                                            ),
+                                            focalPoint: _focusPoint!,
+                                            exposureNormalized:
+                                                cameraState.exposureNormalized,
+                                            isExposureLocked:
+                                                cameraState.isExposureLocked,
+                                            showLockControl:
+                                                _hasAdjustedBrightness,
+                                            pulseId: _focusPulseId,
+                                            isVisible: _isFocusReticleVisible,
+                                            isActivelyDragging:
+                                                _isDraggingExposure,
+                                            onExposureDelta: (delta) =>
+                                                _applyExposureDelta(
+                                                  delta,
+                                                  notifier,
+                                                ),
+                                            onDragStateChanged: (dragging) {
                                               setState(
-                                                () =>
-                                                    _isDraggingExposure = false,
+                                                () => _isDraggingExposure =
+                                                    dragging,
                                               );
+                                              if (dragging) {
+                                                _focusHideTimer?.cancel();
+                                              } else {
+                                                _scheduleFocusReticleFade();
+                                              }
+                                            },
+                                            onToggleLock: () async {
+                                              await notifier
+                                                  .toggleExposureLock();
                                               _scheduleFocusReticleFade();
-                                            } else if (_dragMode ==
-                                                _ViewfinderDragMode.zoom) {
-                                              notifier.commitZoomState();
-                                            }
-                                            _dragMode =
-                                                _ViewfinderDragMode.none;
-                                          },
-                                        ),
-
-                                      // 2. Ghost / Outline / Split Overlay Layer
-                                      if (showGuideOverlay)
-                                        GhostOverlayLayer(
-                                          key: ValueKey(
-                                            cameraState.referenceImage!.id,
+                                            },
                                           ),
-                                          reference:
-                                              cameraState.referenceImage!,
-                                          transform:
-                                              cameraState.overlayTransform,
-                                          comparisonResult:
-                                              poseState.comparisonResult,
-                                          referencePose:
-                                              poseState.referencePose,
-                                          isPeekingLive: _isPeekingLive,
-                                          onOffsetDelta: (delta, size) =>
-                                              notifier.updateOffsetDelta(
-                                                delta,
-                                                size,
-                                              ),
-                                          onScaleChanged: (scale) =>
-                                              notifier.setScale(scale),
-                                          onDragActiveChanged: (isDragging) {
-                                            if (_isDraggingGuide !=
-                                                isDragging) {
-                                              setState(() {
-                                                _isDraggingGuide = isDragging;
-                                              });
-                                            }
-                                          },
-                                        ),
 
-                                      // 3. Composition Grid + subtle framing brackets inside frame
-                                      IgnorePointer(
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            if (showLiveOverlays &&
-                                                cameraState.isGridEnabled)
-                                              const ViewfinderGridOverlay(),
-                                            if (showLiveOverlays &&
-                                                (showGuideOverlay ||
-                                                    cameraState.isGridEnabled))
-                                              const CustomPaint(
-                                                painter:
-                                                    _ViewfinderBracketsPainter(),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-
-                                      // 4. Tap-to-Focus reticle + brightness slider + top lock
-                                      if (showLiveOverlays &&
-                                          _focusPoint != null)
-                                        FocusExposureReticle(
-                                          viewportSize: Size(
-                                            frameW,
-                                            frameH.clamp(170.0, maxH),
-                                          ),
-                                          focalPoint: _focusPoint!,
-                                          exposureNormalized:
-                                              cameraState.exposureNormalized,
-                                          isExposureLocked:
-                                              cameraState.isExposureLocked,
-                                          showLockControl:
-                                              _hasAdjustedBrightness,
-                                          pulseId: _focusPulseId,
-                                          isVisible: _isFocusReticleVisible,
-                                          isActivelyDragging:
-                                              _isDraggingExposure,
-                                          onExposureDelta: (delta) =>
-                                              _applyExposureDelta(
-                                                delta,
-                                                notifier,
-                                              ),
-                                          onDragStateChanged: (dragging) {
-                                            setState(
-                                              () => _isDraggingExposure =
-                                                  dragging,
-                                            );
-                                            if (dragging) {
-                                              _focusHideTimer?.cancel();
-                                            } else {
-                                              _scheduleFocusReticleFade();
-                                            }
-                                          },
-                                          onToggleLock: () async {
-                                            await notifier.toggleExposureLock();
-                                            _scheduleFocusReticleFade();
-                                          },
-                                        ),
-
-                                      // Top-left Compact Guide Controls (`Lock` + `⋯` expandable actions)
-                                      if (cameraState.hasReference)
-                                        Positioned(
-                                          top: 12,
-                                          left: 12,
-                                          child: ConstrainedBox(
-                                            constraints: BoxConstraints(
-                                              maxWidth: (frameW - 72).clamp(
-                                                120.0,
-                                                320.0,
+                                        // Tap-outside scrim to close the expanded vertical guide menu
+                                        if (cameraState.hasReference &&
+                                            _isGuideMoreExpanded)
+                                          Positioned.fill(
+                                            child: GestureDetector(
+                                              behavior:
+                                                  HitTestBehavior.translucent,
+                                              onTap: () => setState(
+                                                () => _isGuideMoreExpanded =
+                                                    false,
                                               ),
                                             ),
-                                            child: _CompactGuideControls(
-                                              isLocked: isLocked,
+                                          ),
+
+                                        // Top-left Sleek Vertical Expanding Guide Menu (`v` -> Mirror / Match frame / Reset / Clear)
+                                        if (cameraState.hasReference)
+                                          Positioned(
+                                            top: 10,
+                                            left: 10,
+                                            child: _VerticalGuideControls(
                                               isFlipped: isFlipped,
                                               isMatchRatio:
                                                   cameraState.aspectRatio ==
@@ -643,16 +634,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                                 setState(
                                                   () => _isGuideMoreExpanded =
                                                       !_isGuideMoreExpanded,
-                                                );
-                                              },
-                                              onToggleLock: () {
-                                                HapticFeedback.selectionClick();
-                                                notifier.toggleLock();
-                                                final willBeLocked = !isLocked;
-                                                _triggerStatusPill(
-                                                  willBeLocked
-                                                      ? 'Guide locked · Tap to focus'
-                                                      : 'Guide unlocked · Drag to fit',
                                                 );
                                               },
                                               onToggleFlip: () {
@@ -682,172 +663,177 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                               },
                                             ),
                                           ),
-                                        ),
 
-                                      // Minimal 1-line transient status pill (Lock / Reset only)
-                                      if (_statusMessage != null)
-                                        Positioned(
-                                          top: cameraState.hasReference
-                                              ? 62
-                                              : 14,
-                                          left: 56,
-                                          right: 56,
-                                          child: IgnorePointer(
-                                            child: Align(
-                                              alignment: Alignment.topCenter,
-                                              child: AnimatedOpacity(
-                                                opacity: _showStatusPill
-                                                    ? 1.0
-                                                    : 0.0,
-                                                duration:
-                                                    AppMotion.resolveDuration(
-                                                      context,
-                                                      AppMotion.state,
-                                                    ),
-                                                curve: AppMotion.easeOutExpo,
-                                                child: _MinimalStatusPill(
-                                                  message: _statusMessage!,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-
-                                      // Top-right single compact Zoom pill
-                                      Positioned(
-                                        top: 12,
-                                        right: 12,
-                                        child: _ViewfinderZoomCycleButton(
-                                          zoomListenable:
-                                              notifier.liveZoomNotifier,
-                                          onTap: () => _cycleZoomPreset(
-                                            cameraState,
-                                            notifier,
-                                          ),
-                                        ),
-                                      ),
-
-                                      // Quiet "+ Reference" prompt when no guide is active
-                                      if (!cameraState.hasReference &&
-                                          showLiveOverlays)
-                                        Positioned(
-                                          left: 0,
-                                          right: 0,
-                                          bottom: 18,
-                                          child: Center(
-                                            child: Semantics(
-                                              button: true,
-                                              label: 'Add reference to guide',
-                                              child: SpringPressable(
-                                                key: const Key(
-                                                  'camera_add_reference_pill',
-                                                ),
-                                                pressedScale: 0.95,
-                                                onTap: () =>
-                                                    InCameraReferenceTray.show(
-                                                      context,
-                                                    ),
-                                                child: Container(
-                                                  constraints:
-                                                      const BoxConstraints(
-                                                        minHeight: 48,
+                                        // Minimal 1-line transient status pill (Lock / Reset only)
+                                        if (_statusMessage != null)
+                                          Positioned(
+                                            top: cameraState.hasReference
+                                                ? 58
+                                                : 14,
+                                            left: 56,
+                                            right: 56,
+                                            child: IgnorePointer(
+                                              child: Align(
+                                                alignment: Alignment.topCenter,
+                                                child: AnimatedOpacity(
+                                                  opacity: _showStatusPill
+                                                      ? 1.0
+                                                      : 0.0,
+                                                  duration:
+                                                      AppMotion.resolveDuration(
+                                                        context,
+                                                        AppMotion.state,
                                                       ),
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 15,
-                                                        vertical: 8,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: AppColors
-                                                        .cameraSurfaceOverlay,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          999,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: AppColors
-                                                          .clayHighlight
-                                                          .withValues(
-                                                            alpha: 0.65,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  child: const Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Icon(
-                                                        Icons
-                                                            .add_photo_alternate_outlined,
-                                                        color: AppColors.blush,
-                                                        size: 16,
-                                                      ),
-                                                      SizedBox(width: 6),
-                                                      Text(
-                                                        'Add a reference guide',
-                                                        style: TextStyle(
-                                                          color: Colors.white,
-                                                          fontSize: 12.5,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                      ),
-                                                    ],
+                                                  curve: AppMotion.easeOutExpo,
+                                                  child: _MinimalStatusPill(
+                                                    message: _statusMessage!,
                                                   ),
                                                 ),
                                               ),
                                             ),
                                           ),
-                                        ),
 
-                                      // Guide Opacity Dock + Hold-to-Peek-Live in Ghost & Outline modes
-                                      if (showGuideOverlay &&
-                                          (_viewMode == CameraViewMode.ghost ||
-                                              _viewMode ==
-                                                  CameraViewMode.outline))
+                                        // Top-right Zoom pill + Lock button (when reference active)
                                         Positioned(
-                                          left: 0,
-                                          right: 0,
-                                          bottom: 50,
-                                          child: IgnorePointer(
-                                            ignoring: _isDraggingGuide,
-                                            child: AnimatedOpacity(
-                                              opacity: _isDraggingGuide
-                                                  ? 0.0
-                                                  : 1.0,
-                                              duration:
-                                                  AppMotion.resolveDuration(
-                                                    context,
-                                                    AppMotion.state,
+                                          top: 10,
+                                          right: 10,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              _ViewfinderZoomCycleButton(
+                                                zoomListenable:
+                                                    notifier.liveZoomNotifier,
+                                                onTap: () => _cycleZoomPreset(
+                                                  cameraState,
+                                                  notifier,
+                                                ),
+                                              ),
+                                              if (cameraState.hasReference) ...[
+                                                const SizedBox(height: 10),
+                                                _ViewfinderLockButton(
+                                                  key: const Key(
+                                                    'camera_lock_button',
                                                   ),
-                                              curve: AppMotion.easeOutExpo,
-                                              child: GhostOpacityDock(
-                                                transform: cameraState
-                                                    .overlayTransform,
-                                                isPeekingLive: _isPeekingLive,
-                                                onPeekLiveChanged: (peeking) {
-                                                  if (_isPeekingLive !=
-                                                      peeking) {
-                                                    setState(
-                                                      () => _isPeekingLive =
-                                                          peeking,
+                                                  isLocked: isLocked,
+                                                  onTap: () {
+                                                    HapticFeedback.selectionClick();
+                                                    notifier.toggleLock();
+                                                    final willBeLocked =
+                                                        !isLocked;
+                                                    _triggerStatusPill(
+                                                      willBeLocked
+                                                          ? 'Guide locked · Tap to focus'
+                                                          : 'Guide unlocked · Drag to fit',
                                                     );
-                                                  }
-                                                },
-                                                onOpacityChanged:
-                                                    notifier.setOpacity,
-                                              ),
-                                            ),
+                                                  },
+                                                ),
+                                              ],
+                                            ],
                                           ),
                                         ),
 
-                                      // Centered Guide Mode Rail (Ghost · Outline · Split · Off) — Active Reference Only
-                                      if (cameraState.hasReference)
-                                        Positioned(
-                                          left: 0,
-                                          right: 0,
-                                          bottom: 6,
-                                          child: Center(
+                                        // Quiet "+ Reference" prompt when no guide is active
+                                        if (!cameraState.hasReference &&
+                                            showLiveOverlays)
+                                          Positioned(
+                                            left: 0,
+                                            right: 0,
+                                            bottom: 18,
+                                            child: Center(
+                                              child: Semantics(
+                                                button: true,
+                                                label: 'Add reference to guide',
+                                                child: SpringPressable(
+                                                  key: const Key(
+                                                    'camera_add_reference_pill',
+                                                  ),
+                                                  pressedScale: 0.95,
+                                                  onTap: () =>
+                                                      InCameraReferenceTray.show(
+                                                        context,
+                                                      ),
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          vertical: 4,
+                                                        ),
+                                                    child: ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            999,
+                                                          ),
+                                                      child: BackdropFilter(
+                                                        filter:
+                                                            ui.ImageFilter.blur(
+                                                              sigmaX: 16,
+                                                              sigmaY: 16,
+                                                            ),
+                                                        child: Container(
+                                                          constraints:
+                                                              const BoxConstraints(
+                                                                minHeight: 40,
+                                                              ),
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 15,
+                                                                vertical: 9,
+                                                              ),
+                                                          decoration: BoxDecoration(
+                                                            color: AppColors
+                                                                .darkroomScrim,
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  999,
+                                                                ),
+                                                          ),
+                                                          child: const Row(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            children: [
+                                                              CameraSoftIcon(
+                                                                type: CameraSoftIconType
+                                                                    .guideStack,
+                                                                color: Colors
+                                                                    .white,
+                                                                size: 16,
+                                                              ),
+                                                              SizedBox(
+                                                                width: 7,
+                                                              ),
+                                                              Text(
+                                                                'Add reference',
+                                                                style: TextStyle(
+                                                                  color: Colors
+                                                                      .white,
+                                                                  fontSize:
+                                                                      12.5,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+
+                                        // Guide Opacity Dock + Hold-to-Peek-Live in Ghost & Outline modes
+                                        if (showGuideOverlay &&
+                                            (_viewMode ==
+                                                    CameraViewMode.ghost ||
+                                                _viewMode ==
+                                                    CameraViewMode.outline))
+                                          Positioned(
+                                            left: 0,
+                                            right: 0,
+                                            bottom: 50,
                                             child: IgnorePointer(
                                               ignoring: _isDraggingGuide,
                                               child: AnimatedOpacity(
@@ -860,277 +846,295 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                                       AppMotion.state,
                                                     ),
                                                 curve: AppMotion.easeOutExpo,
-                                                child: CameraModeBar(
-                                                  activeMode: _viewMode,
-                                                  onModeChanged: (mode) =>
-                                                      _onModeRailChanged(
-                                                        mode,
-                                                        notifier,
-                                                      ),
+                                                child: GhostOpacityDock(
+                                                  transform: cameraState
+                                                      .overlayTransform,
+                                                  isPeekingLive: _isPeekingLive,
+                                                  onPeekLiveChanged: (peeking) {
+                                                    if (_isPeekingLive !=
+                                                        peeking) {
+                                                      setState(
+                                                        () => _isPeekingLive =
+                                                            peeking,
+                                                      );
+                                                    }
+                                                  },
+                                                  onOpacityChanged:
+                                                      notifier.setOpacity,
                                                 ),
                                               ),
                                             ),
                                           ),
-                                        ),
 
-                                      // Timer Countdown Overlay
-                                      if (_countdownRemaining != null)
-                                        Container(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.32,
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                '$_countdownRemaining',
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 78,
-                                                  fontWeight: FontWeight.w800,
-                                                  fontFeatures: AppTypography
-                                                      .tabularFigures,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 14,
-                                                      vertical: 6,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.black
-                                                      .withValues(alpha: 0.65),
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        AppTheme.radiusFull,
+                                        // Centered Guide Mode Rail (Ghost · Outline · Split) — Active Reference Only
+                                        if (cameraState.hasReference)
+                                          Positioned(
+                                            left: 0,
+                                            right: 0,
+                                            bottom: 6,
+                                            child: Center(
+                                              child: IgnorePointer(
+                                                ignoring: _isDraggingGuide,
+                                                child: AnimatedOpacity(
+                                                  opacity: _isDraggingGuide
+                                                      ? 0.0
+                                                      : 1.0,
+                                                  duration:
+                                                      AppMotion.resolveDuration(
+                                                        context,
+                                                        AppMotion.state,
                                                       ),
-                                                ),
-                                                child: const Text(
-                                                  'Tap shutter to cancel',
-                                                  style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w600,
+                                                  curve: AppMotion.easeOutExpo,
+                                                  child: CameraModeBar(
+                                                    activeMode: _viewMode,
+                                                    onModeChanged: (mode) =>
+                                                        _onModeRailChanged(
+                                                          mode,
+                                                          notifier,
+                                                        ),
                                                   ),
                                                 ),
                                               ),
-                                            ],
+                                            ),
                                           ),
-                                        ),
 
-                                      // Crisp Shutter Blink
-                                      IgnorePointer(
-                                        child: AnimatedOpacity(
-                                          opacity: _showShutterBlink
-                                              ? 0.65
-                                              : 0.0,
-                                          duration: const Duration(
-                                            milliseconds: 90,
+                                        // Timer Countdown Overlay
+                                        if (_countdownRemaining != null)
+                                          Container(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.32,
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  '$_countdownRemaining',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 78,
+                                                    fontWeight: FontWeight.w800,
+                                                    fontFeatures: AppTypography
+                                                        .tabularFigures,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 8),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 14,
+                                                        vertical: 6,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                          alpha: 0.65,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          AppTheme.radiusFull,
+                                                        ),
+                                                  ),
+                                                  child: const Text(
+                                                    'Tap shutter to cancel',
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                          child: Container(color: Colors.white),
+
+                                        // Crisp Shutter Blink
+                                        IgnorePointer(
+                                          child: AnimatedOpacity(
+                                            opacity: _showShutterBlink
+                                                ? 0.65
+                                                : 0.0,
+                                            duration: const Duration(
+                                              milliseconds: 90,
+                                            ),
+                                            child: Container(
+                                              color: Colors.white,
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ),
-                ),
 
-                // Bottom Purpose-Built Reference Shutter Deck
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
-                    child: ReferenceShutterDeck(
-                      reference: cameraState.referenceImage,
-                      lastTakePath: latestGalleryPath,
-                      isInitialized: cameraState.isInitialized,
-                      isCapturing: cameraState.isCapturing,
-                      countdownRemaining: _countdownRemaining,
-                      hasActiveGuide: showGuideOverlay,
-                      onOpenReferenceTray: () =>
-                          InCameraReferenceTray.show(context),
-                      onCapturePressed: _onShutterPressed,
-                      onOpenLastTake:
-                          latestGalleryPath == null || latestGalleryPath.isEmpty
-                          ? null
-                          : () {
-                              context.push(
-                                '/review',
-                                extra: <String, Object?>{
-                                  'path': latestGalleryPath!,
-                                  'filter': PhotoFilterPreset.original,
-                                  'isUnsavedCapture': false,
-                                },
-                              );
-                            },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            // Scrim to dismiss optical tools panel when tapping outside
-            if (_showToolsPanel)
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: () => setState(() => _showToolsPanel = false),
-                ),
-              ),
-
-            // Collapsible Floating Optical Tools Panel (Timer · Grid)
-            if (_showToolsPanel)
-              Positioned(
-                top: headerReservedHeight + 4,
-                right: 12,
-                child: Container(
-                  key: const Key('camera_tools_panel'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.cameraSurfaceOverlay,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _TimerInstrumentButton(
-                        key: const Key('camera_timer_button'),
-                        timerSeconds: cameraState.timerSeconds,
-                        onTap: () {
+                  // Bottom Purpose-Built Reference Shutter Deck
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
+                      child: ReferenceShutterDeck(
+                        reference: cameraState.referenceImage,
+                        isInitialized: cameraState.isInitialized,
+                        isCapturing: cameraState.isCapturing,
+                        countdownRemaining: _countdownRemaining,
+                        hasActiveGuide: showGuideOverlay,
+                        lensFlipTurns: _lensFlipTurns,
+                        onOpenReferenceTray: () =>
+                            InCameraReferenceTray.show(context),
+                        onCapturePressed: _onShutterPressed,
+                        onSwitchCamera: () {
                           HapticFeedback.selectionClick();
-                          notifier.cycleTimer();
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                      _HeaderCircleButton(
-                        key: const Key('camera_grid_button'),
-                        icon: Icons.grid_3x3_rounded,
-                        iconColor: cameraState.isGridEnabled
-                            ? AppColors.studioMint
-                            : Colors.white,
-                        isActive: cameraState.isGridEnabled,
-                        activeColor: AppColors.studioMint,
-                        semanticLabel: 'Toggle composition grid',
-                        tooltip: cameraState.isGridEnabled
-                            ? 'Grid on'
-                            : 'Grid off',
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          notifier.toggleGrid();
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-            // Top Optical Instrument Bar (5 non-scrolling controls: Back · Ratio · Flash · Tools · Switch Lens)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-                  child: Row(
-                    children: [
-                      _HeaderCircleButton(
-                        key: const Key('camera_back_button'),
-                        icon: Icons.chevron_left_rounded,
-                        iconWidget: const Icon(
-                          Icons.chevron_left_rounded,
-                          size: 26,
-                          color: Colors.white,
-                        ),
-                        semanticLabel: 'Go back',
-                        tooltip: 'Back',
-                        onTap: () {
-                          _cancelCountdown();
-                          _dismissStatusPill();
-                          if (context.canPop()) {
-                            context.pop();
-                          } else {
-                            context.go('/studio');
-                          }
-                        },
-                      ),
-                      const Spacer(),
-                      _RatioInstrumentPill(
-                        key: const Key('camera_ratio_button'),
-                        label: cameraState.aspectRatio.label,
-                        isHighlighted:
-                            cameraState.aspectRatio != CameraAspectRatio.full,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          notifier.cycleAspectRatio();
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _HeaderCircleButton(
-                        key: const Key('camera_flash_button'),
-                        icon: cameraState.isFlashOn
-                            ? Icons.flash_on_rounded
-                            : Icons.flash_off_rounded,
-                        iconColor: cameraState.isFlashOn
-                            ? AppColors.sunbeam
-                            : Colors.white,
-                        isActive: cameraState.isFlashOn,
-                        activeColor: AppColors.sunbeam,
-                        semanticLabel: 'Toggle camera flash',
-                        tooltip: cameraState.isFlashOn
-                            ? 'Flash on'
-                            : 'Flash off',
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          notifier.toggleFlash();
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _ToolsInstrumentButton(
-                        key: const Key('camera_tools_button'),
-                        isOpen: _showToolsPanel,
-                        timerSeconds: cameraState.timerSeconds,
-                        hasActiveTools: hasActiveOpticalTool,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _showToolsPanel = !_showToolsPanel);
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _HeaderCircleButton(
-                        key: const Key('camera_switch_lens_button'),
-                        icon: Icons.sync_rounded,
-                        semanticLabel: 'Switch camera lens',
-                        tooltip: 'Switch camera lens',
-                        onTap: () {
-                          HapticFeedback.selectionClick();
+                          setState(() => _lensFlipTurns += 0.5);
                           notifier.switchCamera();
                         },
                       ),
-                    ],
+                    ),
+                  ),
+                ],
+              ),
+
+              // Scrim to dismiss optical tools panel when tapping outside
+              if (_showToolsPanel)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => setState(() => _showToolsPanel = false),
+                  ),
+                ),
+
+              // Collapsible Floating Optical Tools Panel (Timer · Grid)
+              if (_showToolsPanel)
+                Positioned(
+                  top: headerReservedHeight + 4,
+                  right: 12,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                      child: Container(
+                        key: const Key('camera_tools_panel'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.darkroomScrim,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _TimerInstrumentButton(
+                              key: const Key('camera_timer_button'),
+                              timerSeconds: cameraState.timerSeconds,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                notifier.cycleTimer();
+                              },
+                            ),
+                            const SizedBox(width: 4),
+                            _GridInstrumentButton(
+                              key: const Key('camera_grid_button'),
+                              isActive: cameraState.isGridEnabled,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                notifier.toggleGrid();
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // Top Optical Instrument Bar (4 bare floating controls: Back · Ratio · Flash · Tools)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                    child: Row(
+                      children: [
+                        _BareOpticalIconButton(
+                          key: const Key('camera_back_button'),
+                          iconType: CameraSoftIconType.back,
+                          iconSize: 24,
+                          semanticLabel: 'Go back',
+                          tooltip: 'Back',
+                          onTap: () {
+                            _cancelCountdown();
+                            _dismissStatusPill();
+                            notifier.clearReference();
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go('/studio');
+                            }
+                          },
+                        ),
+                        const Spacer(),
+                        _RatioInstrumentPill(
+                          key: const Key('camera_ratio_button'),
+                          label: cameraState.aspectRatio.label,
+                          isHighlighted:
+                              cameraState.aspectRatio != CameraAspectRatio.full,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            notifier.cycleAspectRatio();
+                          },
+                        ),
+                        const SizedBox(width: 4),
+                        _BareOpticalIconButton(
+                          key: const Key('camera_flash_button'),
+                          iconType: cameraState.isFlashOn
+                              ? CameraSoftIconType.flashOn
+                              : CameraSoftIconType.flashOff,
+                          iconSize: 20,
+                          iconColor: cameraState.isFlashOn
+                              ? AppColors.darkroomGold
+                              : Colors.white,
+                          isActive: cameraState.isFlashOn,
+                          showActiveDot: cameraState.isFlashOn,
+                          activeDotColor: AppColors.darkroomGold,
+                          semanticLabel: 'Toggle camera flash',
+                          tooltip: cameraState.isFlashOn
+                              ? 'Flash on'
+                              : 'Flash off',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            notifier.toggleFlash();
+                          },
+                        ),
+                        const SizedBox(width: 4),
+                        _ToolsInstrumentButton(
+                          key: const Key('camera_tools_button'),
+                          isOpen: _showToolsPanel,
+                          timerSeconds: cameraState.timerSeconds,
+                          hasActiveTools: hasActiveOpticalTool,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _showToolsPanel = !_showToolsPanel);
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1144,53 +1148,51 @@ class _MinimalStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.cameraSurfaceOverlay,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.14),
-          width: 0.8,
-        ),
-      ),
-      child: Text(
-        message,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppColors.darkroomScrim,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            message,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Top-left compact guide controls:
-/// Always visible: `Lock` / `Locked` + `⋯` expand toggle.
-/// Expanded: `Mirror`, `Match`, `Reset`, and `Clear`.
-class _CompactGuideControls extends StatelessWidget {
-  const _CompactGuideControls({
-    required this.isLocked,
+/// Top-left guide controls: an instant `40x40` Clear (`X`) circle above
+/// a matching down-chevron trigger (`48x48` thumb targets) that reveals
+/// spaced floating action circles (`Mirror`, `Match frame`, `Reset`).
+class _VerticalGuideControls extends StatelessWidget {
+  const _VerticalGuideControls({
     required this.isFlipped,
     required this.isMatchRatio,
     required this.isExpanded,
     required this.onToggleExpanded,
-    required this.onToggleLock,
     required this.onToggleFlip,
     required this.onMatchRatio,
     required this.onReset,
     required this.onClear,
   });
 
-  final bool isLocked;
   final bool isFlipped;
   final bool isMatchRatio;
   final bool isExpanded;
   final VoidCallback onToggleExpanded;
-  final VoidCallback onToggleLock;
   final VoidCallback onToggleFlip;
   final VoidCallback onMatchRatio;
   final VoidCallback onReset;
@@ -1198,199 +1200,278 @@ class _CompactGuideControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      key: const Key('camera_guide_strip'),
-      constraints: const BoxConstraints(minHeight: 40),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppColors.cameraSurfaceOverlay,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: isLocked
-              ? AppColors.sunbeam.withValues(alpha: 0.55)
-              : Colors.white.withValues(alpha: 0.14),
-          width: 0.8,
-        ),
-      ),
-      child: Wrap(
-        spacing: 2,
-        runSpacing: 2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          _GuideStripButton(
-            key: const Key('camera_lock_button'),
-            icon: isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
-            label: isLocked ? 'Locked' : 'Lock',
-            isSelected: isLocked,
-            accent: AppColors.sunbeam,
-            tooltip: isLocked ? 'Unlock guide' : 'Lock guide',
-            onTap: onToggleLock,
-          ),
-          _GuideMoreButton(
-            key: const Key('camera_guide_more_button'),
-            isExpanded: isExpanded,
-            onTap: onToggleExpanded,
-          ),
-          if (isExpanded) ...[
-            _GuideStripButton(
-              key: const Key('camera_flip_guide_button'),
-              icon: Icons.swap_horiz_rounded,
-              label: 'Mirror',
-              isSelected: isFlipped,
-              accent: AppColors.clayHighlight,
-              tooltip: 'Mirror guide',
-              onTap: onToggleFlip,
-            ),
-            _GuideStripButton(
-              key: const Key('camera_match_ratio_button'),
-              icon: Icons.aspect_ratio_rounded,
-              label: 'Match',
-              isSelected: isMatchRatio,
-              accent: AppColors.studioMint,
-              tooltip: 'Match reference aspect ratio',
-              onTap: onMatchRatio,
-            ),
-            _GuideStripButton(
-              key: const Key('camera_reset_button'),
-              icon: Icons.restart_alt_rounded,
-              label: 'Reset',
-              isSelected: false,
-              accent: Colors.white,
-              tooltip: 'Reset guide geometry',
-              onTap: onReset,
-            ),
-            _GuideStripButton(
-              key: const Key('camera_remove_guide_pill_button'),
-              icon: Icons.close_rounded,
-              label: 'Clear',
-              isSelected: false,
-              accent: Colors.white,
-              tooltip: 'Remove reference guide',
-              onTap: onClear,
-            ),
-          ],
-        ],
-      ),
+    final duration = AppMotion.resolveDuration(
+      context,
+      const Duration(milliseconds: 240),
     );
-  }
-}
-
-class _GuideMoreButton extends StatelessWidget {
-  const _GuideMoreButton({
-    super.key,
-    required this.isExpanded,
-    required this.onTap,
-  });
-
-  final bool isExpanded;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = isExpanded
-        ? AppColors.clayHighlight
-        : Colors.white.withValues(alpha: 0.90);
-    return Semantics(
-      button: true,
-      toggled: isExpanded,
-      label: isExpanded ? 'Collapse guide actions' : 'More guide actions',
-      child: Tooltip(
-        message: isExpanded ? 'Fewer guide tools' : 'More guide tools',
-        child: Material(
-          type: MaterialType.transparency,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
+    return Column(
+      key: const Key('camera_guide_strip'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          button: true,
+          label: 'Remove reference guide',
+          child: SpringPressable(
+            key: const Key('camera_remove_guide_pill_button'),
+            pressedScale: 0.90,
+            onTap: onClear,
             child: SizedBox(
               width: 48,
               height: 48,
               child: Center(
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: isExpanded
-                      ? BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.clayHighlight.withValues(
-                            alpha: 0.18,
-                          ),
-                        )
-                      : null,
-                  alignment: Alignment.center,
-                  child: Icon(Icons.more_horiz_rounded, size: 18, color: fg),
+                child: ClipOval(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.darkroomScrim,
+                      ),
+                      alignment: Alignment.center,
+                      child: const CameraSoftIcon(
+                        type: CameraSoftIconType.close,
+                        size: 17,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        Semantics(
+          button: true,
+          toggled: isExpanded,
+          label: isExpanded ? 'Collapse guide tools' : 'Expand guide tools',
+          child: SpringPressable(
+            key: const Key('camera_guide_more_button'),
+            pressedScale: 0.90,
+            onTap: onToggleExpanded,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: ClipOval(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                    child: AnimatedContainer(
+                      duration: duration,
+                      curve: AppMotion.easeOutExpo,
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.darkroomScrim,
+                      ),
+                      alignment: Alignment.center,
+                      child: AnimatedRotation(
+                        turns: isExpanded ? 0.5 : 0.0,
+                        duration: duration,
+                        curve: AppMotion.easeOutExpo,
+                        child: const CameraSoftIcon(
+                          type: CameraSoftIconType.chevronDown,
+                          size: 17,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: duration,
+          curve: AppMotion.easeOutExpo,
+          alignment: Alignment.topLeft,
+          child: AnimatedOpacity(
+            duration: duration,
+            curve: AppMotion.easeOutExpo,
+            opacity: isExpanded ? 1.0 : 0.0,
+            child: isExpanded
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 8),
+                      _GuideMenuRow(
+                        key: const Key('camera_flip_guide_button'),
+                        iconType: CameraSoftIconType.mirror,
+                        label: 'Mirror',
+                        tooltip: 'Mirror guide',
+                        isSelected: isFlipped,
+                        onTap: onToggleFlip,
+                      ),
+                      const SizedBox(height: 8),
+                      _GuideMenuRow(
+                        key: const Key('camera_match_ratio_button'),
+                        iconType: CameraSoftIconType.matchFrame,
+                        label: 'Match frame',
+                        tooltip: 'Match reference aspect ratio',
+                        isSelected: isMatchRatio,
+                        onTap: onMatchRatio,
+                      ),
+                      const SizedBox(height: 8),
+                      _GuideMenuRow(
+                        key: const Key('camera_reset_button'),
+                        iconType: CameraSoftIconType.reset,
+                        label: 'Reset',
+                        tooltip: 'Reset guide geometry',
+                        onTap: onReset,
+                      ),
+                    ],
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GuideMenuRow extends StatelessWidget {
+  const _GuideMenuRow({
+    super.key,
+    required this.iconType,
+    required this.label,
+    required this.tooltip,
+    required this.onTap,
+    this.isSelected = false,
+  });
+
+  final CameraSoftIconType iconType;
+  final String label;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool isSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = AppMotion.resolveDuration(context, AppMotion.state);
+    return Semantics(
+      button: true,
+      toggled: isSelected,
+      label: tooltip,
+      child: SpringPressable(
+        pressedScale: 0.92,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: ClipOval(
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                      child: AnimatedContainer(
+                        duration: duration,
+                        curve: AppMotion.easeOutExpo,
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isSelected
+                              ? AppColors.darkroomPorcelain
+                              : AppColors.darkroomScrim,
+                        ),
+                        alignment: Alignment.center,
+                        child: CameraSoftIcon(
+                          type: iconType,
+                          size: 18,
+                          strokeWidth: 1.85,
+                          color: isSelected
+                              ? AppColors.darkroomCanvas
+                              : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: isSelected
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.90),
+                  fontSize: 11.5,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                  letterSpacing: 0.1,
+                  shadows: const [
+                    Shadow(color: Colors.black87, blurRadius: 8),
+                    Shadow(color: Colors.black54, blurRadius: 2),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-class _GuideStripButton extends StatelessWidget {
-  const _GuideStripButton({
+class _ViewfinderLockButton extends StatelessWidget {
+  const _ViewfinderLockButton({
     super.key,
-    required this.icon,
-    required this.label,
-    required this.isSelected,
-    required this.accent,
-    required this.tooltip,
+    required this.isLocked,
     required this.onTap,
   });
 
-  final IconData icon;
-  final String label;
-  final bool isSelected;
-  final Color accent;
-  final String tooltip;
+  final bool isLocked;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final fg = isSelected ? accent : Colors.white.withValues(alpha: 0.90);
+    final duration = AppMotion.resolveDuration(context, AppMotion.state);
     return Semantics(
       button: true,
-      toggled: isSelected,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(999),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(999),
-            onTap: onTap,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: isSelected
-                  ? BoxDecoration(
-                      color: accent.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(999),
-                    )
-                  : null,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 15, color: fg),
-                  const SizedBox(width: 4),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 11.5,
-                      fontWeight: isSelected
-                          ? FontWeight.w700
-                          : FontWeight.w600,
-                    ),
+      toggled: isLocked,
+      label: isLocked ? 'Unlock guide' : 'Lock guide',
+      child: SpringPressable(
+        pressedScale: 0.90,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: ClipOval(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                child: AnimatedContainer(
+                  duration: duration,
+                  curve: AppMotion.easeOutExpo,
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isLocked
+                        ? AppColors.darkroomPorcelain
+                        : AppColors.darkroomScrim,
                   ),
-                ],
+                  alignment: Alignment.center,
+                  child: CameraSoftIcon(
+                    type: isLocked
+                        ? CameraSoftIconType.lock
+                        : CameraSoftIconType.unlock,
+                    size: isLocked ? 16 : 17,
+                    color: isLocked ? AppColors.darkroomCanvas : Colors.white,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1416,87 +1497,74 @@ class _ToolsInstrumentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool highlight = isOpen || hasActiveTools;
     return Semantics(
       button: true,
       toggled: isOpen,
       label: 'Optical tools: timer and grid',
-      child: Tooltip(
-        message: 'Optical tools',
-        child: Material(
-          type: MaterialType.transparency,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Stack(
+      child: SpringPressable(
+        pressedScale: 0.90,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              AnimatedContainer(
+                duration: AppMotion.resolveDuration(context, AppMotion.state),
+                curve: AppMotion.easeOutExpo,
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isOpen
+                      ? AppColors.darkroomPorcelain
+                      : Colors.transparent,
+                ),
                 alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isOpen
-                          ? AppColors.clayHighlight.withValues(alpha: 0.24)
-                          : (hasActiveTools
-                                ? AppColors.studioMint.withValues(alpha: 0.20)
-                                : Colors.white.withValues(alpha: 0.14)),
+                child: CameraSoftIcon(
+                  type: CameraSoftIconType.tools,
+                  size: 20,
+                  color: isOpen ? AppColors.darkroomCanvas : Colors.white,
+                ),
+              ),
+              if (!isOpen && timerSeconds > 0)
+                Positioned(
+                  top: 5,
+                  right: 3,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
                     ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.tune_rounded,
-                      size: 20,
-                      color: highlight
-                          ? (isOpen
-                                ? AppColors.clayHighlight
-                                : AppColors.studioMint)
-                          : Colors.white,
+                    decoration: BoxDecoration(
+                      color: AppColors.darkroomPorcelain,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${timerSeconds}s',
+                      style: AppTypography.monoTelemetry(
+                        color: AppColors.darkroomCanvas,
+                        fontSize: 9.0,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
-                  if (timerSeconds > 0)
-                    Positioned(
-                      top: 3,
-                      right: 2,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.clayHighlight,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${timerSeconds}s',
-                          style: AppTypography.monoTelemetry(
-                            color: AppColors.cameraBackground,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (hasActiveTools)
-                    Positioned(
-                      top: 4,
-                      right: 4,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.studioMint,
-                        ),
-                      ),
+                )
+              else if (!isOpen && hasActiveTools)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.darkroomPorcelain,
                     ),
-                ],
-              ),
-            ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -1518,45 +1586,40 @@ class _RatioInstrumentPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = isHighlighted ? AppColors.studioMint : Colors.white;
+    final Color fg = isHighlighted
+        ? AppColors.darkroomCanvas
+        : Colors.white.withValues(alpha: 0.78);
     return Semantics(
       button: true,
       label: 'Frame aspect ratio $label, tap to cycle',
-      child: Tooltip(
-        message: 'Frame ratio ($label)',
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(999),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(999),
-            onTap: onTap,
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              alignment: Alignment.center,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 38),
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  color: isHighlighted
-                      ? AppColors.studioMint.withValues(alpha: 0.22)
-                      : Colors.white.withValues(alpha: 0.14),
-                ),
-                alignment: Alignment.center,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: AppTypography.monoTelemetry(
-                      color: fg,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+      child: SpringPressable(
+        pressedScale: 0.92,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          alignment: Alignment.center,
+          child: AnimatedContainer(
+            duration: AppMotion.resolveDuration(context, AppMotion.state),
+            curve: AppMotion.easeOutExpo,
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 30),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: isHighlighted
+                  ? AppColors.darkroomPorcelain
+                  : Colors.transparent,
+            ),
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: AppTypography.monoTelemetry(
+                  color: fg,
+                  fontSize: 12.0,
+                  fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
             ),
@@ -1585,47 +1648,92 @@ class _TimerInstrumentButton extends StatelessWidget {
       label: isActive
           ? 'Self-timer $timerSeconds seconds, tap to cycle'
           : 'Self-timer off, tap to cycle',
-      child: Tooltip(
-        message: isActive ? 'Timer (${timerSeconds}s)' : 'Timer off',
-        child: Material(
-          type: MaterialType.transparency,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isActive
-                        ? AppColors.clayHighlight.withValues(alpha: 0.24)
-                        : Colors.white.withValues(alpha: 0.14),
-                  ),
-                  alignment: Alignment.center,
-                  child: isActive
-                      ? FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${timerSeconds}s',
-                            style: AppTypography.monoTelemetry(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        )
-                      : const Icon(
-                          Icons.timer_outlined,
-                          size: 20,
-                          color: Colors.white,
+      child: SpringPressable(
+        pressedScale: 0.90,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: AnimatedContainer(
+              duration: AppMotion.resolveDuration(context, AppMotion.state),
+              curve: AppMotion.easeOutExpo,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              height: 36,
+              padding: EdgeInsets.symmetric(horizontal: isActive ? 10 : 0),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: isActive
+                    ? AppColors.darkroomPorcelain
+                    : Colors.transparent,
+              ),
+              alignment: Alignment.center,
+              child: isActive
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${timerSeconds}s',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: AppTypography.monoTelemetry(
+                          color: AppColors.darkroomCanvas,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
                         ),
-                ),
+                      ),
+                    )
+                  : const CameraSoftIcon(
+                      type: CameraSoftIconType.timer,
+                      size: 20,
+                      color: Colors.white,
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GridInstrumentButton extends StatelessWidget {
+  const _GridInstrumentButton({
+    super.key,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  final bool isActive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      toggled: isActive,
+      label: 'Toggle composition grid',
+      child: SpringPressable(
+        pressedScale: 0.90,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: AnimatedContainer(
+              duration: AppMotion.resolveDuration(context, AppMotion.state),
+              curve: AppMotion.easeOutExpo,
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isActive
+                    ? AppColors.darkroomPorcelain
+                    : Colors.transparent,
+              ),
+              alignment: Alignment.center,
+              child: CameraSoftIcon(
+                type: CameraSoftIconType.grid,
+                size: 20,
+                color: isActive ? AppColors.darkroomCanvas : Colors.white,
               ),
             ),
           ),
@@ -1635,75 +1743,78 @@ class _TimerInstrumentButton extends StatelessWidget {
   }
 }
 
-/// Top header circular button matching the dark camera header instrumentation.
-class _HeaderCircleButton extends StatelessWidget {
-  const _HeaderCircleButton({
+/// Bare floating optical icon button with generous `48x48` hit target and
+/// zero enclosing circles or borders.
+class _BareOpticalIconButton extends StatelessWidget {
+  const _BareOpticalIconButton({
     super.key,
-    required this.icon,
+    required this.iconType,
     required this.semanticLabel,
     required this.onTap,
-    this.iconWidget,
+    this.iconSize = 21,
     this.tooltip,
     this.isActive = false,
     this.iconColor = Colors.white,
-    this.activeColor = Colors.white,
+    this.showActiveDot = false,
+    this.activeDotColor = AppColors.darkroomPorcelain,
   });
 
-  final IconData icon;
-  final Widget? iconWidget;
+  final CameraSoftIconType iconType;
+  final double iconSize;
   final String semanticLabel;
   final VoidCallback onTap;
   final String? tooltip;
   final bool isActive;
   final Color iconColor;
-  final Color activeColor;
+  final bool showActiveDot;
+  final Color activeDotColor;
 
   @override
   Widget build(BuildContext context) {
+    final Widget iconWidget = CameraSoftIcon(
+      type: iconType,
+      size: iconSize,
+      color: iconColor,
+    );
+
     final child = Semantics(
       button: true,
       toggled: isActive,
       label: semanticLabel,
-      child: Material(
-        type: MaterialType.transparency,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          hoverColor: Colors.transparent,
-          highlightColor: Colors.transparent,
-          splashColor: Colors.white.withValues(alpha: 0.16),
-          onTap: onTap,
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Center(
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isActive
-                      ? activeColor.withValues(alpha: 0.22)
-                      : Colors.white.withValues(alpha: 0.14),
+      child: SpringPressable(
+        pressedScale: 0.90,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              iconWidget,
+              if (showActiveDot)
+                Positioned(
+                  bottom: 7,
+                  child: Container(
+                    width: 3.5,
+                    height: 3.5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: activeDotColor,
+                    ),
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: iconWidget ?? Icon(icon, size: 20, color: iconColor),
-              ),
-            ),
+            ],
           ),
         ),
       ),
     );
 
-    if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: child);
-    }
     return child;
   }
 }
 
-/// Circular zoom cycler (`1x` -> `2x` -> `4x` -> `1x`).
+/// Borderless frosted circular zoom cycler (`1x` -> `2x` -> `4x` -> `1x`),
+/// inverting cleanly to solid porcelain white when zoomed.
 class _ViewfinderZoomCycleButton extends StatelessWidget {
   const _ViewfinderZoomCycleButton({
     required this.zoomListenable,
@@ -1728,40 +1839,35 @@ class _ViewfinderZoomCycleButton extends StatelessWidget {
       builder: (context, zoom, _) {
         final numberText = _numericPart(zoom);
         final isZoomed = (zoom - 1.0).abs() > 0.08;
-        final color = isZoomed ? AppColors.sunbeam : Colors.white;
+        final Color fg = isZoomed ? AppColors.darkroomCanvas : Colors.white;
 
         return Semantics(
           button: true,
           label: 'Zoom ${numberText}x, tap to cycle 1x, 2x, 4x',
-          child: Tooltip(
-            message: 'Zoom (${numberText}x)',
-            child: Material(
-              type: MaterialType.transparency,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: const Key('camera_zoom_cycle_button'),
-                customBorder: const CircleBorder(),
-                hoverColor: Colors.transparent,
-                highlightColor: Colors.transparent,
-                splashColor: Colors.white.withValues(alpha: 0.18),
-                onTap: onTap,
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Center(
-                    child: Container(
+          child: SpringPressable(
+            key: const Key('camera_zoom_cycle_button'),
+            pressedScale: 0.90,
+            onTap: onTap,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: ClipOval(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                    child: AnimatedContainer(
+                      duration: AppMotion.resolveDuration(
+                        context,
+                        AppMotion.state,
+                      ),
+                      curve: AppMotion.easeOutExpo,
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0x7828282C),
-                        border: Border.all(
-                          color: isZoomed
-                              ? AppColors.sunbeam.withValues(alpha: 0.35)
-                              : Colors.white.withValues(alpha: 0.12),
-                          width: 0.8,
-                        ),
+                        color: isZoomed
+                            ? AppColors.darkroomPorcelain
+                            : AppColors.darkroomScrim,
                       ),
                       alignment: Alignment.center,
                       child: AnimatedSwitcher(
@@ -1781,7 +1887,7 @@ class _ViewfinderZoomCycleButton extends StatelessWidget {
                           ),
                         ),
                         child: RichText(
-                          key: ValueKey(numberText),
+                          key: ValueKey('$numberText-$isZoomed'),
                           maxLines: 1,
                           softWrap: false,
                           text: TextSpan(
@@ -1789,8 +1895,8 @@ class _ViewfinderZoomCycleButton extends StatelessWidget {
                               TextSpan(
                                 text: numberText,
                                 style: AppTypography.monoTelemetry(
-                                  color: color,
-                                  fontSize: 12.5,
+                                  color: fg,
+                                  fontSize: 12.0,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: -0.3,
                                 ),
@@ -1798,7 +1904,7 @@ class _ViewfinderZoomCycleButton extends StatelessWidget {
                               TextSpan(
                                 text: 'x',
                                 style: AppTypography.monoTelemetry(
-                                  color: color.withValues(alpha: 0.88),
+                                  color: fg.withValues(alpha: 0.85),
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1817,46 +1923,4 @@ class _ViewfinderZoomCycleButton extends StatelessWidget {
       },
     );
   }
-}
-
-/// Hairline corner brackets framing the active viewfinder zone without clutter.
-class _ViewfinderBracketsPainter extends CustomPainter {
-  const _ViewfinderBracketsPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.28)
-      ..strokeWidth = 1.25
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    const inset = 10.0;
-    const arm = 14.0;
-    final r = size.width - inset;
-    final b = size.height - inset;
-
-    canvas.drawLine(
-      const Offset(inset, inset),
-      const Offset(inset + arm, inset),
-      paint,
-    );
-    canvas.drawLine(
-      const Offset(inset, inset),
-      const Offset(inset, inset + arm),
-      paint,
-    );
-
-    canvas.drawLine(Offset(r, inset), Offset(r - arm, inset), paint);
-    canvas.drawLine(Offset(r, inset), Offset(r, inset + arm), paint);
-
-    canvas.drawLine(Offset(inset, b), Offset(inset + arm, b), paint);
-    canvas.drawLine(Offset(inset, b), Offset(inset, b - arm), paint);
-
-    canvas.drawLine(Offset(r, b), Offset(r - arm, b), paint);
-    canvas.drawLine(Offset(r, b), Offset(r, b - arm), paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

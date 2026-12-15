@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
 
 /// Tap-to-focus four-corner reticle with an adjacent vertical brightness slider,
 /// rotating monochrome half-white/half-dark sun thumb, and top AE lock toggle.
@@ -89,7 +90,7 @@ class FocusExposureReticle extends StatelessWidget {
           height: _reticleSize,
           child: CustomPaint(
             painter: _FocusReticlePainter(
-              color: AppColors.sunbeam,
+              color: AppColors.darkroomGold,
               isLocked: isExposureLocked,
             ),
           ),
@@ -126,17 +127,21 @@ class FocusExposureReticle extends StatelessWidget {
                         alignment: Alignment.bottomCenter,
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 2),
-                          child: Icon(
-                            isExposureLocked
-                                ? Icons.lock_rounded
-                                : Icons.lock_open_rounded,
-                            size: 18,
-                            color: isExposureLocked
-                                ? AppColors.sunbeam
-                                : Colors.white.withValues(alpha: 0.92),
-                            shadows: const [
-                              Shadow(color: Colors.black87, blurRadius: 5),
-                            ],
+                          child: DecoratedBox(
+                            decoration: const BoxDecoration(
+                              boxShadow: [
+                                BoxShadow(color: Colors.black54, blurRadius: 6),
+                              ],
+                            ),
+                            child: CameraSoftIcon(
+                              type: isExposureLocked
+                                  ? CameraSoftIconType.lock
+                                  : CameraSoftIconType.unlock,
+                              size: 18,
+                              color: isExposureLocked
+                                  ? AppColors.darkroomGold
+                                  : Colors.white.withValues(alpha: 0.92),
+                            ),
                           ),
                         ),
                       ),
@@ -372,34 +377,39 @@ class _FocusReticlePainter extends CustomPainter {
     final shadowPaint = Paint()
       ..color = Colors.black.withValues(alpha: 0.45)
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.square
-      ..strokeJoin = StrokeJoin.miter
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
       ..strokeWidth = isLocked ? 3.2 : 2.8;
 
     final linePaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.square
-      ..strokeJoin = StrokeJoin.miter
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
       ..strokeWidth = isLocked ? 2.15 : 1.75;
 
     const inset = 2.0;
     const arm = 13.0;
+    const curve = 6.0;
     final right = size.width - inset;
     final bottom = size.height - inset;
 
     final corners = Path()
       ..moveTo(inset, inset + arm)
-      ..lineTo(inset, inset)
+      ..lineTo(inset, inset + curve)
+      ..quadraticBezierTo(inset, inset, inset + curve, inset)
       ..lineTo(inset + arm, inset)
       ..moveTo(right - arm, inset)
-      ..lineTo(right, inset)
+      ..lineTo(right - curve, inset)
+      ..quadraticBezierTo(right, inset, right, inset + curve)
       ..lineTo(right, inset + arm)
       ..moveTo(right, bottom - arm)
-      ..lineTo(right, bottom)
+      ..lineTo(right, bottom - curve)
+      ..quadraticBezierTo(right, bottom, right - curve, bottom)
       ..lineTo(right - arm, bottom)
       ..moveTo(inset + arm, bottom)
-      ..lineTo(inset, bottom)
+      ..lineTo(inset + curve, bottom)
+      ..quadraticBezierTo(inset, bottom, inset, bottom - curve)
       ..lineTo(inset, bottom - arm);
 
     canvas.drawPath(corners, shadowPaint);

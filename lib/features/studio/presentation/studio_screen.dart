@@ -587,8 +587,6 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         recreationsAsync.hasError &&
         !recreationsAsync.hasValue &&
         readyItems.isEmpty;
-    final bool isVaultEmpty =
-        readyItems.isEmpty && sortedPairs.isEmpty && customFolders.isEmpty;
 
     final String query = _searchQuery.trim().toLowerCase();
     final bool showReferencesPocket =
@@ -667,8 +665,6 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                     ),
                   ),
                 )
-              else if (isVaultEmpty && query.isEmpty)
-                Expanded(child: _buildEmptyVaultBody(context))
               else
                 Expanded(
                   child: ListView(
@@ -1133,97 +1129,6 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     );
   }
 
-  Widget _buildEmptyVaultBody(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                28,
-                8,
-                28,
-                AppTheme.floatingNavBottomClearance + 24,
-              ),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const _EmptyVaultCollageArtwork(),
-                    const SizedBox(height: 28),
-                    const Text(
-                      'It starts with a collection',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 276),
-                      child: const Text(
-                        'Create one to organize your references and shots',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: AppColors.textSecondary,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Semantics(
-                      button: true,
-                      label: 'Create your first collection',
-                      child: SpringPressable(
-                        key: const Key('studio_pick_reference_button'),
-                        pressedScale: 0.97,
-                        onTap: () =>
-                            _showCreateFolderDialog(openFolderAfter: false),
-                        child: Container(
-                          width: 236,
-                          height: 50,
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            color: AppColors.obsidian,
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x22171216),
-                                blurRadius: 16,
-                                offset: Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: const Text(
-                            'Create your first collection',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.15,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildTopBar(BuildContext context) {
     final user = ref.watch(authNotifierProvider).value;
     final bool isConnected = user != null && !user.isAnonymous;
@@ -1368,11 +1273,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
 /// Minimalist fine-line empty emblem used across empty Vault pockets and folders.
 class _EmptyPocketEmblem extends StatelessWidget {
-  const _EmptyPocketEmblem({required this.kind, this.size = 34, this.color});
+  const _EmptyPocketEmblem({required this.kind, this.size = 34});
 
   final _EmptyEmblemKind kind;
   final double size;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -1382,7 +1286,7 @@ class _EmptyPocketEmblem extends StatelessWidget {
       child: CustomPaint(
         painter: _EmptyEmblemPainter(
           kind: kind,
-          color: color ?? AppColors.textPrimary.withValues(alpha: 0.30),
+          color: AppColors.textPrimary.withValues(alpha: 0.30),
         ),
       ),
     );
@@ -1500,109 +1404,6 @@ class _EmptyEmblemPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _EmptyEmblemPainter oldDelegate) {
     return oldDelegate.kind != kind || oldDelegate.color != color;
-  }
-}
-
-/// Fanned abstract print cards for the empty Vault screen.
-class _EmptyVaultCollageArtwork extends StatelessWidget {
-  const _EmptyVaultCollageArtwork();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 214,
-      height: 184,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 10,
-            top: 16,
-            child: Transform.rotate(
-              angle: -0.13,
-              child: Container(
-                width: 104,
-                height: 138,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFFFD8E7), Color(0xFFFFB2CE)],
-                  ),
-                  border: Border.all(color: Colors.white, width: 3),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x142E131B),
-                      blurRadius: 16,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 10,
-            top: 20,
-            child: Transform.rotate(
-              angle: 0.11,
-              child: Container(
-                width: 104,
-                height: 138,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFDCE1FF), Color(0xFFB5C0FB)],
-                  ),
-                  border: Border.all(color: Colors.white, width: 3),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x142E131B),
-                      blurRadius: 16,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 14,
-            child: Container(
-              width: 116,
-              height: 150,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFFFFFFFF), Color(0xFFEFEFF3)],
-                ),
-                border: Border.all(color: Colors.white, width: 3.5),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x202E131B),
-                    blurRadius: 22,
-                    offset: Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: _EmptyPocketEmblem(
-                  kind: _EmptyEmblemKind.references,
-                  size: 46,
-                  color: AppColors.obsidian.withValues(alpha: 0.45),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -5064,6 +4865,52 @@ class _RecreationsArchivePage extends ConsumerStatefulWidget {
 class _RecreationsArchivePageState
     extends ConsumerState<_RecreationsArchivePage> {
   _DateFilterSpec _dateFilter = const _DateFilterSpec.allTime();
+  final Set<String> _selectedPairIds = <String>{};
+
+  bool get _isSelecting => _selectedPairIds.isNotEmpty;
+
+  void _togglePairSelection(String id) {
+    setState(() {
+      if (!_selectedPairIds.add(id)) {
+        _selectedPairIds.remove(id);
+      }
+    });
+  }
+
+  Future<void> _deleteSelectedPairs() async {
+    if (_selectedPairIds.isEmpty) return;
+    final int count = _selectedPairIds.length;
+    final bool confirmed = await _confirmDestructiveAction(
+      context: context,
+      title: 'Delete $count ${count == 1 ? 'recreation' : 'recreations'}?',
+      subtitle:
+          'This removes the selected ${count == 1 ? 'recreation' : 'recreations'} from your Vault.',
+      confirmLabel: 'Delete',
+    );
+    if (!confirmed || !mounted) return;
+    HapticFeedback.mediumImpact();
+    final idsToDelete = Set<String>.from(_selectedPairIds);
+    setState(() => _selectedPairIds.clear());
+
+    final notifier = ref.read(recreationsControllerProvider.notifier);
+    int deletedCount = 0;
+    for (final id in idsToDelete) {
+      try {
+        await notifier.deleteRecreation(id);
+        deletedCount++;
+      } catch (_) {
+        // Keep deleting remaining selected items if one fails.
+      }
+    }
+    if (mounted && deletedCount > 0) {
+      ShottiToast.show(
+        context,
+        message:
+            'Removed $deletedCount recreation${deletedCount == 1 ? '' : 's'}',
+        type: ShottiToastType.info,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -5148,16 +4995,19 @@ class _RecreationsArchivePageState
               _FolderDateFilterBar(
                 filter: _dateFilter,
                 availableMonths: months,
-                onFilterChanged: (next) => setState(() => _dateFilter = next),
+                onFilterChanged: (next) => setState(() {
+                  _dateFilter = next;
+                  _selectedPairIds.clear();
+                }),
               ),
               Expanded(
                 child: groups.isEmpty
                     ? (localPairs.isNotEmpty && _dateFilter.isFiltered
                           ? _FilteredDateEmptyState(
-                              onReset: () => setState(
-                                () => _dateFilter =
-                                    const _DateFilterSpec.allTime(),
-                              ),
+                              onReset: () => setState(() {
+                                _dateFilter = const _DateFilterSpec.allTime();
+                                _selectedPairIds.clear();
+                              }),
                             )
                           : _EmptyRecreationsState(
                               onOpenCamera: () {
@@ -5166,8 +5016,10 @@ class _RecreationsArchivePageState
                               },
                             ))
                     : ListView.builder(
-                        padding: const EdgeInsets.only(
-                          bottom: AppTheme.floatingNavBottomClearance + 28,
+                        padding: EdgeInsets.only(
+                          bottom: _isSelecting
+                              ? 20
+                              : AppTheme.floatingNavBottomClearance + 28,
                         ),
                         itemCount: groups.length,
                         itemBuilder: (_, gIdx) {
@@ -5215,10 +5067,24 @@ class _RecreationsArchivePageState
                                     final pair = group.items[index];
                                     return _ContactSheetPairCard(
                                       pair: pair,
-                                      onTap: () => RecreationDetailSheet.show(
-                                        context,
-                                        pair,
+                                      isSelecting: _isSelecting,
+                                      isSelected: _selectedPairIds.contains(
+                                        pair.id,
                                       ),
+                                      onTap: () {
+                                        if (_isSelecting) {
+                                          _togglePairSelection(pair.id);
+                                        } else {
+                                          RecreationDetailSheet.show(
+                                            context,
+                                            pair,
+                                          );
+                                        }
+                                      },
+                                      onLongPress: () {
+                                        HapticFeedback.mediumImpact();
+                                        _togglePairSelection(pair.id);
+                                      },
                                     );
                                   },
                                 ),
@@ -5228,6 +5094,33 @@ class _RecreationsArchivePageState
                         },
                       ),
               ),
+              if (_isSelecting)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    20,
+                    8,
+                    20,
+                    AppTheme.floatingNavBottomClearance + 10,
+                  ),
+                  child: _SelectionActionBar(
+                    selectedCount: _selectedPairIds.length,
+                    allSelected:
+                        visiblePairs.isNotEmpty &&
+                        visiblePairs.every(
+                          (pair) => _selectedPairIds.contains(pair.id),
+                        ),
+                    onMove: null,
+                    onSelectAll: () {
+                      setState(() {
+                        for (final pair in visiblePairs) {
+                          _selectedPairIds.add(pair.id);
+                        }
+                      });
+                    },
+                    onCancel: () => setState(() => _selectedPairIds.clear()),
+                    onDelete: _deleteSelectedPairs,
+                  ),
+                ),
             ],
           ),
         ),
@@ -5843,6 +5736,9 @@ class _ReadyToShootCarouselState extends State<_ReadyToShootCarousel> {
               child: ListView.separated(
                 controller: _controller,
                 scrollDirection: Axis.horizontal,
+                physics: widget.items.length > 3
+                    ? const ClampingScrollPhysics()
+                    : const NeverScrollableScrollPhysics(),
                 clipBehavior: Clip.none,
                 itemCount: widget.items.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 10),
@@ -6073,11 +5969,10 @@ class _ReadyMediaCard extends StatelessWidget {
             const Duration(milliseconds: 140),
           ),
           child: Container(
+            padding: isSelected ? const EdgeInsets.all(2.5) : EdgeInsets.zero,
             decoration: BoxDecoration(
+              color: isSelected ? Colors.black : Colors.transparent,
               borderRadius: BorderRadius.circular(borderRadius),
-              border: isSelected
-                  ? Border.all(color: AppColors.obsidian, width: 2.5)
-                  : null,
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x102E131B),
@@ -6086,65 +5981,71 @@ class _ReadyMediaCard extends StatelessWidget {
                 ),
               ],
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                heroTag != null
-                    ? Hero(
-                        tag: heroTag!,
-                        createRectTween: (begin, end) =>
-                            RectTween(begin: begin, end: end),
-                        child: _buildMedia(),
-                      )
-                    : _buildMedia(),
-                if (hasAttachedLinkPreview)
-                  Positioned(
-                    left: 6,
-                    bottom: 6,
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.black.withValues(alpha: 0.48),
-                      ),
-                      alignment: Alignment.center,
-                      child: Transform.rotate(
-                        angle: -math.pi / 4,
-                        child: const Icon(
-                          Icons.link_rounded,
-                          size: 13,
-                          color: Colors.white,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                isSelected
+                    ? (borderRadius - 2.5).clamp(0.0, borderRadius)
+                    : borderRadius,
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  heroTag != null
+                      ? Hero(
+                          tag: heroTag!,
+                          createRectTween: (begin, end) =>
+                              RectTween(begin: begin, end: end),
+                          child: _buildMedia(),
+                        )
+                      : _buildMedia(),
+                  if (hasAttachedLinkPreview)
+                    Positioned(
+                      left: 6,
+                      bottom: 6,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.black.withValues(alpha: 0.48),
+                        ),
+                        alignment: Alignment.center,
+                        child: Transform.rotate(
+                          angle: -math.pi / 4,
+                          child: const Icon(
+                            Icons.link_rounded,
+                            size: 13,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                if (isSelecting)
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isSelected
-                            ? AppColors.obsidian
-                            : Colors.black.withValues(alpha: 0.45),
-                        border: Border.all(color: Colors.white, width: 1.6),
+                  if (isSelecting)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isSelected
+                              ? Colors.black
+                              : Colors.black.withValues(alpha: 0.45),
+                          border: Border.all(color: Colors.white, width: 1.6),
+                        ),
+                        alignment: Alignment.center,
+                        child: isSelected
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              )
+                            : null,
                       ),
-                      alignment: Alignment.center,
-                      child: isSelected
-                          ? const Icon(
-                              Icons.check_rounded,
-                              size: 13,
-                              color: Colors.white,
-                            )
-                          : null,
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -6155,10 +6056,19 @@ class _ReadyMediaCard extends StatelessWidget {
 
 /// Compact rounded tile for `Your Recreations` timeline grid.
 class _ContactSheetPairCard extends StatelessWidget {
-  const _ContactSheetPairCard({required this.pair, required this.onTap});
+  const _ContactSheetPairCard({
+    required this.pair,
+    required this.onTap,
+    this.onLongPress,
+    this.isSelecting = false,
+    this.isSelected = false,
+  });
 
   final RecreationPair pair;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final bool isSelecting;
+  final bool isSelected;
 
   Widget _buildImage(String path) {
     if (path.startsWith('assets/')) {
@@ -6179,50 +6089,92 @@ class _ContactSheetPairCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const double borderRadius = 14.0;
     return Semantics(
       button: true,
+      selected: isSelected,
       label: 'Open ${pair.referenceTitle ?? 'recreation pair'}',
-      child: SpringPressable(
-        pressedScale: 0.96,
+      child: GestureDetector(
         onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x102E131B),
-                blurRadius: 10,
-                offset: Offset(0, 4),
-              ),
-            ],
+        onLongPress: onLongPress,
+        child: AnimatedScale(
+          scale: isSelected ? 0.94 : 1.0,
+          duration: AppMotion.resolveDuration(
+            context,
+            const Duration(milliseconds: 140),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _buildImage(pair.recreationImagePath),
-              Positioned(
-                left: 6,
-                top: 6,
-                child: Container(
-                  width: 28,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.white, width: 1.2),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x45171216),
-                        blurRadius: 6,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: _buildImage(pair.referenceImagePath),
+          child: Container(
+            padding: isSelected ? const EdgeInsets.all(2.5) : EdgeInsets.zero,
+            decoration: BoxDecoration(
+              color: isSelected ? Colors.black : Colors.transparent,
+              borderRadius: BorderRadius.circular(borderRadius),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x102E131B),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
                 ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                isSelected ? borderRadius - 2.5 : borderRadius,
               ),
-            ],
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildImage(pair.recreationImagePath),
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: Container(
+                      width: 28,
+                      height: 36,
+                      padding: const EdgeInsets.all(1.5),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(7.5),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x45171216),
+                            blurRadius: 6,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6.0),
+                        child: _buildImage(pair.referenceImagePath),
+                      ),
+                    ),
+                  ),
+                  if (isSelecting)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isSelected
+                              ? Colors.black
+                              : Colors.black.withValues(alpha: 0.45),
+                          border: Border.all(color: Colors.white, width: 1.6),
+                        ),
+                        alignment: Alignment.center,
+                        child: isSelected
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              )
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

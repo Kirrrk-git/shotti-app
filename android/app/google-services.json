@@ -7,9 +7,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:43827522536:android:7183c7c63f1a8428a6925d",
+        "mobilesdk_app_id": "1:43827522536:android:88c0d17777b43c7fa6925d",
         "android_client_info": {
-          "package_name": "com.example.shotti_app"
+          "package_name": "com.example.lab_act2"
         }
       },
       "oauth_client": [
@@ -29,6 +29,57 @@
             {
               "client_id": "43827522536-graoabjo6hjpcclooilha080i1h5lls7.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "43827522536-udfoe7ifdl6v2iaiivaluomlalk1nlq8.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.shottiApp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:43827522536:android:7183c7c63f1a8428a6925d",
+        "android_client_info": {
+          "package_name": "com.example.shotti_app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "43827522536-te6tcm799r53flee6tntvho9d0678e0g.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.shotti_app",
+            "certificate_hash": "fe3910c8df252660fe3012c4e65321863f416a11"
+          }
+        },
+        {
+          "client_id": "43827522536-graoabjo6hjpcclooilha080i1h5lls7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAFl4yjtCjK9r7kBwmXPzIaMZrqyIXSBIE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "43827522536-graoabjo6hjpcclooilha080i1h5lls7.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "43827522536-udfoe7ifdl6v2iaiivaluomlalk1nlq8.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.shottiApp"
+              }
             }
           ]
         }

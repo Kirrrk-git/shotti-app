@@ -211,12 +211,14 @@ class StackedPrintSwapThumb extends StatelessWidget {
     required this.referenceImage,
     required this.recreationImage,
     required this.onToggle,
+    this.scale = 1.0,
   });
 
   final bool showingReference;
   final Widget referenceImage;
   final Widget recreationImage;
   final VoidCallback onToggle;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
@@ -242,6 +244,7 @@ class StackedPrintSwapThumb extends StatelessWidget {
               showingReference: showingReference,
               referenceImage: referenceImage,
               recreationImage: recreationImage,
+              scale: scale,
             );
           },
         ),
@@ -257,12 +260,14 @@ class _StackedPrintThumbnail extends StatelessWidget {
     required this.showingReference,
     required this.referenceImage,
     required this.recreationImage,
+    this.scale = 1.0,
   });
 
   final double progress;
   final bool showingReference;
   final Widget referenceImage;
   final Widget recreationImage;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
@@ -273,22 +278,22 @@ class _StackedPrintThumbnail extends StatelessWidget {
       return Opacity(
         opacity: opacity,
         child: Container(
-          width: 44,
-          height: 56,
+          width: 44 * scale,
+          height: 56 * scale,
           padding: const EdgeInsets.all(2.0),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(13),
+            color: Colors.white.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(13 * scale),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.24),
+                color: Colors.black.withValues(alpha: 0.28),
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(11 * scale),
             child: image,
           ),
         ),
@@ -296,7 +301,7 @@ class _StackedPrintThumbnail extends StatelessWidget {
     }
 
     final Widget refCard = Transform.translate(
-      offset: Offset(arc * -8.5, progress * 2.5),
+      offset: Offset(arc * -8.5 * scale, progress * 2.5 * scale),
       child: Transform.rotate(
         angle: -0.045 * progress,
         child: Transform.scale(
@@ -307,7 +312,7 @@ class _StackedPrintThumbnail extends StatelessWidget {
     );
 
     final Widget recCard = Transform.translate(
-      offset: Offset(arc * 8.5, (1.0 - progress) * 2.5),
+      offset: Offset(arc * 8.5 * scale, (1.0 - progress) * 2.5 * scale),
       child: Transform.rotate(
         angle: 0.045 * (1.0 - progress),
         child: Transform.scale(
@@ -318,8 +323,8 @@ class _StackedPrintThumbnail extends StatelessWidget {
     );
 
     return SizedBox(
-      width: 50,
-      height: 68,
+      width: 50 * scale,
+      height: 68 * scale,
       child: Stack(
         alignment: Alignment.center,
         clipBehavior: Clip.none,
@@ -329,13 +334,13 @@ class _StackedPrintThumbnail extends StatelessWidget {
             bottom: 0,
             child: Container(
               key: const Key('stage_state_badge'),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
               decoration: BoxDecoration(
-                color: AppColors.obsidian.withValues(alpha: 0.80),
+                color: AppColors.obsidian.withValues(alpha: 0.95),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.72),
-                  width: 0.9,
+                  color: Colors.white.withValues(alpha: 0.86),
+                  width: 1.0,
                 ),
               ),
               child: Text(

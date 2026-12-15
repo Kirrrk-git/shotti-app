@@ -10,6 +10,10 @@ abstract class AuthRepository {
   /// Returns the current active user profile, or null if unauthenticated.
   UserProfile? get currentUser;
 
+  /// Waits for Firebase initialization and initial auth persistence hydration
+  /// on cold start, returning the restored user profile if signed in.
+  Future<UserProfile?> restoreCurrentUser();
+
   /// Signs in anonymously for zero-friction guest cloud capabilities.
   Future<UserProfile> signInAnonymously();
 

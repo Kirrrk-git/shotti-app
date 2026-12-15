@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shotti_app/core/bootstrap/app_bootstrap.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/features/auth/domain/user_profile.dart';
 import 'package:shotti_app/features/social/domain/cloud_post.dart';
@@ -21,6 +22,13 @@ class FirestoreSocialRepository implements SocialRepository {
       _overrideFirestore ??
       (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
 
+  Future<FirebaseFirestore?> _ensureFirestore() async {
+    final existing = _firestore;
+    if (existing != null) return existing;
+    await AppBootstrap.ensureFirebaseReady(timeout: const Duration(seconds: 6));
+    return _firestore;
+  }
+
   CollectionReference<Map<String, dynamic>>? get _postsCol =>
       _firestore?.collection('posts');
 
@@ -32,7 +40,8 @@ class FirestoreSocialRepository implements SocialRepository {
 
   @override
   Future<List<CloudPost>> getRecentPosts({int limit = 20}) async {
-    final col = _postsCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('posts') ?? _postsCol;
     if (col == null) return [];
     try {
       final query = await col
@@ -57,8 +66,10 @@ class FirestoreSocialRepository implements SocialRepository {
     List<String> friendIds, {
     int limit = 20,
   }) async {
-    final col = _postsCol;
-    if (col == null || friendIds.isEmpty) return [];
+    if (friendIds.isEmpty) return [];
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('posts') ?? _postsCol;
+    if (col == null) return [];
 
     try {
       // Firestore whereIn supports up to 30 items
@@ -82,7 +93,8 @@ class FirestoreSocialRepository implements SocialRepository {
 
   @override
   Future<void> createPost(CloudPost post) async {
-    final col = _postsCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('posts') ?? _postsCol;
     if (col == null) {
       throw StateError('Cloud Firestore is offline or not configured.');
     }
@@ -114,7 +126,8 @@ class FirestoreSocialRepository implements SocialRepository {
 
   @override
   Future<void> deletePost(String postId) async {
-    final col = _postsCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('posts') ?? _postsCol;
     if (col == null) return;
     try {
       await col.doc(postId).delete();
@@ -127,7 +140,8 @@ class FirestoreSocialRepository implements SocialRepository {
 
   @override
   Future<UserProfile?> fetchUserProfile(String uid) async {
-    final col = _usersCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('users') ?? _usersCol;
     if (col == null) return null;
     try {
       final doc = await col.doc(uid).get();
@@ -147,7 +161,8 @@ class FirestoreSocialRepository implements SocialRepository {
 
   @override
   Future<void> saveUserProfile(UserProfile profile) async {
-    final col = _usersCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('users') ?? _usersCol;
     if (col == null) return;
     try {
       await col.doc(profile.uid).set(profile.toMap(), SetOptions(merge: true));
@@ -167,7 +182,8 @@ class FirestoreSocialRepository implements SocialRepository {
     required String postId,
     required String userId,
   }) async {
-    final col = _postsCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('posts') ?? _postsCol;
     if (col == null) return false;
     try {
       final likeRef = col.doc(postId).collection('likes').doc(userId);
@@ -199,8 +215,10 @@ class FirestoreSocialRepository implements SocialRepository {
     required String postId,
     required String userId,
   }) async {
-    final col = _postsCol;
-    if (col == null || userId.isEmpty) return false;
+    if (userId.isEmpty) return false;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('posts') ?? _postsCol;
+    if (col == null) return false;
     try {
       final doc = await col.doc(postId).collection('likes').doc(userId).get();
       return doc.exists;
@@ -211,7 +229,8 @@ class FirestoreSocialRepository implements SocialRepository {
 
   @override
   Future<List<PostComment>> getComments(String postId) async {
-    final col = _postsCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('posts') ?? _postsCol;
     if (col == null) return [];
     try {
       final snap = await col
@@ -236,7 +255,8 @@ class FirestoreSocialRepository implements SocialRepository {
 
   @override
   Future<void> addComment(PostComment comment) async {
-    final col = _postsCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('posts') ?? _postsCol;
     if (col == null) return;
     try {
       final docRef = col
@@ -254,7 +274,8 @@ class FirestoreSocialRepository implements SocialRepository {
 
   @override
   Future<void> reportContent(UserReport report) async {
-    final col = _reportsCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('reports') ?? _reportsCol;
     if (col == null) return;
     try {
       final docRef = col.doc(report.id.isNotEmpty ? report.id : null);

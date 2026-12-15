@@ -266,11 +266,11 @@ abstract final class AppTheme {
   /// Neutral dark studio theme scoped exclusively to full-bleed camera & review routes.
   static ThemeData get cameraDarkTheme {
     const colorScheme = ColorScheme.dark(
-      primary: AppColors.coralVibrant,
-      onPrimary: Colors.white,
-      secondary: AppColors.studioMint,
-      onSecondary: AppColors.cameraBackground,
-      surface: AppColors.cameraSurface,
+      primary: AppColors.darkroomPorcelain,
+      onPrimary: AppColors.darkroomCanvas,
+      secondary: AppColors.darkroomGold,
+      onSecondary: AppColors.darkroomCanvas,
+      surface: AppColors.darkroomSheet,
       onSurface: Colors.white,
       error: AppColors.errorOnDark,
       onError: Colors.white,
@@ -343,14 +343,13 @@ abstract final class AppTheme {
       fontFamily: AppTypography.primaryFontFamily,
       colorScheme: colorScheme,
       textTheme: darkTextTheme,
-      scaffoldBackgroundColor: AppColors.cameraBackground,
+      scaffoldBackgroundColor: AppColors.darkroomCanvas,
       dividerColor: AppColors.cameraDivider,
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.cameraSurface,
+        backgroundColor: AppColors.darkroomSheet,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-          side: const BorderSide(color: AppColors.cameraDivider),
         ),
         titleTextStyle: const TextStyle(
           fontFamily: AppTypography.primaryFontFamily,

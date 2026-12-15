@@ -1,14 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shotti_app/features/inbox/presentation/reference_inbox_controller.dart';
-
-import '../support/in_memory_inbox.dart';
-
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
+import 'package:shotti_app/features/camera/data/device_gallery_service.dart';
 import 'package:shotti_app/features/camera/data/sample_reference_service.dart';
 import 'package:shotti_app/features/camera/domain/camera_state.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
@@ -23,9 +22,66 @@ import 'package:shotti_app/features/camera/presentation/widgets/in_camera_refere
 import 'package:shotti_app/features/camera/presentation/widgets/reference_shutter_deck.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/viewfinder_grid_overlay.dart';
 import 'package:shotti_app/features/explore/presentation/saved_lookbook_provider.dart';
+import 'package:shotti_app/features/inbox/presentation/reference_inbox_controller.dart';
 import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
 import 'package:shotti_app/features/recreations/domain/recreation_repository.dart';
 import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
+
+import '../support/in_memory_inbox.dart';
+
+// Valid 1x1 PNG bytes for gallery thumbnail widget testing.
+final Uint8List _kTinyPngBytes = Uint8List.fromList(<int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, //
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, //
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, //
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, //
+  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, //
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, //
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, //
+  0x42, 0x60, 0x82,
+]);
+
+class TestFakeDeviceGalleryService implements BaseDeviceGalleryService {
+  TestFakeDeviceGalleryService({
+    this.status = GalleryAccessStatus.granted,
+    List<DeviceGalleryPhoto>? photos,
+  }) : photos =
+           photos ??
+           <DeviceGalleryPhoto>[
+             DeviceGalleryPhoto(
+               id: 'gal_1',
+               contentUri: 'content://media/external/images/media/1',
+               thumbnailBytes: _kTinyPngBytes,
+             ),
+             DeviceGalleryPhoto(
+               id: 'gal_2',
+               contentUri: 'content://media/external/images/media/2',
+               thumbnailBytes: _kTinyPngBytes,
+             ),
+           ];
+
+  GalleryAccessStatus status;
+  final List<DeviceGalleryPhoto> photos;
+
+  @override
+  Future<GalleryAccessStatus> checkPermission() async => status;
+
+  @override
+  Future<GalleryAccessStatus> requestPermission() async => status;
+
+  @override
+  Future<List<DeviceGalleryPhoto>> loadRecentPhotos({int limit = 48}) async {
+    return status == GalleryAccessStatus.granted ||
+            status == GalleryAccessStatus.limited
+        ? photos.take(limit).toList()
+        : const <DeviceGalleryPhoto>[];
+  }
+
+  @override
+  Future<String?> resolvePhotoToFilePath(DeviceGalleryPhoto photo) async =>
+      photo.filePath;
+}
 
 class TestFakeCameraService implements BaseCameraService {
   @override
@@ -140,7 +196,7 @@ void main() {
 
   group('CameraScreen Widget Tests', () {
     testWidgets(
-      'Renders decluttered 5-button top bar, collapsible optical tools panel, and hides CameraModeBar without reference',
+      'Renders decluttered 4-button top bar, reorganized shutter deck (Gallery · Shutter · Flip), and hides CameraModeBar without reference',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -155,6 +211,9 @@ void main() {
               sampleReferenceServiceProvider.overrideWithValue(
                 TestFakeSampleReferenceService(),
               ),
+              deviceGalleryServiceProvider.overrideWithValue(
+                TestFakeDeviceGalleryService(),
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.cameraDarkTheme,
@@ -164,15 +223,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 5 decluttered top-bar controls
+        // 4 decluttered top-bar controls
         expect(find.byKey(const Key('camera_back_button')), findsOneWidget);
         expect(find.byKey(const Key('camera_ratio_button')), findsOneWidget);
         expect(find.byKey(const Key('camera_flash_button')), findsOneWidget);
         expect(find.byKey(const Key('camera_tools_button')), findsOneWidget);
-        expect(
-          find.byKey(const Key('camera_switch_lens_button')),
-          findsOneWidget,
-        );
 
         // Tools panel starts collapsed
         expect(find.byKey(const Key('camera_tools_panel')), findsNothing);
@@ -188,11 +243,15 @@ void main() {
         expect(find.byType(ReferenceShutterDeck), findsOneWidget);
         expect(
           find.byKey(const Key('camera_reference_slot_button')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('camera_last_take_button')),
           findsOneWidget,
         );
         expect(find.byKey(const Key('camera_shutter_button')), findsOneWidget);
         expect(
-          find.byKey(const Key('camera_last_take_button')),
+          find.byKey(const Key('camera_switch_lens_button')),
           findsOneWidget,
         );
         expect(
@@ -218,7 +277,7 @@ void main() {
     );
 
     testWidgets(
-      'In-Camera Reference Tray shows Photos, Saved Queue, and Samples and loads reference without leaving Camera',
+      'In-Camera Reference Tray shows inline Photos gallery preview with equal sheet height across tabs and loads reference without leaving Camera',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -233,6 +292,9 @@ void main() {
               cameraServiceProvider.overrideWithValue(fakeCamera),
               sampleReferenceServiceProvider.overrideWithValue(
                 TestFakeSampleReferenceService(),
+              ),
+              deviceGalleryServiceProvider.overrideWithValue(
+                TestFakeDeviceGalleryService(),
               ),
             ],
             child: Consumer(
@@ -252,43 +314,58 @@ void main() {
             .read(savedLookbookProvider.notifier)
             .toggle('demo_floral_portrait');
 
-        await tester.tap(find.byKey(const Key('camera_reference_slot_button')));
+        await tester.tap(find.byKey(const Key('camera_add_reference_pill')));
         await tester.pumpAndSettle();
 
         expect(find.byType(InCameraReferenceTray), findsOneWidget);
         expect(find.byKey(const Key('tray_tab_photos')), findsOneWidget);
         expect(find.byKey(const Key('tray_tab_saved')), findsOneWidget);
-        expect(find.byKey(const Key('tray_tab_samples')), findsOneWidget);
 
+        // Photos tab opens directly to 3-column gallery preview
+        expect(
+          find.byKey(const Key('tray_pick_from_photos_button')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('tray_gallery_gal_1')), findsOneWidget);
+        expect(find.byKey(const Key('tray_gallery_gal_2')), findsOneWidget);
+
+        final photosHeight = tester
+            .getSize(find.byType(InCameraReferenceTray))
+            .height;
+
+        await tester.tap(find.byKey(const Key('tray_tab_saved')));
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('tray_saved_demo_floral_portrait')),
           findsOneWidget,
         );
 
-        await tester.tap(find.byKey(const Key('tray_tab_photos')));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('tray_pick_from_photos_button')),
-          findsOneWidget,
-        );
+        final savedHeight = tester
+            .getSize(find.byType(InCameraReferenceTray))
+            .height;
+        expect(savedHeight, photosHeight);
 
-        await tester.tap(find.byKey(const Key('tray_tab_samples')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('tray_sample_sample_portrait')));
+        await tester.tap(
+          find.byKey(const Key('tray_saved_demo_floral_portrait')),
+        );
         await tester.pumpAndSettle();
 
         expect(find.byType(InCameraReferenceTray), findsNothing);
         expect(capturedRef.read(cameraControllerProvider).hasReference, isTrue);
         expect(
           capturedRef.read(cameraControllerProvider).referenceImage?.id,
-          'sample_portrait',
+          'demo_floral_portrait',
         );
         expect(find.byType(CameraModeBar), findsOneWidget);
+        expect(
+          find.byKey(const Key('camera_reference_slot_button')),
+          findsOneWidget,
+        );
       },
     );
 
     testWidgets(
-      'Compact Guide Strip shows Lock + More toggle and expands Mirror, Match, Reset, Clear cleanly',
+      'Sleek top-left guide pill uses icon-only lock and expands Swap, Mirror, Match frame, Reset, Clear inside popover',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -303,6 +380,9 @@ void main() {
               cameraServiceProvider.overrideWithValue(fakeCamera),
               sampleReferenceServiceProvider.overrideWithValue(
                 TestFakeSampleReferenceService(),
+              ),
+              deviceGalleryServiceProvider.overrideWithValue(
+                TestFakeDeviceGalleryService(),
               ),
             ],
             child: Consumer(
@@ -332,13 +412,20 @@ void main() {
             );
         await tester.pumpAndSettle();
 
-        // Compact by default: Lock + More visible, secondary tools collapsed
+        // Compact by default: thumb + icon-only lock + more visible, zero text bloat
         expect(find.byKey(const Key('camera_guide_strip')), findsOneWidget);
+        expect(
+          find.byKey(const Key('camera_reference_slot_button')),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('camera_lock_button')), findsOneWidget);
+        expect(find.text('Lock'), findsNothing);
+        expect(find.text('Locked'), findsNothing);
         expect(
           find.byKey(const Key('camera_guide_more_button')),
           findsOneWidget,
         );
+        expect(find.byKey(const Key('camera_guide_popover')), findsNothing);
         expect(find.byKey(const Key('camera_flip_guide_button')), findsNothing);
         expect(
           find.byKey(const Key('camera_match_ratio_button')),
@@ -363,9 +450,14 @@ void main() {
           findsOneWidget,
         );
 
-        // Expand guide actions -> Mirror, Match, Reset, Clear become visible
+        // Expand popover actions -> Swap guide, Mirror, Match frame, Reset, Clear
         await tester.tap(find.byKey(const Key('camera_guide_more_button')));
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('camera_guide_popover')), findsOneWidget);
+        expect(
+          find.byKey(const Key('camera_swap_guide_button')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const Key('camera_flip_guide_button')),
           findsOneWidget,
@@ -380,7 +472,7 @@ void main() {
           findsOneWidget,
         );
 
-        // Match Ref sets CameraAspectRatio.matchRef
+        // Match frame sets CameraAspectRatio.matchRef
         await tester.tap(find.byKey(const Key('camera_match_ratio_button')));
         await tester.pumpAndSettle();
         expect(
@@ -406,6 +498,9 @@ void main() {
               cameraServiceProvider.overrideWithValue(fakeCamera),
               sampleReferenceServiceProvider.overrideWithValue(
                 TestFakeSampleReferenceService(),
+              ),
+              deviceGalleryServiceProvider.overrideWithValue(
+                TestFakeDeviceGalleryService(),
               ),
             ],
             child: Consumer(
@@ -502,7 +597,7 @@ void main() {
     );
 
     testWidgets(
-      'Left shutter slot shows Guide label and right gallery button previews recent saved recreation photo',
+      'Left shutter gallery button previews recent saved recreation photo and right flip button switches camera',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -519,6 +614,9 @@ void main() {
                 InMemoryReferenceInboxRepository(),
               ),
               recreationRepositoryProvider.overrideWithValue(repo),
+              deviceGalleryServiceProvider.overrideWithValue(
+                TestFakeDeviceGalleryService(),
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.cameraDarkTheme,
@@ -528,13 +626,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('camera_reference_slot_button')),
-            matching: find.text('Guide'),
-          ),
-          findsOneWidget,
+        final galleryCenter = tester.getCenter(
+          find.byKey(const Key('camera_last_take_button')),
         );
+        final shutterCenter = tester.getCenter(
+          find.byKey(const Key('camera_shutter_button')),
+        );
+        final flipCenter = tester.getCenter(
+          find.byKey(const Key('camera_switch_lens_button')),
+        );
+
+        expect(galleryCenter.dx, lessThan(shutterCenter.dx));
+        expect(flipCenter.dx, greaterThan(shutterCenter.dx));
+
         expect(
           find.descendant(
             of: find.byKey(const Key('camera_last_take_button')),
@@ -546,7 +650,7 @@ void main() {
     );
 
     testWidgets(
-      'Renders camera controls and guide dock on compact 360x640 at 1.3x scale without overflow',
+      'Renders camera controls, guide popover, and reference tray on compact 360x640 at 1.3x scale without overflow',
       (tester) async {
         tester.view.physicalSize = const Size(360, 640);
         tester.view.devicePixelRatio = 1.0;
@@ -565,6 +669,11 @@ void main() {
               cameraServiceProvider.overrideWithValue(fakeCamera),
               sampleReferenceServiceProvider.overrideWithValue(
                 TestFakeSampleReferenceService(),
+              ),
+              deviceGalleryServiceProvider.overrideWithValue(
+                TestFakeDeviceGalleryService(
+                  status: GalleryAccessStatus.denied,
+                ),
               ),
             ],
             child: Consumer(
@@ -604,6 +713,18 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('camera_guide_strip')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('camera_guide_more_button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('camera_guide_popover')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('camera_swap_guide_button')));
+        await tester.pumpAndSettle();
+        expect(find.byType(InCameraReferenceTray), findsOneWidget);
+        expect(
+          find.byKey(const Key('tray_grant_gallery_access_button')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );
@@ -626,6 +747,9 @@ void main() {
                 TestFakeSampleReferenceService(),
               ),
               referenceInboxRepositoryProvider.overrideWithValue(inboxRepo),
+              deviceGalleryServiceProvider.overrideWithValue(
+                TestFakeDeviceGalleryService(),
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.cameraDarkTheme,

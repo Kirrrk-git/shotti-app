@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shotti_app/core/bootstrap/app_bootstrap.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/features/friends/domain/friendship.dart';
 import 'package:shotti_app/features/friends/domain/friendship_repository.dart';
@@ -17,14 +18,35 @@ class FirestoreFriendshipRepository implements FriendshipRepository {
       _overrideFirestore ??
       (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
 
+  Future<FirebaseFirestore?> _ensureFirestore() async {
+    final existing = _firestore;
+    if (existing != null) return existing;
+    await AppBootstrap.ensureFirebaseReady(timeout: const Duration(seconds: 6));
+    return _firestore;
+  }
+
   CollectionReference<Map<String, dynamic>>? get _col =>
       _firestore?.collection('friendships');
 
   @override
-  Stream<List<Friendship>> watchFriendships(String userId) {
-    final col = _col;
-    if (col == null || userId.isEmpty) return Stream.value([]);
+  Stream<List<Friendship>> watchFriendships(String userId) async* {
+    if (userId.isEmpty) {
+      yield [];
+      return;
+    }
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('friendships') ?? _col;
+    if (col == null) {
+      yield [];
+      return;
+    }
+    yield* _watchCombinedFriendships(col, userId);
+  }
 
+  Stream<List<Friendship>> _watchCombinedFriendships(
+    CollectionReference<Map<String, dynamic>> col,
+    String userId,
+  ) {
     // Stream both as sender and as receiver, combining latest lists
     final senderStream = col
         .where('sender_id', isEqualTo: userId)
@@ -91,7 +113,8 @@ class FirestoreFriendshipRepository implements FriendshipRepository {
 
   @override
   Future<List<Friendship>> getAcceptedFriends(String userId) async {
-    final col = _col;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('friendships') ?? _col;
     if (col == null) return [];
     try {
       final asSender = await col
@@ -120,7 +143,8 @@ class FirestoreFriendshipRepository implements FriendshipRepository {
 
   @override
   Future<List<Friendship>> getPendingRequests(String userId) async {
-    final col = _col;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('friendships') ?? _col;
     if (col == null) return [];
     try {
       final snap = await col
@@ -148,7 +172,8 @@ class FirestoreFriendshipRepository implements FriendshipRepository {
     required String receiverId,
     required String receiverDisplayName,
   }) async {
-    final col = _col;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('friendships') ?? _col;
     if (col == null) return;
     try {
       final docId = _generateDocId(senderId, receiverId);
@@ -175,7 +200,8 @@ class FirestoreFriendshipRepository implements FriendshipRepository {
 
   @override
   Future<void> acceptFriendRequest(String friendshipId) async {
-    final col = _col;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('friendships') ?? _col;
     if (col == null) return;
     try {
       await col.doc(friendshipId).update({
@@ -191,7 +217,8 @@ class FirestoreFriendshipRepository implements FriendshipRepository {
 
   @override
   Future<void> declineFriendRequest(String friendshipId) async {
-    final col = _col;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('friendships') ?? _col;
     if (col == null) return;
     try {
       await col.doc(friendshipId).update({
@@ -210,7 +237,8 @@ class FirestoreFriendshipRepository implements FriendshipRepository {
     required String userId,
     required String targetUserId,
   }) async {
-    final col = _col;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('friendships') ?? _col;
     if (col == null) return;
     try {
       final docId = _generateDocId(userId, targetUserId);
@@ -234,7 +262,8 @@ class FirestoreFriendshipRepository implements FriendshipRepository {
 
   @override
   Future<bool> areFriends(String userA, String userB) async {
-    final col = _col;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('friendships') ?? _col;
     if (col == null) return false;
     try {
       final docId1 = _generateDocId(userA, userB);

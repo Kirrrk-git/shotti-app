@@ -216,6 +216,26 @@ abstract final class AppColors {
   /// Crisp off-white ghost silhouette ink for camera outlines (#FFF9F4).
   static const Color ghostInk = Color(0xFFFFF9F4);
 
+  // --- Shotti Optical Atelier Darkroom Tokens ---
+
+  /// Deep matte obsidian canvas for Camera & Post-Capture Review (#08080A).
+  static const Color darkroomCanvas = Color(0xFF08080A);
+
+  /// Elevated matte darkroom sheet / contact mount surface (#131317).
+  static const Color darkroomSheet = Color(0xFF131317);
+
+  /// Borderless darkroom control / tile surface (#1D1D22).
+  static const Color darkroomSurface = Color(0xFF1D1D22);
+
+  /// Borderless frosted obsidian scrim floating over live viewfinder (#8C0A0A0D).
+  static const Color darkroomScrim = Color(0x8C0A0A0D);
+
+  /// Tactile inverted porcelain white for active optical states (#F7F6F2).
+  static const Color darkroomPorcelain = Color(0xFFF7F6F2);
+
+  /// Muted optical champagne gold for active flash & focus reticle (#E5C185).
+  static const Color darkroomGold = Color(0xFFE5C185);
+
   // --- Compatibility Aliases (Mapped cleanly to the Heartbeat palette) ---
 
   static const Color midnight = textPrimary;

@@ -222,9 +222,20 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     final user = ref.watch(authNotifierProvider).value;
     final isSignedIn = user != null && !user.isAnonymous;
     final effectiveUserId = isSignedIn ? user.uid : null;
-    final pendingCount = effectiveUserId != null
+    final realPendingCount = effectiveUserId != null
         ? ref.watch(pendingRequestsProvider(effectiveUserId)).length
         : 0;
+    final realFriendsCount = effectiveUserId != null
+        ? ref.watch(acceptedFriendsProvider(effectiveUserId)).length
+        : 0;
+    final demoCircle = effectiveUserId != null
+        ? ref.watch(_demoCircleProvider)
+        : null;
+    final pendingCount = effectiveUserId == null
+        ? 0
+        : (realPendingCount > 0 || realFriendsCount > 0)
+        ? realPendingCount
+        : (demoCircle?.pendingRequests.length ?? 0);
 
     if (effectiveUserId != null &&
         !_userPickedSegment &&
@@ -407,7 +418,16 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
                   child: _activeSegment == _TogetherSegment.friends
                       ? _CircleFeedView(
                           currentUserId: effectiveUserId,
+                          currentUserName: user?.effectiveName ?? 'You',
                           onOpenPeople: () => _openPeoplePage(effectiveUserId),
+                          onTryReference: (post) => _previewChallenge(
+                            id: post.id,
+                            title: post.title,
+                            categoryLabel: post.friendName,
+                            assetPath: post.referenceAsset,
+                            tip: post.caption,
+                            heroTag: 'demo_friend_${post.id}',
+                          ),
                         )
                       : _buildChallengesBody(context, effectiveUserId),
                 ),
@@ -2789,16 +2809,23 @@ class _ChallengeEntriesSheet extends ConsumerWidget {
 class _CircleFeedView extends ConsumerWidget {
   const _CircleFeedView({
     required this.currentUserId,
+    required this.currentUserName,
     required this.onOpenPeople,
+    required this.onTryReference,
   });
 
   final String? currentUserId;
+  final String currentUserName;
   final VoidCallback onOpenPeople;
+  final ValueChanged<_DemoCirclePost> onTryReference;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final feedState = ref.watch(socialFeedNotifierProvider);
     final realPosts = feedState.value ?? const <CloudPost>[];
+    final demoCircle = currentUserId != null
+        ? ref.watch(_demoCircleProvider)
+        : null;
 
     return RefreshIndicator(
       color: AppColors.obsidian,
@@ -2809,14 +2836,18 @@ class _CircleFeedView extends ConsumerWidget {
           bottom: AppTheme.floatingNavBottomClearance + 28,
         ),
         children: [
-          if (feedState.isLoading && !feedState.hasValue)
+          if (feedState.isLoading &&
+              !feedState.hasValue &&
+              currentUserId == null)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: AppTheme.space32),
               child: Center(
                 child: CircularProgressIndicator(color: AppColors.obsidian),
               ),
             )
-          else if (feedState.hasError && !feedState.hasValue)
+          else if (feedState.hasError &&
+              !feedState.hasValue &&
+              currentUserId == null)
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppTheme.space20,
@@ -2829,30 +2860,55 @@ class _CircleFeedView extends ConsumerWidget {
                 onRetry: () => ref.invalidate(socialFeedNotifierProvider),
               ),
             )
-          else if (realPosts.isEmpty)
+          else if (currentUserId == null)
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppTheme.space20,
                 vertical: AppTheme.space12,
               ),
-              child: currentUserId == null
-                  ? AppEmptyState(
-                      icon: Icons.people_outline_rounded,
-                      title: 'Private Friends Circle',
-                      description: 'Sign in to share recreations privately with close friends.',
-                      actionLabel: 'Sign In',
-                      onActionPressed: () => AuthModalSheet.show(
-                        context,
-                        showReplayOnboarding: false,
+              child: AppEmptyState(
+                icon: Icons.people_outline_rounded,
+                title: 'Private Friends Circle',
+                description: 'Sign in to share recreations privately with close friends.',
+                actionLabel: 'Sign In',
+                onActionPressed: () =>
+                    AuthModalSheet.show(context, showReplayOnboarding: false),
+              ),
+            )
+          else if (realPosts.isEmpty && demoCircle != null) ...[
+            _FriendsCircleStrip(
+              friends: demoCircle.friends,
+              pendingCount: demoCircle.pendingRequests.length,
+              onOpenPeople: onOpenPeople,
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppTheme.space20),
+              child: Column(
+                children: demoCircle.posts
+                    .map(
+                      (post) => _DemoFeedPostCard(
+                        post: post,
+                        currentUserName: currentUserName,
+                        onTryShot: () => onTryReference(post),
                       ),
                     )
-                  : AppEmptyState(
-                      icon: Icons.photo_library_outlined,
-                      title: 'No friend recreations yet',
-                      description: 'Invite a close friend from the People tab to start sharing pairs.',
-                      actionLabel: 'Open People',
-                      onActionPressed: onOpenPeople,
-                    ),
+                    .toList(),
+              ),
+            ),
+          ] else if (realPosts.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.space20,
+                vertical: AppTheme.space12,
+              ),
+              child: AppEmptyState(
+                icon: Icons.photo_library_outlined,
+                title: 'No friend recreations yet',
+                description: 'Invite a close friend from the People tab to start sharing pairs.',
+                actionLabel: 'Open People',
+                onActionPressed: onOpenPeople,
+              ),
             )
           else
             Padding(
@@ -3078,14 +3134,14 @@ class _ReferenceFeedPostCardState
                                     ),
                                     decoration: BoxDecoration(
                                       color: AppColors.obsidian.withValues(
-                                        alpha: 0.80,
+                                        alpha: 0.95,
                                       ),
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
                                         color: Colors.white.withValues(
-                                          alpha: 0.65,
+                                          alpha: 0.86,
                                         ),
-                                        width: 0.8,
+                                        width: 0.9,
                                       ),
                                     ),
                                     child: Text(
@@ -3253,6 +3309,15 @@ class _PeopleCircleView extends ConsumerWidget {
     final pending = currentUserId != null
         ? ref.watch(pendingRequestsProvider(currentUserId!))
         : <Friendship>[];
+    final bool useDemoCircle =
+        currentUserId != null && realFriends.isEmpty && pending.isEmpty;
+    final demoCircle = useDemoCircle ? ref.watch(_demoCircleProvider) : null;
+    final int visiblePendingCount = useDemoCircle
+        ? (demoCircle?.pendingRequests.length ?? 0)
+        : pending.length;
+    final int visibleFriendsCount = useDemoCircle
+        ? (demoCircle?.friends.length ?? 0)
+        : realFriends.length;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -3359,7 +3424,7 @@ class _PeopleCircleView extends ConsumerWidget {
           onPressed: onAddFriendTap,
         ),
         const SizedBox(height: AppTheme.space32),
-        if (pending.isNotEmpty) ...[
+        if (visiblePendingCount > 0) ...[
           Row(
             children: [
               const Expanded(
@@ -3379,7 +3444,7 @@ class _PeopleCircleView extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  pending.length > 99 ? '99+' : '${pending.length}',
+                  visiblePendingCount > 99 ? '99+' : '$visiblePendingCount',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -3390,7 +3455,12 @@ class _PeopleCircleView extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: AppTheme.space8),
-          ...pending.map((req) => _PendingRequestTile(request: req)),
+          if (useDemoCircle && demoCircle != null)
+            ...demoCircle.pendingRequests.map(
+              (req) => _DemoPendingRequestTile(request: req),
+            )
+          else
+            ...pending.map((req) => _PendingRequestTile(request: req)),
           const SizedBox(height: AppTheme.space20),
         ],
         Row(
@@ -3401,7 +3471,7 @@ class _PeopleCircleView extends ConsumerWidget {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            if (realFriends.isNotEmpty)
+            if (visibleFriendsCount > 0)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(
@@ -3409,7 +3479,7 @@ class _PeopleCircleView extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  realFriends.length > 99 ? '99+' : '${realFriends.length}',
+                  visibleFriendsCount > 99 ? '99+' : '$visibleFriendsCount',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -3420,13 +3490,15 @@ class _PeopleCircleView extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: AppTheme.space12),
-        if (realFriends.isEmpty)
+        if (visibleFriendsCount == 0)
           const AppEmptyState(
             icon: Icons.group_outlined,
             title: 'No friends connected yet',
             description: 'Invite a close friend by User ID to share recreation pairs privately.',
             padding: EdgeInsets.symmetric(vertical: AppTheme.space16),
           )
+        else if (useDemoCircle && demoCircle != null)
+          ...demoCircle.friends.map((friend) => _DemoFriendCard(friend: friend))
         else
           ...realFriends.map(
             (f) => _FriendCard(friendship: f, currentUserId: currentUserId!),
@@ -4273,6 +4345,970 @@ class _ChallengePhotoFullScreenViewerState
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoCircleFriend {
+  const _DemoCircleFriend({
+    required this.id,
+    required this.name,
+    required this.handle,
+    required this.avatarAsset,
+    required this.activityLabel,
+  });
+
+  final String id;
+  final String name;
+  final String handle;
+  final String avatarAsset;
+  final String activityLabel;
+}
+
+class _DemoCircleComment {
+  const _DemoCircleComment({
+    required this.authorName,
+    required this.text,
+    required this.timeLabel,
+  });
+
+  final String authorName;
+  final String text;
+  final String timeLabel;
+}
+
+class _DemoCirclePost {
+  const _DemoCirclePost({
+    required this.id,
+    required this.title,
+    required this.friendName,
+    required this.friendAvatarAsset,
+    required this.timeLabel,
+    required this.referenceAsset,
+    required this.recreationAsset,
+    required this.caption,
+    required this.likeCount,
+    required this.isLiked,
+    required this.comments,
+  });
+
+  final String id;
+  final String title;
+  final String friendName;
+  final String friendAvatarAsset;
+  final String timeLabel;
+  final String referenceAsset;
+  final String recreationAsset;
+  final String caption;
+  final int likeCount;
+  final bool isLiked;
+  final List<_DemoCircleComment> comments;
+
+  _DemoCirclePost copyWith({
+    int? likeCount,
+    bool? isLiked,
+    List<_DemoCircleComment>? comments,
+  }) {
+    return _DemoCirclePost(
+      id: id,
+      title: title,
+      friendName: friendName,
+      friendAvatarAsset: friendAvatarAsset,
+      timeLabel: timeLabel,
+      referenceAsset: referenceAsset,
+      recreationAsset: recreationAsset,
+      caption: caption,
+      likeCount: likeCount ?? this.likeCount,
+      isLiked: isLiked ?? this.isLiked,
+      comments: comments ?? this.comments,
+    );
+  }
+}
+
+class _DemoCircleState {
+  const _DemoCircleState({
+    required this.friends,
+    required this.pendingRequests,
+    required this.posts,
+  });
+
+  final List<_DemoCircleFriend> friends;
+  final List<_DemoCircleFriend> pendingRequests;
+  final List<_DemoCirclePost> posts;
+
+  _DemoCircleState copyWith({
+    List<_DemoCircleFriend>? friends,
+    List<_DemoCircleFriend>? pendingRequests,
+    List<_DemoCirclePost>? posts,
+  }) {
+    return _DemoCircleState(
+      friends: friends ?? this.friends,
+      pendingRequests: pendingRequests ?? this.pendingRequests,
+      posts: posts ?? this.posts,
+    );
+  }
+}
+
+class _DemoCircleNotifier extends Notifier<_DemoCircleState> {
+  @override
+  _DemoCircleState build() {
+    final pairs = OnboardingShowcaseData.pairs;
+    return _DemoCircleState(
+      friends: const [
+        _DemoCircleFriend(
+          id: 'demo_maya',
+          name: 'Maya Santos',
+          handle: '@maya.frames',
+          avatarAsset: 'assets/demo_gallery/demo_headphones_portrait.jpg',
+          activityLabel: 'Shot 18m ago',
+        ),
+        _DemoCircleFriend(
+          id: 'demo_kenji',
+          name: 'Kenji Park',
+          handle: '@kenji.light',
+          avatarAsset: 'assets/demo_gallery/demo_neon_street.jpg',
+          activityLabel: 'Shot 2h ago',
+        ),
+        _DemoCircleFriend(
+          id: 'demo_aira',
+          name: 'Aira Mendoza',
+          handle: '@aira.studio',
+          avatarAsset: 'assets/demo_gallery/demo_floral_portrait.jpg',
+          activityLabel: 'Active today',
+        ),
+      ],
+      pendingRequests: const [
+        _DemoCircleFriend(
+          id: 'demo_liam',
+          name: 'Liam Cruz',
+          handle: '@liam.lens',
+          avatarAsset: 'assets/demo_gallery/demo_twilight_silhouette.jpg',
+          activityLabel: 'Connected today',
+        ),
+      ],
+      posts: [
+        _DemoCirclePost(
+          id: 'demo_post_maya',
+          title: pairs[0].label,
+          friendName: 'Maya Santos',
+          friendAvatarAsset: 'assets/demo_gallery/demo_headphones_portrait.jpg',
+          timeLabel: '18m ago',
+          referenceAsset: pairs[0].referenceAsset,
+          recreationAsset: pairs[0].recreatedAsset,
+          caption: 'Matched the window light angle on the second take.',
+          likeCount: 14,
+          isLiked: false,
+          comments: const [
+            _DemoCircleComment(
+              authorName: 'Kenji Park',
+              text: 'The rim light came out super clean.',
+              timeLabel: '12m ago',
+            ),
+            _DemoCircleComment(
+              authorName: 'Aira Mendoza',
+              text: 'Head tilt is spot on.',
+              timeLabel: '6m ago',
+            ),
+          ],
+        ),
+        _DemoCirclePost(
+          id: 'demo_post_kenji',
+          title: pairs[1].label,
+          friendName: 'Kenji Park',
+          friendAvatarAsset: 'assets/demo_gallery/demo_neon_street.jpg',
+          timeLabel: '2h ago',
+          referenceAsset: pairs[1].referenceAsset,
+          recreationAsset: pairs[1].recreatedAsset,
+          caption: 'Used Outline mode to nail the cup spacing.',
+          likeCount: 27,
+          isLiked: true,
+          comments: const [
+            _DemoCircleComment(
+              authorName: 'Maya Santos',
+              text: 'Trying this setup tomorrow morning.',
+              timeLabel: '1h ago',
+            ),
+          ],
+        ),
+        _DemoCirclePost(
+          id: 'demo_post_aira',
+          title: pairs[3].label,
+          friendName: 'Aira Mendoza',
+          friendAvatarAsset: 'assets/demo_gallery/demo_floral_portrait.jpg',
+          timeLabel: 'Yesterday',
+          referenceAsset: pairs[3].referenceAsset,
+          recreationAsset: pairs[3].recreatedAsset,
+          caption: 'Weekend garden walk recreate with Ghost at 35%.',
+          likeCount: 19,
+          isLiked: false,
+          comments: const [
+            _DemoCircleComment(
+              authorName: 'Maya Santos',
+              text: 'Love how natural the framing feels.',
+              timeLabel: '20h ago',
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void toggleLike(String postId) {
+    state = state.copyWith(
+      posts: [
+        for (final post in state.posts)
+          if (post.id == postId)
+            post.copyWith(
+              isLiked: !post.isLiked,
+              likeCount: post.isLiked
+                  ? (post.likeCount - 1).clamp(0, 999999)
+                  : post.likeCount + 1,
+            )
+          else
+            post,
+      ],
+    );
+  }
+
+  void addComment(String postId, String authorName, String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    state = state.copyWith(
+      posts: [
+        for (final post in state.posts)
+          if (post.id == postId)
+            post.copyWith(
+              comments: [
+                ...post.comments,
+                _DemoCircleComment(
+                  authorName: authorName,
+                  text: trimmed,
+                  timeLabel: 'Just now',
+                ),
+              ],
+            )
+          else
+            post,
+      ],
+    );
+  }
+
+  void acceptRequest(String requestId) {
+    final idx = state.pendingRequests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+    final accepted = state.pendingRequests[idx];
+    state = state.copyWith(
+      pendingRequests: state.pendingRequests
+          .where((r) => r.id != requestId)
+          .toList(),
+      friends: [accepted, ...state.friends],
+    );
+  }
+
+  void declineRequest(String requestId) {
+    state = state.copyWith(
+      pendingRequests: state.pendingRequests
+          .where((r) => r.id != requestId)
+          .toList(),
+    );
+  }
+}
+
+final _demoCircleProvider =
+    NotifierProvider<_DemoCircleNotifier, _DemoCircleState>(
+      _DemoCircleNotifier.new,
+    );
+
+class _FriendsCircleStrip extends StatelessWidget {
+  const _FriendsCircleStrip({
+    required this.friends,
+    required this.pendingCount,
+    required this.onOpenPeople,
+  });
+
+  final List<_DemoCircleFriend> friends;
+  final int pendingCount;
+  final VoidCallback onOpenPeople;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 86,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        physics: const ClampingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.space20),
+        children: [
+          Semantics(
+            button: true,
+            label: pendingCount > 0
+                ? 'Manage friends and $pendingCount pending invite'
+                : 'Invite friends',
+            child: GestureDetector(
+              onTap: onOpenPeople,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 54,
+                          height: 54,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x10171216),
+                                blurRadius: 12,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.person_add_alt_1_rounded,
+                            size: 22,
+                            color: AppColors.obsidian,
+                          ),
+                        ),
+                        if (pendingCount > 0)
+                          Positioned(
+                            right: -2,
+                            top: -2,
+                            child: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 1.5,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '$pendingCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Invite',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          for (final friend in friends)
+            GestureDetector(
+              onTap: onOpenPeople,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: SizedBox(
+                  width: 62,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 54,
+                        height: 54,
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color(0x10171216),
+                              blurRadius: 12,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: Image.asset(
+                            friend.avatarAsset,
+                            fit: BoxFit.cover,
+                            cacheWidth: 160,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        friend.name.split(' ').first,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DemoFeedPostCard extends ConsumerStatefulWidget {
+  const _DemoFeedPostCard({
+    required this.post,
+    required this.currentUserName,
+    required this.onTryShot,
+  });
+
+  final _DemoCirclePost post;
+  final String currentUserName;
+  final VoidCallback onTryShot;
+
+  @override
+  ConsumerState<_DemoFeedPostCard> createState() => _DemoFeedPostCardState();
+}
+
+class _DemoFeedPostCardState extends ConsumerState<_DemoFeedPostCard> {
+  bool _showReferencePrimary = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final post = widget.post;
+    final primaryAsset = _showReferencePrimary
+        ? post.referenceAsset
+        : post.recreationAsset;
+    final pipAsset = _showReferencePrimary
+        ? post.recreationAsset
+        : post.referenceAsset;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.obsidian.withValues(alpha: 0.06),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 17,
+                  backgroundColor: const Color(0xFFE9EAEE),
+                  backgroundImage: AssetImage(post.friendAvatarAsset),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        post.friendName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        post.timeLabel,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.navInactive,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: AspectRatio(
+              aspectRatio: 0.90,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.asset(primaryAsset, fit: BoxFit.cover, cacheWidth: 680),
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: Semantics(
+                      button: true,
+                      label: _showReferencePrimary
+                          ? 'Showing reference, tap to show recreation'
+                          : 'Showing recreation, tap to show reference',
+                      child: GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(
+                            () =>
+                                _showReferencePrimary = !_showReferencePrimary,
+                          );
+                        },
+                        child: Container(
+                          width: 84,
+                          height: 108,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.32),
+                                blurRadius: 14,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Image.asset(
+                                  pipAsset,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 260,
+                                ),
+                                Positioned(
+                                  left: 6,
+                                  bottom: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.obsidian.withValues(
+                                        alpha: 0.92,
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      _showReferencePrimary ? 'SHOT' : 'REF',
+                                      style: AppTypography.monoTelemetry(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.4,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppTheme.space4),
+          Row(
+            children: [
+              Expanded(
+                child: _FriendPostActionRow(
+                  isLiked: post.isLiked,
+                  likeCount: post.likeCount,
+                  commentCount: post.comments.length,
+                  onLike: () {
+                    HapticFeedback.selectionClick();
+                    ref.read(_demoCircleProvider.notifier).toggleLike(post.id);
+                  },
+                  onComment: () => _DemoCommentsSheet.show(
+                    context,
+                    postId: post.id,
+                    currentUserName: widget.currentUserName,
+                  ),
+                  onShare: () async {
+                    HapticFeedback.selectionClick();
+                    try {
+                      await SharePlus.instance.share(
+                        ShareParams(
+                          text: '${post.friendName} on Shotti: ${post.caption}',
+                        ),
+                      );
+                    } catch (_) {}
+                  },
+                ),
+              ),
+              TextButton.icon(
+                onPressed: widget.onTryShot,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.obsidian,
+                  backgroundColor: const Color(0xFFF3F3F6),
+                  minimumSize: const Size(48, 38),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  shape: const StadiumBorder(),
+                ),
+                icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                label: const Text(
+                  'Try shot',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTheme.space4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              post.caption,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(fontSize: 13, color: AppColors.textSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DemoCommentsSheet extends ConsumerStatefulWidget {
+  const _DemoCommentsSheet({
+    required this.postId,
+    required this.currentUserName,
+  });
+
+  final String postId;
+  final String currentUserName;
+
+  static Future<void> show(
+    BuildContext context, {
+    required String postId,
+    required String currentUserName,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) =>
+          _DemoCommentsSheet(postId: postId, currentUserName: currentUserName),
+    );
+  }
+
+  @override
+  ConsumerState<_DemoCommentsSheet> createState() => _DemoCommentsSheetState();
+}
+
+class _DemoCommentsSheetState extends ConsumerState<_DemoCommentsSheet> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    HapticFeedback.selectionClick();
+    ref
+        .read(_demoCircleProvider.notifier)
+        .addComment(widget.postId, widget.currentUserName, text);
+    _controller.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final demoState = ref.watch(_demoCircleProvider);
+    final post = demoState.posts.firstWhere(
+      (p) => p.id == widget.postId,
+      orElse: () => demoState.posts.first,
+    );
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.68,
+        ),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCDDE2),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Comments (${post.comments.length})',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: post.comments.length,
+                  itemBuilder: (_, index) {
+                    final comment = post.comments[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 15,
+                            backgroundColor: const Color(0xFFE9EAEE),
+                            child: Text(
+                              comment.authorName.isNotEmpty
+                                  ? comment.authorName[0].toUpperCase()
+                                  : '?',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.obsidian,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      comment.authorName,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      comment.timeLabel,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  comment.text,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _submit(),
+                        decoration: InputDecoration(
+                          hintText: 'Add a note...',
+                          filled: true,
+                          fillColor: const Color(0xFFF3F3F6),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      onPressed: _submit,
+                      tooltip: 'Send comment',
+                      icon: const Icon(
+                        Icons.arrow_upward_rounded,
+                        color: AppColors.obsidian,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoPendingRequestTile extends ConsumerWidget {
+  const _DemoPendingRequestTile({required this.request});
+
+  final _DemoCircleFriend request;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppTheme.space8),
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: CircleAvatar(
+            backgroundColor: const Color(0xFFE9EAEE),
+            backgroundImage: AssetImage(request.avatarAsset),
+          ),
+          title: Text(
+            request.name,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          ),
+          subtitle: Text(
+            '${request.handle} · wants to trade shots',
+            style: const TextStyle(fontSize: 12),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(
+                  Icons.check_circle_rounded,
+                  color: AppColors.success,
+                ),
+                tooltip: 'Accept',
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  ref
+                      .read(_demoCircleProvider.notifier)
+                      .acceptRequest(request.id);
+                  ShottiToast.show(
+                    context,
+                    message: 'Added ${request.name} to Friends',
+                    type: ShottiToastType.success,
+                  );
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.cancel_outlined, color: AppColors.error),
+                tooltip: 'Decline',
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  ref
+                      .read(_demoCircleProvider.notifier)
+                      .declineRequest(request.id);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoFriendCard extends StatelessWidget {
+  const _DemoFriendCard({required this.friend});
+
+  final _DemoCircleFriend friend;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppTheme.space12),
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: CircleAvatar(
+            backgroundColor: const Color(0xFFE9EAEE),
+            backgroundImage: AssetImage(friend.avatarAsset),
+          ),
+          title: Text(
+            friend.name,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            '${friend.handle} · ${friend.activityLabel}',
+            style: const TextStyle(fontSize: 12),
           ),
         ),
       ),

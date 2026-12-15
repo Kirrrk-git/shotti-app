@@ -18,9 +18,39 @@ abstract final class AppBootstrap {
   static Future<bool>? _onboardingFuture;
   static VideoPlayerController? _preloadedSplashController;
   static Future<void>? _preloadedSplashInit;
+  static bool _hasCompletedSessionSplash = false;
 
-  static bool get _isWidgetTest =>
-      WidgetsBinding.instance.runtimeType.toString().contains('Test');
+  /// True once the launch splash intro has completed (or was bypassed) during
+  /// the current app process lifetime, preventing replays on resume/tab changes.
+  static bool get hasCompletedSessionSplash => _hasCompletedSessionSplash;
+
+  static void markSessionSplashCompleted() {
+    _hasCompletedSessionSplash = true;
+  }
+
+  /// Disposes any pre-warmed splash video controller if the splash is skipped.
+  static void discardPreloadedSplashVideo() {
+    final existing = _preloadedSplashController;
+    _preloadedSplashController = null;
+    _preloadedSplashInit = null;
+    if (existing != null) {
+      unawaited(existing.dispose());
+    }
+  }
+
+  @visibleForTesting
+  static void resetSessionForTesting() {
+    _hasCompletedSessionSplash = false;
+    discardPreloadedSplashVideo();
+  }
+
+  static bool get _isWidgetTest {
+    try {
+      return WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    } catch (_) {
+      return false;
+    }
+  }
 
   static bool get supportsSplashVideo =>
       !_isWidgetTest &&
@@ -121,6 +151,9 @@ abstract final class AppBootstrap {
   static Future<void> ensureFirebaseReady({
     Duration timeout = const Duration(milliseconds: 500),
   }) async {
+    if (_isWidgetTest && Firebase.apps.isEmpty) {
+      return;
+    }
     startDeferredServices();
     final future = _firebaseFuture;
     if (future == null) return;

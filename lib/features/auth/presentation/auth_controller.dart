@@ -5,6 +5,7 @@ import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/features/auth/data/firebase_auth_repository.dart';
 import 'package:shotti_app/features/auth/domain/auth_repository.dart';
 import 'package:shotti_app/features/auth/domain/user_profile.dart';
+import 'package:shotti_app/features/social/presentation/social_controller.dart';
 
 /// Provider exposing the [AuthRepository] implementation.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -20,9 +21,26 @@ final authStateProvider = StreamProvider<UserProfile?>((ref) {
 /// Async notifier for user authentication actions and status.
 class AuthNotifier extends AsyncNotifier<UserProfile?> {
   @override
-  FutureOr<UserProfile?> build() {
+  FutureOr<UserProfile?> build() async {
     final repo = ref.watch(authRepositoryProvider);
-    return repo.currentUser;
+    final sub = repo.authStateChanges.listen((user) {
+      if (!ref.mounted) return;
+      if (state.isLoading || state.value != user) {
+        state = AsyncData(user);
+      }
+    });
+    ref.onDispose(sub.cancel);
+    return repo.restoreCurrentUser();
+  }
+
+  void _syncUserProfileBestEffort(UserProfile user) {
+    if (user.isAnonymous) return;
+    final socialRepo = ref.read(socialRepositoryProvider);
+    unawaited(
+      socialRepo.saveUserProfile(user).catchError((Object e) {
+        AppLogger.w('Deferred profile sync skipped: $e');
+      }),
+    );
   }
 
   /// Initiates anonymous sign-in for seamless guest experience.
@@ -52,6 +70,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
         password: password,
       );
       state = AsyncData(user);
+      _syncUserProfileBestEffort(user);
       return user;
     } catch (e, st) {
       state = AsyncError(e, st);
@@ -74,6 +93,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
         displayName: displayName,
       );
       state = AsyncData(user);
+      _syncUserProfileBestEffort(user);
       return user;
     } catch (e, st) {
       state = AsyncError(e, st);
@@ -88,6 +108,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       final repo = ref.read(authRepositoryProvider);
       final user = await repo.signInWithGoogle();
       state = AsyncData(user);
+      _syncUserProfileBestEffort(user);
       return user;
     } catch (e, st) {
       state = AsyncError(e, st);

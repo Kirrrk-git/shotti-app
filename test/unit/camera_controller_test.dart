@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:camera/camera.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -209,9 +211,14 @@ void main() {
           importedAt: DateTime.now(),
         ),
       );
-      notifier.matchReferenceAspectRatio();
       expect(notifier.state.aspectRatio, CameraAspectRatio.matchRef);
       expect(notifier.state.resolvedPortraitAspectRatio, closeTo(0.8, 0.001));
+
+      // Toggles cleanly from Auto -> Full -> Auto
+      notifier.matchReferenceAspectRatio();
+      expect(notifier.state.aspectRatio, CameraAspectRatio.full);
+      notifier.matchReferenceAspectRatio();
+      expect(notifier.state.aspectRatio, CameraAspectRatio.matchRef);
 
       notifier.clearReference();
       expect(notifier.state.aspectRatio, CameraAspectRatio.full);
@@ -225,6 +232,57 @@ void main() {
         OverlayDisplayMode.split,
       );
       expect(OverlayDisplayMode.split.label, 'Split');
+    });
+  });
+
+  group('ViewfinderFrameGeometry Unit Tests', () {
+    test('Narrow/tall reference in Auto keeps full viewfinder and zooms reference to width', () {
+      final geometry = ViewfinderFrameGeometry.resolve(
+        availableSize: const Size(360, 600),
+        aspectRatio: CameraAspectRatio.matchRef,
+        referenceAspectRatio: 0.35,
+      );
+
+      expect(geometry.frameSize, const Size(360, 600));
+      expect(geometry.isReferenceZoomedToWidth, isTrue);
+      expect(geometry.overlayFitSize.width, closeTo(360, 0.01));
+      expect(geometry.overlayFitSize.height, closeTo(360 / 0.35, 0.01));
+    });
+
+    test('Shorter/wider reference in Auto adapts viewfinder height with zero edge gaps', () {
+      final squareGeo = ViewfinderFrameGeometry.resolve(
+        availableSize: const Size(360, 600),
+        aspectRatio: CameraAspectRatio.matchRef,
+        referenceAspectRatio: 1.0,
+      );
+      expect(squareGeo.frameSize, const Size(360, 360));
+      expect(squareGeo.overlayFitSize, const Size(360, 360));
+      expect(squareGeo.isReferenceZoomedToWidth, isFalse);
+
+      final landscapeGeo = ViewfinderFrameGeometry.resolve(
+        availableSize: const Size(360, 600),
+        aspectRatio: CameraAspectRatio.matchRef,
+        referenceAspectRatio: 4.0 / 3.0,
+      );
+      expect(landscapeGeo.frameSize.width, closeTo(360, 0.01));
+      expect(landscapeGeo.frameSize.height, closeTo(270, 0.01));
+      expect(landscapeGeo.overlayFitSize, landscapeGeo.frameSize);
+      expect(landscapeGeo.isReferenceZoomedToWidth, isFalse);
+    });
+
+    test('Ultra-wide panorama in Auto clamps viewfinder height at 2.2 aspect and fills height', () {
+      final panoGeo = ViewfinderFrameGeometry.resolve(
+        availableSize: const Size(360, 600),
+        aspectRatio: CameraAspectRatio.matchRef,
+        referenceAspectRatio: 3.0,
+      );
+
+      final expectedHeight = 360.0 / 2.2;
+      expect(panoGeo.frameSize.width, closeTo(360, 0.01));
+      expect(panoGeo.frameSize.height, closeTo(expectedHeight, 0.01));
+      expect(panoGeo.overlayFitSize.height, closeTo(expectedHeight, 0.01));
+      expect(panoGeo.overlayFitSize.width, closeTo(expectedHeight * 3.0, 0.01));
+      expect(panoGeo.isReferenceZoomedToWidth, isFalse);
     });
   });
 }

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shotti_app/core/bootstrap/app_bootstrap.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/features/challenges/domain/challenge_entry.dart';
 import 'package:shotti_app/features/challenges/domain/challenge_repository.dart';
@@ -17,6 +18,13 @@ class FirestoreChallengeRepository implements ChallengeRepository {
       _overrideFirestore ??
       (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
 
+  Future<FirebaseFirestore?> _ensureFirestore() async {
+    final existing = _firestore;
+    if (existing != null) return existing;
+    await AppBootstrap.ensureFirebaseReady(timeout: const Duration(seconds: 6));
+    return _firestore;
+  }
+
   CollectionReference<Map<String, dynamic>>? get _challengesCol =>
       _firestore?.collection('challenges');
 
@@ -24,10 +32,14 @@ class FirestoreChallengeRepository implements ChallengeRepository {
       _firestore?.collection('streaks');
 
   @override
-  Stream<List<RecreationChallenge>> watchActiveChallenges() {
-    final col = _challengesCol;
-    if (col == null) return Stream.value([]);
-    return col
+  Stream<List<RecreationChallenge>> watchActiveChallenges() async* {
+    final fs = await _ensureFirestore();
+    if (fs == null) {
+      yield [];
+      return;
+    }
+    yield* fs
+        .collection('challenges')
         .where('status', isEqualTo: 'active')
         .orderBy('created_at', descending: true)
         .limit(25)
@@ -41,7 +53,8 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<List<RecreationChallenge>> getActiveChallenges() async {
-    final col = _challengesCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('challenges') ?? _challengesCol;
     if (col == null) return [];
     try {
       final snap = await col
@@ -65,7 +78,8 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<void> createChallenge(RecreationChallenge challenge) async {
-    final col = _challengesCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('challenges') ?? _challengesCol;
     if (col == null) return;
     try {
       final docRef = challenge.id.isNotEmpty
@@ -83,7 +97,8 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<List<ChallengeEntry>> getChallengeEntries(String challengeId) async {
-    final col = _challengesCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('challenges') ?? _challengesCol;
     if (col == null) return [];
     try {
       final snap = await col
@@ -108,7 +123,8 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<void> submitChallengeEntry(ChallengeEntry entry) async {
-    final col = _challengesCol;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('challenges') ?? _challengesCol;
     if (col == null) return;
     try {
       final docRef = col
@@ -129,8 +145,10 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<RecreationStreak?> getUserStreak(String userId) async {
-    final col = _streaksCol;
-    if (col == null || userId.isEmpty) return null;
+    if (userId.isEmpty) return null;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('streaks') ?? _streaksCol;
+    if (col == null) return null;
     try {
       final doc = await col.doc(userId).get();
       if (!doc.exists || doc.data() == null) return null;
@@ -143,8 +161,10 @@ class FirestoreChallengeRepository implements ChallengeRepository {
 
   @override
   Future<void> recordStreakActivity(String userId) async {
-    final col = _streaksCol;
-    if (col == null || userId.isEmpty) return;
+    if (userId.isEmpty) return;
+    final fs = await _ensureFirestore();
+    final col = fs?.collection('streaks') ?? _streaksCol;
+    if (col == null) return;
     try {
       final docRef = col.doc(userId);
       final doc = await docRef.get();

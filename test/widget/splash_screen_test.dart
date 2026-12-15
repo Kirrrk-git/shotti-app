@@ -8,6 +8,7 @@ import '../support/in_memory_inbox.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/app/app.dart';
+import 'package:shotti_app/core/bootstrap/app_bootstrap.dart';
 import 'package:shotti_app/core/widgets/shotti_mascot.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
@@ -78,6 +79,7 @@ class _SplashFakeCameraService implements BaseCameraService {
 
 void main() {
   setUp(() {
+    AppBootstrap.resetSessionForTesting();
     SharedPreferences.setMockInitialValues({'has_completed_onboarding': true});
   });
 
@@ -141,7 +143,7 @@ void main() {
     );
 
     testWidgets(
-      'Returning launch skips video and reveals StudioScreen within 400ms',
+      'Returning launch plays splash intro on cold start and reveals StudioScreen',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -162,8 +164,9 @@ void main() {
         );
         expect(find.byType(SplashScreen), findsOneWidget);
 
-        await tester.pump(const Duration(milliseconds: 350));
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 2450));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 100));
 
         expect(find.byType(SplashScreen), findsNothing);
         expect(find.byType(StudioScreen), findsOneWidget);
@@ -171,7 +174,7 @@ void main() {
     );
 
     testWidgets(
-      'Routes returning users with launch_directly_to_camera=true directly to CameraScreen within 400ms',
+      'Routes returning users with launch_directly_to_camera=true to CameraScreen after splash',
       (tester) async {
         SharedPreferences.setMockInitialValues({
           'has_completed_onboarding': true,
@@ -198,11 +201,63 @@ void main() {
           ),
         );
 
-        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(SplashScreen), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 2450));
+        await tester.pump(const Duration(milliseconds: 500));
         await tester.pumpAndSettle();
 
         expect(find.byType(SplashScreen), findsNothing);
         expect(find.byType(CameraScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Never replays SplashScreen on app pause/resume or widget tree rebuild in same session',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        Widget buildApp() => ProviderScope(
+          overrides: [
+            referenceInboxRepositoryProvider.overrideWithValue(
+              InMemoryReferenceInboxRepository(),
+            ),
+            recreationRepositoryProvider.overrideWithValue(
+              _SplashEmptyRecreationRepository(),
+            ),
+          ],
+          child: const ShottiApp(),
+        );
+
+        await tester.pumpWidget(buildApp());
+        expect(find.byType(SplashScreen), findsOneWidget);
+
+        await tester.pump(const Duration(milliseconds: 2450));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(SplashScreen), findsNothing);
+        expect(find.byType(StudioScreen), findsOneWidget);
+
+        // Simulate app switching to background and returning
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(SplashScreen), findsNothing);
+        expect(find.byType(StudioScreen), findsOneWidget);
+
+        // Simulate Activity / widget rebuild in the same process session
+        await tester.pumpWidget(buildApp());
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(SplashScreen), findsNothing);
+        expect(find.byType(StudioScreen), findsOneWidget);
       },
     );
   });

@@ -6,10 +6,11 @@ import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
 import 'package:shotti_app/features/review/domain/photo_filter.dart';
 
-/// Studio filter selector with live photo-thumbnail swatches and an optional
-/// strength slider when a non-original filter is active.
+/// Monochrome editorial film-strip tone selector with portrait swatches and a
+/// borderless strength scrubber when a non-original filter is active.
 class PhotoFilterStrip extends StatelessWidget {
   const PhotoFilterStrip({
     super.key,
@@ -36,32 +37,43 @@ class PhotoFilterStrip extends StatelessWidget {
       children: [
         if (showStrength)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppTheme.space20,
-              0,
-              AppTheme.space20,
-              AppTheme.space4,
-            ),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Strength',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      selectedFilter.label.toUpperCase(),
+                      style: AppTypography.monoTelemetry(
+                        color: Colors.white60,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    Text(
+                      '$pct%',
+                      style: AppTypography.monoTelemetry(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: AppTheme.space8),
-                Expanded(
+                SizedBox(
+                  height: 30,
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
-                      trackHeight: 3.5,
-                      activeTrackColor: AppColors.coralVibrant,
-                      inactiveTrackColor: Colors.white24,
+                      trackHeight: 2.5,
+                      activeTrackColor: AppColors.darkroomPorcelain,
+                      inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
                       thumbColor: Colors.white,
+                      overlayColor: Colors.white.withValues(alpha: 0.14),
                       thumbShape: const RoundSliderThumbShape(
-                        enabledThumbRadius: 7.0,
+                        enabledThumbRadius: 6.5,
                       ),
                       overlayShape: const RoundSliderOverlayShape(
                         overlayRadius: 14.0,
@@ -78,36 +90,22 @@ class PhotoFilterStrip extends StatelessWidget {
                     ),
                   ),
                 ),
-                Container(
-                  constraints: const BoxConstraints(minWidth: 42),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.cameraSurfaceElevated,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                  ),
-                  child: Text(
-                    '$pct%',
-                    textAlign: TextAlign.center,
-                    style: AppTypography.monoTelemetry(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
         SizedBox(
-          height: 82,
+          height: 104,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16),
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.space16,
+              8,
+              AppTheme.space16,
+              4,
+            ),
             itemCount: PhotoFilterPreset.values.length,
-            separatorBuilder: (_, _) => const SizedBox(width: AppTheme.space8),
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
               final preset = PhotoFilterPreset.values[index];
               final isSelected = preset == selectedFilter;
@@ -147,6 +145,7 @@ class _FilterSwatchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final filter = preset.toColorFilter(1.0);
     final duration = AppMotion.resolveDuration(context, AppMotion.state);
+    final bool reduceMotion = AppMotion.reduceMotion(context);
 
     Widget thumb = capturedImagePath.isNotEmpty
         ? Image.file(
@@ -169,39 +168,66 @@ class _FilterSwatchTile extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          width: 62,
+          width: 60,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedContainer(
+              AnimatedScale(
+                scale: (isSelected && !reduceMotion) ? 1.04 : 1.0,
                 duration: duration,
                 curve: AppMotion.easeOutExpo,
-                width: 56,
-                height: 56,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isSelected
-                        ? AppColors.coralVibrant
-                        : Colors.white.withValues(alpha: 0.14),
-                    width: isSelected ? 2.0 : 1.0,
+                child: AnimatedOpacity(
+                  opacity: isSelected ? 1.0 : 0.74,
+                  duration: duration,
+                  child: AnimatedContainer(
+                    duration: duration,
+                    curve: AppMotion.easeOutExpo,
+                    width: 52,
+                    height: 60,
+                    padding: EdgeInsets.all(isSelected ? 2.5 : 0.0),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: isSelected
+                          ? Border.all(
+                              color: AppColors.darkroomPorcelain,
+                              width: 1.5,
+                            )
+                          : null,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(
+                        isSelected ? 9.5 : 12,
+                      ),
+                      child: thumb,
+                    ),
                   ),
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(11),
-                  child: thumb,
+              ),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  preset.label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected ? Colors.white : Colors.white60,
+                  ),
                 ),
               ),
-              const SizedBox(height: 5),
-              Text(
-                preset.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? Colors.white : Colors.white70,
+              const SizedBox(height: 3),
+              AnimatedOpacity(
+                opacity: isSelected ? 1.0 : 0.0,
+                duration: duration,
+                child: Container(
+                  width: 3.5,
+                  height: 3.5,
+                  decoration: const BoxDecoration(
+                    color: AppColors.darkroomPorcelain,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
             ],
@@ -222,11 +248,15 @@ class _FallbackSwatchPreview extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF473B66), Color(0xFFBE4F76), Color(0xFFE09F67)],
+          colors: [Color(0xFF2C2C32), Color(0xFF18181D)],
         ),
       ),
       child: const Center(
-        child: Icon(Icons.photo_outlined, size: 18, color: Colors.white70),
+        child: CameraSoftIcon(
+          type: CameraSoftIconType.gallery,
+          size: 18,
+          color: Colors.white60,
+        ),
       ),
     );
   }

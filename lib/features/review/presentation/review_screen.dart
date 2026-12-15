@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -11,12 +12,12 @@ import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
-import 'package:shotti_app/core/widgets/shotti_mascot.dart';
-import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
-import 'package:shotti_app/features/auth/presentation/widgets/auth_modal_sheet.dart';
+import 'package:shotti_app/core/widgets/recreation_reference_stage.dart';
+import 'package:shotti_app/core/widgets/shotti_toast.dart';
+import 'package:shotti_app/core/widgets/shotti_wordmark.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
-import 'package:shotti_app/features/camera/presentation/widgets/in_camera_reference_tray.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
 import 'package:shotti_app/features/recreations/presentation/recreations_controller.dart';
 import 'package:shotti_app/features/review/domain/photo_filter.dart';
 import 'package:shotti_app/features/review/presentation/widgets/photo_filter_strip.dart';
@@ -24,17 +25,18 @@ import 'package:shotti_app/features/review/presentation/widgets/photo_filter_str
 enum _ReviewMode {
   split('Split'),
   sideBySide('Side'),
-  photo('Photo');
+  photo('Shot');
 
   const _ReviewMode(this.label);
   final String label;
 }
 
-/// Post-capture review and comparison studio screen.
+/// Editorial darkroom review and comparison studio screen.
 ///
-/// Defaults to interactive "Split Wipe" comparison, keeps optional "Tone"
-/// grading collapsed until requested, preserves explicit diptych export,
-/// and provides clear post-save continuation actions.
+/// Defaults to interactive "Split Wipe" comparison when a reference is active,
+/// switches cleanly between Split, Contact-Sheet Diptych (`Side`), and
+/// gallery proof (`Photo`), keeps optional `Tone` filters accessible, and
+/// preserves explicit diptych export.
 class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({
     super.key,
@@ -56,9 +58,12 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   bool _showReferenceInPhotoMode = false;
   late bool _isToneDrawerOpen;
   bool _isSaving = false;
-  bool _isExporting = false;
   bool _isSharing = false;
-  bool _isSaved = false;
+  bool _savedPhotoOnly = false;
+  bool _savedSideBySide = false;
+  double? _capturedAspectRatio;
+
+  bool get _hasSavedAnything => _savedPhotoOnly || _savedSideBySide;
 
   late PhotoFilterPreset _selectedFilter;
   double _filterIntensity = 1.0;
@@ -71,6 +76,30 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     super.initState();
     _selectedFilter = widget.initialFilter;
     _isToneDrawerOpen = widget.initialFilter != PhotoFilterPreset.original;
+    _probeCapturedAspectRatio();
+  }
+
+  Future<void> _probeCapturedAspectRatio() async {
+    if (widget.capturedImagePath.isEmpty) return;
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      final file = File(widget.capturedImagePath);
+      if (!await file.exists()) return;
+      final bytes = await file.readAsBytes();
+      codec = await ui.instantiateImageCodec(bytes, targetWidth: 64);
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+      if (mounted && image.width > 0 && image.height > 0) {
+        setState(() {
+          _capturedAspectRatio = image!.width / image.height;
+        });
+      }
+    } catch (_) {
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+    }
   }
 
   ColorFilter? get _activeColorFilter =>
@@ -82,14 +111,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       if (preset != PhotoFilterPreset.original && _filterIntensity <= 0.05) {
         _filterIntensity = 1.0;
       }
-      _isSaved = false;
+      _savedPhotoOnly = false;
+      _savedSideBySide = false;
     });
   }
 
   void _onIntensityChanged(double value) {
     setState(() {
       _filterIntensity = value;
-      _isSaved = false;
+      _savedPhotoOnly = false;
+      _savedSideBySide = false;
     });
   }
 
@@ -102,30 +133,13 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
   }
 
-  void _goToStudio() {
+  void _finishToStudio() {
+    ref.read(cameraControllerProvider.notifier).clearReference();
     final router = GoRouter.maybeOf(context);
     if (router != null) {
       router.go('/studio');
     } else {
       Navigator.of(context).maybePop();
-    }
-  }
-
-  void _shareToCircle() {
-    final user = ref.read(authNotifierProvider).value;
-    final isConnected = user != null && !user.isAnonymous;
-    if (!isConnected) {
-      AuthModalSheet.show(context);
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Save your pair first, then post it in Friends Circle.'),
-      ),
-    );
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      router.go('/together?tab=friends');
     }
   }
 
@@ -152,32 +166,47 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     return renderedPath;
   }
 
-  Future<void> _handleSaveToGallery() async {
+  Future<void> _handleSaveSelections({
+    ReferenceImage? reference,
+    required bool savePhotoOnly,
+    required bool saveSideBySide,
+  }) async {
+    if (!savePhotoOnly && !saveSideBySide) return;
     setState(() => _isSaving = true);
     final mediaSaver = ref.read(mediaSaverServiceProvider);
 
-    bool success = false;
+    bool photoOk = false;
+    bool sideOk = false;
     String outputPath = widget.capturedImagePath;
     try {
       outputPath = await _resolveEffectiveOutputPath();
-      success = await mediaSaver.saveToGallery(outputPath);
+      if (savePhotoOnly) {
+        photoOk = await mediaSaver.saveToGallery(outputPath);
+      }
+      if (saveSideBySide && reference != null) {
+        final compositePath = await mediaSaver.createComparisonImage(
+          referencePath: _referenceSourcePath(reference),
+          capturedPath: outputPath,
+        );
+        sideOk = await mediaSaver.saveToGallery(compositePath);
+      }
     } catch (e) {
       AppLogger.e(
-        'Failed to prepare or save photo: $e',
+        'Failed to save review output: $e',
         component: 'ReviewScreen',
         error: e,
       );
     }
 
-    final cameraState = ref.read(cameraControllerProvider);
-    final bool hadReference = cameraState.referenceImage != null;
-    if (success && hadReference) {
+    final bool anySuccess = photoOk || sideOk;
+    if (anySuccess && reference != null && !_hasSavedAnything) {
+      final cameraState = ref.read(cameraControllerProvider);
       try {
         await ref
             .read(recreationsControllerProvider.notifier)
             .saveRecreation(
               capturedPath: outputPath,
-              reference: cameraState.referenceImage!,
+              reference: reference,
               overlayTransform: cameraState.overlayTransform,
             );
       } catch (e) {
@@ -191,47 +220,30 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     if (mounted) {
       setState(() {
         _isSaving = false;
-        _isSaved = success;
+        _savedPhotoOnly = _savedPhotoOnly || photoOk;
+        _savedSideBySide = _savedSideBySide || sideOk;
       });
 
-      if (success) {
+      if (anySuccess) {
         HapticFeedback.lightImpact();
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              if (success)
-                const ShottiMascot.state(
-                  ShottiPose.actSaved,
-                  size: 28,
-                  glow: false,
-                )
-              else
-                const Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-              const SizedBox(width: AppTheme.space8),
-              Expanded(
-                child: Text(
-                  success
-                      ? (hadReference
-                            ? 'Saved to device Photos & Shotti Vault'
-                            : 'Saved to device Photos')
-                      : 'Unable to save. Check storage permissions.',
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: success ? AppColors.success : AppColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-          ),
-        ),
+      final String statusText;
+      if (photoOk && sideOk) {
+        statusText = 'Saved photo & side-by-side print to Photos';
+      } else if (photoOk) {
+        statusText = 'Saved photo to device Photos';
+      } else if (sideOk) {
+        statusText = 'Saved side-by-side print to Photos';
+      } else {
+        statusText = 'Unable to save. Check storage permissions.';
+      }
+
+      ShottiToast.show(
+        context,
+        message: statusText,
+        type: anySuccess ? ShottiToastType.success : ShottiToastType.error,
+        duration: const Duration(milliseconds: 2200),
       );
     }
   }
@@ -245,75 +257,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       await mediaSaver.shareImage(outputPath);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(
-              children: [
-                Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                SizedBox(width: AppTheme.space8),
-                Expanded(child: Text('Failed to open share sheet.')),
-              ],
-            ),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
+        ShottiToast.show(
+          context,
+          message: 'Failed to open share sheet.',
+          type: ShottiToastType.error,
+          duration: const Duration(milliseconds: 2200),
         );
       }
     } finally {
       if (mounted) {
         setState(() => _isSharing = false);
-      }
-    }
-  }
-
-  Future<void> _handleExportComparison(String referencePath) async {
-    setState(() => _isExporting = true);
-    final mediaSaver = ref.read(mediaSaverServiceProvider);
-
-    try {
-      final outputPath = await _resolveEffectiveOutputPath();
-      final compositePath = await mediaSaver.createComparisonImage(
-        referencePath: referencePath,
-        capturedPath: outputPath,
-      );
-
-      if (mounted) {
-        setState(() => _isExporting = false);
-        await mediaSaver.shareImage(
-          compositePath,
-          text: 'My Shotti recreation comparison',
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isExporting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(
-              children: [
-                Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                SizedBox(width: AppTheme.space8),
-                Expanded(child: Text('Failed to generate comparison export.')),
-              ],
-            ),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
       }
     }
   }
@@ -324,93 +277,109 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         : reference.filePath;
   }
 
-  Future<void> _openMoreActionsSheet(ReferenceImage? reference) async {
+  Future<void> _openSaveChoiceSheet(ReferenceImage reference) async {
     HapticFeedback.selectionClick();
+    bool selectPhoto = !_savedPhotoOnly || _savedSideBySide;
+    bool selectSideBySide = _savedPhotoOnly && !_savedSideBySide;
+
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF16161B),
+      backgroundColor: AppColors.darkroomSheet,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetCtx) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    'Compare & Export',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                if (reference != null)
-                  _DarkroomActionTile(
-                    key: Key(
-                      _isSaved
-                          ? 'review_post_save_export_button'
-                          : 'review_export_diptych_button',
-                    ),
-                    icon: Icons.dashboard_customize_outlined,
-                    title: 'Export Diptych',
-                    subtitle: 'Create a side-by-side comparison print',
-                    isBusy: _isExporting,
-                    onTap: _isExporting
-                        ? null
-                        : () {
-                            Navigator.of(sheetCtx).pop();
-                            _handleExportComparison(
-                              _referenceSourcePath(reference),
-                            );
-                          },
-                  ),
-                _DarkroomActionTile(
-                  key: const Key('review_share_photo_button'),
-                  icon: Icons.ios_share_rounded,
-                  title: 'Share Photo',
-                  subtitle: 'Send your captured frame',
-                  isBusy: _isSharing,
-                  onTap: _isSharing
-                      ? null
-                      : () {
-                          Navigator.of(sheetCtx).pop();
-                          _handleShare();
+        return Theme(
+          data: AppTheme.cameraDarkTheme,
+          child: StatefulBuilder(
+            builder: (sheetCtx, setSheetState) {
+              final bool canSave = selectPhoto || selectSideBySide;
+              final String confirmLabel = (selectPhoto && selectSideBySide)
+                  ? 'Save Both'
+                  : selectPhoto
+                  ? 'Save Photo'
+                  : selectSideBySide
+                  ? 'Save Side-by-Side'
+                  : 'Choose an option';
+
+              return SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.white24,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        'Save to Photos',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _DarkroomSelectableOption(
+                        key: const Key('review_save_shot_only_button'),
+                        iconType: CameraSoftIconType.camera,
+                        title: 'Photo Only',
+                        subtitle: 'Your recreated shot',
+                        isSelected: selectPhoto,
+                        isAlreadySaved: _savedPhotoOnly,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setSheetState(() => selectPhoto = !selectPhoto);
                         },
-                ),
-                if (_isSaved)
-                  _DarkroomActionTile(
-                    key: const Key('review_share_to_circle_button'),
-                    icon: Icons.people_outline_rounded,
-                    title: 'Share to Friends Circle',
-                    subtitle: 'Post this recreation pair to Together',
-                    onTap: () {
-                      Navigator.of(sheetCtx).pop();
-                      _shareToCircle();
-                    },
+                      ),
+                      const SizedBox(height: 8),
+                      _DarkroomSelectableOption(
+                        key: const Key('review_save_side_by_side_button'),
+                        iconType: CameraSoftIconType.diptych,
+                        title: 'Side-by-Side',
+                        subtitle: 'Reference & shot together as one print',
+                        isSelected: selectSideBySide,
+                        isAlreadySaved: _savedSideBySide,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setSheetState(
+                            () => selectSideBySide = !selectSideBySide,
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      AppButton(
+                        key: const Key('review_confirm_save_button'),
+                        label: confirmLabel,
+                        variant: AppButtonVariant.primary,
+                        isFullWidth: true,
+                        onPressed: canSave
+                            ? () {
+                                Navigator.of(sheetCtx).pop();
+                                _handleSaveSelections(
+                                  reference: reference,
+                                  savePhotoOnly: selectPhoto,
+                                  saveSideBySide: selectSideBySide,
+                                );
+                              }
+                            : null,
+                      ),
+                    ],
                   ),
-              ],
-            ),
+                ),
+              );
+            },
           ),
         );
       },
@@ -423,76 +392,129 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final reference = cameraState.referenceImage;
     final activeFilter = _activeColorFilter;
     final hasNonOriginalTone = _selectedFilter != PhotoFilterPreset.original;
+    final bool reduceMotion = AppMotion.reduceMotion(context);
 
     return Theme(
       data: AppTheme.cameraDarkTheme,
       child: Scaffold(
-        backgroundColor: const Color(0xFF09090B),
+        backgroundColor: AppColors.darkroomCanvas,
         body: SafeArea(
           child: Column(
             children: [
-              // Calm darkroom top bar: 3 controls total (Back · Sliding Glass Mode · More)
+              // Bare floating darkroom header: Back · Mode Switcher (when paired) · More
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                 child: Row(
                   children: [
-                    _DarkGlassCircleButton(
-                      icon: Icons.arrow_back_rounded,
-                      semanticLabel: 'Return to camera',
-                      tooltip: 'Back',
-                      onPressed: _popSafely,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 256),
-                          child: LiquidRubberSwitcher<_ReviewMode>(
-                            darkMode: true,
-                            selectedValue: _mode,
-                            onChanged: (nextMode) =>
-                                setState(() => _mode = nextMode),
-                            items: const [
-                              LiquidSegmentItem(
-                                key: Key('review_mode_split'),
-                                value: _ReviewMode.split,
-                                label: 'Split',
-                                semanticLabel: 'Split comparison view',
-                              ),
-                              LiquidSegmentItem(
-                                key: Key('review_mode_side_by_side'),
-                                value: _ReviewMode.sideBySide,
-                                label: 'Side',
-                                semanticLabel: 'Side by side comparison view',
-                              ),
-                              LiquidSegmentItem(
-                                key: Key('review_mode_photo'),
-                                value: _ReviewMode.photo,
-                                label: 'Photo',
-                                semanticLabel: 'Photo comparison view',
-                              ),
-                            ],
+                    Semantics(
+                      button: true,
+                      label: 'Return to camera',
+                      child: SpringPressable(
+                        pressedScale: 0.90,
+                        onTap: _popSafely,
+                        child: const SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: CameraSoftIcon(
+                              type: CameraSoftIconType.back,
+                              size: 22,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    _DarkGlassCircleButton(
-                      key: const Key('review_more_actions_button'),
-                      icon: Icons.more_horiz_rounded,
-                      semanticLabel: 'Export and share options',
-                      tooltip: 'Export & Share',
-                      isBusy: _isExporting || _isSharing,
-                      onPressed: () => _openMoreActionsSheet(reference),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Center(
+                        child: reference != null
+                            ? ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 256,
+                                ),
+                                child: LiquidRubberSwitcher<_ReviewMode>(
+                                  darkMode: true,
+                                  height: 40,
+                                  selectedValue: _mode,
+                                  onChanged: (nextMode) =>
+                                      setState(() => _mode = nextMode),
+                                  items: const [
+                                    LiquidSegmentItem(
+                                      key: Key('review_mode_split'),
+                                      value: _ReviewMode.split,
+                                      label: 'Split',
+                                      semanticLabel: 'Split comparison view',
+                                    ),
+                                    LiquidSegmentItem(
+                                      key: Key('review_mode_side_by_side'),
+                                      value: _ReviewMode.sideBySide,
+                                      label: 'Side',
+                                      semanticLabel:
+                                          'Side by side comparison view',
+                                    ),
+                                    LiquidSegmentItem(
+                                      key: Key('review_mode_photo'),
+                                      value: _ReviewMode.photo,
+                                      label: 'Shot',
+                                      semanticLabel: 'Shot comparison view',
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : hasNonOriginalTone
+                            ? Text(
+                                '${_selectedFilter.label.toUpperCase()} · ${(_filterIntensity * 100).round()}%',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.monoTelemetry(
+                                  color: Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.8,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Semantics(
+                      button: true,
+                      label: 'Share photo',
+                      child: SpringPressable(
+                        key: const Key('review_share_photo_button'),
+                        pressedScale: 0.90,
+                        onTap: _isSharing ? null : _handleShare,
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: _isSharing
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const CameraSoftIcon(
+                                    type: CameraSoftIconType.share,
+                                    size: 22,
+                                    color: Colors.white,
+                                  ),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
 
-              // Dominant edge-to-edge darkroom comparison stage (~84% viewport)
+              // Dominant edge-to-edge darkroom comparison stage
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
                   child: switch (_mode) {
                     _ReviewMode.split => _SplitWipeComparisonView(
                       reference: reference,
@@ -504,52 +526,134 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                       capturedPath: widget.capturedImagePath,
                       colorFilter: activeFilter,
                     ),
-                    _ReviewMode.photo => Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(24),
-                          child: InteractiveViewer(
-                            minScale: 1.0,
-                            maxScale: 3.5,
-                            child:
-                                (_showReferenceInPhotoMode && reference != null)
-                                ? _ReferenceImageWidget(reference: reference)
-                                : _FilteredCapturedImage(
-                                    capturedPath: widget.capturedImagePath,
-                                    colorFilter: activeFilter,
+                    _ReviewMode.photo => LayoutBuilder(
+                      builder: (context, constraints) {
+                        final double maxW = constraints.maxWidth;
+                        final double maxH = constraints.maxHeight;
+                        final double activeAspect =
+                            (_showReferenceInPhotoMode &&
+                                reference != null &&
+                                reference.aspectRatio > 0)
+                            ? reference.aspectRatio
+                            : (_capturedAspectRatio ??
+                                  ((reference != null &&
+                                          reference.aspectRatio > 0)
+                                      ? reference.aspectRatio
+                                      : (3.0 / 4.0)));
+
+                        double imgW = maxW;
+                        double imgH = maxH;
+                        if (maxW > 0 && maxH > 0 && activeAspect > 0) {
+                          if (maxW / maxH > activeAspect) {
+                            imgH = maxH;
+                            imgW = maxH * activeAspect;
+                          } else {
+                            imgW = maxW;
+                            imgH = maxW / activeAspect;
+                          }
+                        }
+
+                        final double minSide = math.min(imgW, imgH);
+                        final double inset = (minSide * 0.045).clamp(
+                          12.0,
+                          20.0,
+                        );
+                        final double thumbScale = (minSide / 310.0).clamp(
+                          0.82,
+                          1.15,
+                        );
+
+                        return Center(
+                          child: SizedBox(
+                            width: imgW,
+                            height: imgH,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(22),
+                                  child: InteractiveViewer(
+                                    minScale: 1.0,
+                                    maxScale: 3.5,
+                                    child: AnimatedSwitcher(
+                                      duration: AppMotion.resolveDuration(
+                                        context,
+                                        const Duration(milliseconds: 380),
+                                      ),
+                                      switchInCurve: Curves.easeInOutCubic,
+                                      switchOutCurve: Curves.easeInOutCubic,
+                                      transitionBuilder: (child, anim) {
+                                        if (reduceMotion) return child;
+                                        return FadeTransition(
+                                          opacity: anim,
+                                          child: ScaleTransition(
+                                            scale: Tween<double>(
+                                              begin: 1.018,
+                                              end: 1.0,
+                                            ).animate(anim),
+                                            child: child,
+                                          ),
+                                        );
+                                      },
+                                      child:
+                                          (_showReferenceInPhotoMode &&
+                                              reference != null)
+                                          ? SizedBox.expand(
+                                              key: const ValueKey(
+                                                'photo_view_ref',
+                                              ),
+                                              child: _ReferenceImageWidget(
+                                                reference: reference,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            )
+                                          : SizedBox.expand(
+                                              key: const ValueKey(
+                                                'photo_view_shot',
+                                              ),
+                                              child: _FilteredCapturedImage(
+                                                capturedPath:
+                                                    widget.capturedImagePath,
+                                                colorFilter: activeFilter,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            ),
+                                    ),
                                   ),
-                          ),
-                        ),
-                        if (reference != null)
-                          Positioned(
-                            top: 12,
-                            right: 12,
-                            child: Semantics(
-                              button: true,
-                              label: _showReferenceInPhotoMode
-                                  ? 'Switch to captured photo'
-                                  : 'Switch to reference photo',
-                              child: SpringPressable(
-                                pressedScale: 0.95,
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(
-                                    () => _showReferenceInPhotoMode =
-                                        !_showReferenceInPhotoMode,
-                                  );
-                                },
-                                child: _DarkGlassMicroTag(
-                                  text: _showReferenceInPhotoMode
-                                      ? 'VIEW SHOT'
-                                      : 'VIEW REF',
-                                  minTouchHeight: AppTheme.minTouchTarget,
-                                  accentPink: true,
                                 ),
-                              ),
+                                if (reference != null)
+                                  Positioned(
+                                    right: inset,
+                                    bottom: inset,
+                                    child: StackedPrintSwapThumb(
+                                      showingReference:
+                                          _showReferenceInPhotoMode,
+                                      scale: thumbScale,
+                                      referenceImage: _ReferenceImageWidget(
+                                        reference: reference,
+                                        fit: BoxFit.cover,
+                                        cacheWidth: 220,
+                                      ),
+                                      recreationImage: _FilteredCapturedImage(
+                                        capturedPath: widget.capturedImagePath,
+                                        colorFilter: activeFilter,
+                                        fit: BoxFit.cover,
+                                        cacheWidth: 220,
+                                      ),
+                                      onToggle: () {
+                                        HapticFeedback.selectionClick();
+                                        setState(
+                                          () => _showReferenceInPhotoMode =
+                                              !_showReferenceInPhotoMode,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                      ],
+                        );
+                      },
                     ),
                   },
                 ),
@@ -577,84 +681,21 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                     : const SizedBox.shrink(),
               ),
 
-              // Subtle prompt to pair a solo photo with a reference guide
-              if (reference == null && !_isSaved)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.cameraSurfaceElevated.withValues(
-                        alpha: 0.90,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.layers_outlined,
-                          size: 16,
-                          color: AppColors.blush,
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            'Solo photo · Attach a guide to pair in Vault',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white.withValues(alpha: 0.82),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        SpringPressable(
-                          key: const Key('review_attach_reference_button'),
-                          pressedScale: 0.95,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            InCameraReferenceTray.show(context);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Text(
-                              'Attach',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-              // Single calm bottom floating dock (Retake · Save · Tone)
-              if (!_isSaved)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-                  child: Row(
-                    children: [
-                      _DarkGlassCircleButton(
+              // Sleek monochrome bottom dock with intuitive post-save Done path
+              Padding(
+                key: const ValueKey('review_pre_save_dock'),
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                child: Row(
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: 'Retake',
+                      child: SpringPressable(
                         key: const Key('review_retake_button'),
-                        icon: Icons.refresh_rounded,
-                        semanticLabel: 'Retake',
-                        tooltip: 'Retake',
-                        onPressed: () async {
+                        pressedScale: 0.90,
+                        onTap: () async {
                           if (widget.isUnsavedCapture &&
+                              !_hasSavedAnything &&
                               widget.capturedImagePath.isNotEmpty) {
                             try {
                               final f = File(widget.capturedImagePath);
@@ -667,66 +708,129 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                             _popSafely();
                           }
                         },
+                        child: const SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: CameraSoftIcon(
+                              type: CameraSoftIconType.retake,
+                              size: 22,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 12),
+                    ),
+                    const SizedBox(width: 10),
+                    if (!_hasSavedAnything)
                       Expanded(
                         child: AppButton(
                           key: const Key('review_save_button'),
-                          label: reference != null ? 'Save Pair' : 'Save Photo',
-                          icon: Icons.save_alt_rounded,
+                          label: 'Save',
                           variant: AppButtonVariant.primary,
                           isLoading: _isSaving,
                           isFullWidth: true,
-                          onPressed: _handleSaveToGallery,
+                          onPressed: reference != null
+                              ? () => _openSaveChoiceSheet(reference)
+                              : () => _handleSaveSelections(
+                                  savePhotoOnly: true,
+                                  saveSideBySide: false,
+                                ),
+                        ),
+                      )
+                    else if (reference != null) ...[
+                      Expanded(
+                        child: _CompactSaveMorePill(
+                          key: const Key('review_save_button'),
+                          isLoading: _isSaving,
+                          onTap: () => _openSaveChoiceSheet(reference),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      _DarkGlassCircleButton(
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: AppButton(
+                          key: const Key('review_done_button'),
+                          label: 'Done',
+                          variant: AppButtonVariant.primary,
+                          isFullWidth: true,
+                          onPressed: _finishToStudio,
+                        ),
+                      ),
+                    ] else
+                      Expanded(
+                        child: AppButton(
+                          key: const Key('review_done_button'),
+                          label: 'Done',
+                          variant: AppButtonVariant.primary,
+                          isFullWidth: true,
+                          onPressed: _finishToStudio,
+                        ),
+                      ),
+                    const SizedBox(width: 10),
+                    Semantics(
+                      button: true,
+                      toggled: _isToneDrawerOpen || hasNonOriginalTone,
+                      label: hasNonOriginalTone
+                          ? 'Tone: ${_selectedFilter.label}'
+                          : 'Tone',
+                      child: SpringPressable(
                         key: const Key('review_tone_toggle_button'),
-                        icon: Icons.tune_rounded,
-                        semanticLabel: hasNonOriginalTone
-                            ? 'Tone: ${_selectedFilter.label}'
-                            : 'Tone',
-                        tooltip: 'Tone',
-                        isActive: _isToneDrawerOpen || hasNonOriginalTone,
-                        onPressed: () {
+                        pressedScale: 0.90,
+                        onTap: () {
                           HapticFeedback.selectionClick();
                           setState(
                             () => _isToneDrawerOpen = !_isToneDrawerOpen,
                           );
                         },
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Padding(
-                  key: const Key('review_post_save_actions'),
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppButton(
-                          key: const Key('review_shoot_another_button'),
-                          label: 'Shoot Another',
-                          icon: Icons.camera_alt_outlined,
-                          variant: AppButtonVariant.secondary,
-                          onPressed: _popSafely,
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              AnimatedContainer(
+                                duration: AppMotion.resolveDuration(
+                                  context,
+                                  AppMotion.state,
+                                ),
+                                curve: AppMotion.easeOutExpo,
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: _isToneDrawerOpen
+                                      ? AppColors.darkroomPorcelain
+                                      : Colors.transparent,
+                                ),
+                                alignment: Alignment.center,
+                                child: CameraSoftIcon(
+                                  type: CameraSoftIconType.tone,
+                                  size: _isToneDrawerOpen ? 20 : 22,
+                                  color: _isToneDrawerOpen
+                                      ? AppColors.darkroomCanvas
+                                      : Colors.white,
+                                ),
+                              ),
+                              if (!_isToneDrawerOpen && hasNonOriginalTone)
+                                Positioned(
+                                  bottom: 4,
+                                  child: Container(
+                                    width: 4.5,
+                                    height: 4.5,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.darkroomPorcelain,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                      const SizedBox(width: AppTheme.space12),
-                      Expanded(
-                        child: AppButton(
-                          key: const Key('review_done_button'),
-                          label: 'Done',
-                          icon: Icons.check_rounded,
-                          variant: AppButtonVariant.primary,
-                          onPressed: _goToStudio,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),
@@ -735,193 +839,157 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 }
 
-class _DarkGlassCircleButton extends StatelessWidget {
-  const _DarkGlassCircleButton({
+class _CompactSaveMorePill extends StatelessWidget {
+  const _CompactSaveMorePill({
     super.key,
-    required this.icon,
-    required this.semanticLabel,
-    required this.tooltip,
-    required this.onPressed,
-    this.isActive = false,
-    this.isBusy = false,
+    required this.isLoading,
+    required this.onTap,
   });
 
-  final IconData icon;
-  final String semanticLabel;
-  final String tooltip;
-  final VoidCallback? onPressed;
-  final bool isActive;
-  final bool isBusy;
+  final bool isLoading;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      toggled: isActive,
-      label: semanticLabel,
-      child: Tooltip(
-        message: tooltip,
-        child: SpringPressable(
-          pressedScale: 0.92,
-          onTap: isBusy ? null : onPressed,
-          child: ClipOval(
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: AnimatedContainer(
-                duration: AppMotion.resolveDuration(context, AppMotion.state),
-                width: AppTheme.minTouchTarget,
-                height: AppTheme.minTouchTarget,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isActive
-                      ? AppColors.primary.withValues(alpha: 0.28)
-                      : const Color(0xA618171D),
-                  border: Border.all(
-                    color: isActive
-                        ? AppColors.clayHighlight.withValues(alpha: 0.85)
-                        : Colors.white.withValues(alpha: 0.16),
-                    width: isActive ? 1.2 : 0.7,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: isBusy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Icon(
-                        icon,
-                        size: 21,
-                        color: isActive ? AppColors.blush : Colors.white,
-                      ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DarkGlassMicroTag extends StatelessWidget {
-  const _DarkGlassMicroTag({
-    required this.text,
-    this.accentPink = false,
-    this.minTouchHeight,
-  });
-
-  final String text;
-  final bool accentPink;
-  final double? minTouchHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+      label: 'Save another format',
+      child: SpringPressable(
+        pressedScale: 0.97,
+        onTap: isLoading ? null : onTap,
         child: Container(
-          constraints: minTouchHeight != null
-              ? BoxConstraints(minHeight: minTouchHeight!)
-              : const BoxConstraints(),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: accentPink
-                ? AppColors.primary.withValues(alpha: 0.78)
-                : const Color(0x99121116),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.20),
-              width: 0.6,
-            ),
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: const ShapeDecoration(
+            color: AppColors.darkroomSurface,
+            shape: StadiumBorder(),
           ),
           alignment: Alignment.center,
-          child: Text(
-            text,
-            style: AppTypography.monoTelemetry(
-              color: Colors.white,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.0,
-            ),
-          ),
+          child: isLoading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.0,
+                    color: Colors.white,
+                  ),
+                )
+              : const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Save',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
         ),
       ),
     );
   }
 }
 
-class _DarkroomActionTile extends StatelessWidget {
-  const _DarkroomActionTile({
+class _DarkroomSelectableOption extends StatelessWidget {
+  const _DarkroomSelectableOption({
     super.key,
-    required this.icon,
+    required this.iconType,
     required this.title,
     required this.subtitle,
+    required this.isSelected,
     required this.onTap,
-    this.isBusy = false,
+    this.isAlreadySaved = false,
   });
 
-  final IconData icon;
+  final CameraSoftIconType iconType;
   final String title;
   final String subtitle;
-  final VoidCallback? onTap;
-  final bool isBusy;
+  final bool isSelected;
+  final bool isAlreadySaved;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    final Duration duration = AppMotion.resolveDuration(
+      context,
+      AppMotion.state,
+    );
+    return Semantics(
+      button: true,
+      checked: isSelected,
+      label: '$title, $subtitle',
       child: SpringPressable(
         pressedScale: 0.98,
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
+        child: AnimatedContainer(
+          duration: duration,
+          curve: AppMotion.easeOutExpo,
+          constraints: const BoxConstraints(minHeight: 60),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
+            color: isSelected ? AppColors.darkroomSurface : Colors.transparent,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.10),
-              width: 0.7,
-            ),
           ),
           child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  shape: BoxShape.circle,
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: Center(
+                  child: CameraSoftIcon(
+                    type: iconType,
+                    size: 21,
+                    color: isSelected
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.65),
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: isBusy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Icon(icon, size: 20, color: Colors.white),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (isAlreadySaved) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              'Saved',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -934,10 +1002,32 @@ class _DarkroomActionTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: Colors.white54,
+              const SizedBox(width: 12),
+              AnimatedContainer(
+                duration: duration,
+                curve: AppMotion.easeOutExpo,
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isSelected
+                      ? AppColors.darkroomPorcelain
+                      : Colors.transparent,
+                  border: Border.all(
+                    color: isSelected
+                        ? AppColors.darkroomPorcelain
+                        : Colors.white30,
+                    width: 1.5,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: isSelected
+                    ? const CameraSoftIcon(
+                        type: CameraSoftIconType.check,
+                        size: 13,
+                        color: AppColors.darkroomCanvas,
+                      )
+                    : null,
               ),
             ],
           ),
@@ -951,19 +1041,31 @@ class _FilteredCapturedImage extends StatelessWidget {
   const _FilteredCapturedImage({
     required this.capturedPath,
     required this.colorFilter,
+    this.fit = BoxFit.contain,
     this.cacheWidth,
   });
 
   final String capturedPath;
   final ColorFilter? colorFilter;
+  final BoxFit fit;
   final int? cacheWidth;
 
   @override
   Widget build(BuildContext context) {
     final image = Image.file(
       File(capturedPath),
-      fit: BoxFit.contain,
+      fit: fit,
       cacheWidth: cacheWidth,
+      errorBuilder: (_, _, _) => const ColoredBox(
+        color: AppColors.darkroomSheet,
+        child: Center(
+          child: CameraSoftIcon(
+            type: CameraSoftIconType.gallery,
+            color: Colors.white38,
+            size: 28,
+          ),
+        ),
+      ),
     );
     if (colorFilter == null) return image;
     return ColorFiltered(colorFilter: colorFilter!, child: image);
@@ -993,11 +1095,13 @@ class _SplitWipeComparisonViewState extends State<_SplitWipeComparisonView> {
   @override
   Widget build(BuildContext context) {
     if (widget.reference == null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: _FilteredCapturedImage(
-          capturedPath: widget.capturedPath,
-          colorFilter: widget.colorFilter,
+      return Center(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: _FilteredCapturedImage(
+            capturedPath: widget.capturedPath,
+            colorFilter: widget.colorFilter,
+          ),
         ),
       );
     }
@@ -1009,11 +1113,12 @@ class _SplitWipeComparisonViewState extends State<_SplitWipeComparisonView> {
         final increased = (_splitFraction + 0.1).clamp(0.05, 0.95);
         final decreased = (_splitFraction - 0.1).clamp(0.05, 0.95);
         final bool reduceMotion = AppMotion.reduceMotion(context);
+        final int refPct = (_splitFraction * 100).round();
 
         return Semantics(
           slider: true,
           label: 'Before and after split comparison',
-          value: '${(_splitFraction * 100).round()}% reference visible',
+          value: '$refPct% reference visible',
           increasedValue: '${(increased * 100).round()}% reference visible',
           decreasedValue: '${(decreased * 100).round()}% reference visible',
           onIncrease: () {
@@ -1047,95 +1152,88 @@ class _SplitWipeComparisonViewState extends State<_SplitWipeComparisonView> {
               setState(() => _isDraggingSplit = false);
             },
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(26),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   _FilteredCapturedImage(
                     capturedPath: widget.capturedPath,
                     colorFilter: widget.colorFilter,
+                    fit: BoxFit.cover,
                     cacheWidth: 900,
                   ),
                   ClipRect(
                     clipper: _HorizontalSplitClipper(fraction: _splitFraction),
-                    child: _ReferenceImageWidget(reference: widget.reference!),
+                    child: _ReferenceImageWidget(
+                      reference: widget.reference!,
+                      fit: BoxFit.cover,
+                    ),
                   ),
+                  // Borderless editorial corner micro-stamps
                   Positioned(
-                    top: 12,
-                    left: 12,
+                    top: 14,
+                    left: 16,
                     child: AnimatedOpacity(
                       duration: AppMotion.resolveDuration(
                         context,
                         AppMotion.press,
                       ),
                       opacity: _isDraggingSplit ? 0.25 : 1.0,
-                      child: const _DarkGlassMicroTag(text: 'REF'),
+                      child: const _EditorialCornerStamp(label: 'REF'),
                     ),
                   ),
                   Positioned(
-                    top: 12,
-                    right: 12,
+                    top: 14,
+                    right: 16,
                     child: AnimatedOpacity(
                       duration: AppMotion.resolveDuration(
                         context,
                         AppMotion.press,
                       ),
                       opacity: _isDraggingSplit ? 0.25 : 1.0,
-                      child: const _DarkGlassMicroTag(
-                        text: 'SHOT',
-                        accentPink: true,
-                      ),
+                      child: const _EditorialCornerStamp(label: 'SHOT'),
                     ),
                   ),
+                  // Crisp 1.2px white vertical light-beam divider
                   Positioned(
-                    left: dividerX - 0.75,
+                    left: dividerX - 0.6,
                     top: 0,
                     bottom: 0,
                     child: Container(
-                      width: 1.5,
-                      color: Colors.white.withValues(alpha: 0.90),
+                      width: 1.2,
+                      color: Colors.white.withValues(alpha: 0.92),
                     ),
                   ),
+                  // Sculpted porcelain pill grip with matching double-chevron icon
                   Positioned(
-                    left: dividerX - 25,
-                    top: (constraints.maxHeight / 2) - 25,
+                    left: dividerX - 11,
+                    top: (constraints.maxHeight / 2) - 19,
                     child: AnimatedScale(
-                      scale: (_isDraggingSplit && !reduceMotion) ? 1.12 : 1.0,
+                      scale: (_isDraggingSplit && !reduceMotion) ? 1.08 : 1.0,
                       duration: AppMotion.resolveDuration(
                         context,
                         AppMotion.press,
                       ),
                       curve: AppMotion.easeOutExpo,
                       child: Container(
-                        width: 50,
-                        height: 50,
+                        width: 22,
+                        height: 38,
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withValues(alpha: 0.16),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.28),
-                            width: 0.8,
-                          ),
+                          color: AppColors.darkroomPorcelain,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.42),
+                              blurRadius: 10,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
                         alignment: Alignment.center,
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                blurRadius: 10,
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.compare_arrows_rounded,
-                            color: Color(0xFF09090B),
-                            size: 18,
-                          ),
+                        child: const CameraSoftIcon(
+                          type: CameraSoftIconType.compareArrows,
+                          color: AppColors.darkroomCanvas,
+                          size: 16,
                         ),
                       ),
                     ),
@@ -1146,6 +1244,25 @@ class _SplitWipeComparisonViewState extends State<_SplitWipeComparisonView> {
           ),
         );
       },
+    );
+  }
+}
+
+class _EditorialCornerStamp extends StatelessWidget {
+  const _EditorialCornerStamp({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: AppTypography.monoTelemetry(
+        color: Colors.white,
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.5,
+      ).copyWith(shadows: const [Shadow(color: Colors.black54, blurRadius: 8)]),
     );
   }
 }
@@ -1166,6 +1283,8 @@ class _HorizontalSplitClipper extends CustomClipper<Rect> {
   }
 }
 
+/// Editorial darkroom contact-sheet diptych mount with `01 Reference` and
+/// `02 Recreation` footer strips.
 class _SideBySideView extends StatelessWidget {
   const _SideBySideView({
     required this.reference,
@@ -1179,85 +1298,254 @@ class _SideBySideView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Stack(
-              fit: StackFit.expand,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availW = constraints.maxWidth;
+        final availH = constraints.maxHeight;
+        final double mountW = math.min(availW, 560.0);
+        final colW = ((mountW - 32) / 2).clamp(80.0, 264.0);
+        final double targetAspect =
+            (reference != null && reference!.aspectRatio > 0)
+            ? reference!.aspectRatio.clamp(0.55, 1.35).toDouble()
+            : (3.0 / 4.0);
+        final photoH = math.min(
+          colW / targetAspect,
+          (availH - 102).clamp(110.0, availH),
+        );
+
+        return Center(
+          child: Container(
+            width: mountW,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.34),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (reference != null)
-                  _ReferenceImageWidget(reference: reference!)
-                else
-                  Container(
-                    color: Colors.white10,
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'None selected',
-                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                const Padding(
+                  padding: EdgeInsets.only(top: 4, bottom: 14),
+                  child: Center(child: ShottiWordmark(height: 24)),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            height: photoH,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: reference != null
+                                      ? _ReferenceImageWidget(
+                                          reference: reference!,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : Container(
+                                          color: const Color(0xFFF0EFF2),
+                                          alignment: Alignment.center,
+                                          child: const Text(
+                                            'None selected',
+                                            style: TextStyle(
+                                              color: Color(0xFF7D5F69),
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                                IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: const Color(0x12171216),
+                                        width: 1.0,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 24,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    '01',
+                                    style: AppTypography.monoTelemetry(
+                                      color: const Color(0xFF8C8892),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Flexible(
+                                    child: Text(
+                                      'Reference',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Color(0xFF4A4650),
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                const Positioned(
-                  top: 10,
-                  left: 10,
-                  child: _DarkGlassMicroTag(text: 'Reference'),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            height: photoH,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: _FilteredCapturedImage(
+                                    capturedPath: capturedPath,
+                                    colorFilter: colorFilter,
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 800,
+                                  ),
+                                ),
+                                IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: const Color(0x12171216),
+                                        width: 1.0,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 24,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    '02',
+                                    style: AppTypography.monoTelemetry(
+                                      color: const Color(0xFF8C8892),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Flexible(
+                                    child: Text(
+                                      'Recreation',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Color(0xFF171216),
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _FilteredCapturedImage(
-                  capturedPath: capturedPath,
-                  colorFilter: colorFilter,
-                  cacheWidth: 800,
-                ),
-                const Positioned(
-                  top: 10,
-                  left: 10,
-                  child: _DarkGlassMicroTag(
-                    text: 'Recreation',
-                    accentPink: true,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
 class _ReferenceImageWidget extends StatelessWidget {
-  const _ReferenceImageWidget({required this.reference});
+  const _ReferenceImageWidget({
+    required this.reference,
+    this.fit = BoxFit.contain,
+    this.cacheWidth = 800,
+  });
 
   final ReferenceImage reference;
+  final BoxFit fit;
+  final int cacheWidth;
 
   @override
   Widget build(BuildContext context) {
     if (reference.isAsset && reference.filePath.isEmpty) {
       return Image.asset(
         reference.assetPath!,
-        fit: BoxFit.contain,
-        cacheWidth: 800,
+        fit: fit,
+        cacheWidth: cacheWidth,
+        errorBuilder: (_, _, _) => const ColoredBox(
+          color: AppColors.darkroomSheet,
+          child: Center(
+            child: CameraSoftIcon(
+              type: CameraSoftIconType.gallery,
+              color: Colors.white38,
+              size: 24,
+            ),
+          ),
+        ),
       );
     }
     return Image.file(
       File(reference.filePath),
-      fit: BoxFit.contain,
-      cacheWidth: 800,
+      fit: fit,
+      cacheWidth: cacheWidth,
       errorBuilder: (_, _, _) => reference.isAsset
-          ? Image.asset(reference.assetPath!, fit: BoxFit.contain)
-          : const Center(
-              child: Icon(Icons.broken_image_outlined, color: Colors.white54),
+          ? Image.asset(reference.assetPath!, fit: fit, cacheWidth: cacheWidth)
+          : const ColoredBox(
+              color: AppColors.darkroomSheet,
+              child: Center(
+                child: CameraSoftIcon(
+                  type: CameraSoftIconType.gallery,
+                  color: Colors.white38,
+                  size: 24,
+                ),
+              ),
             ),
     );
   }

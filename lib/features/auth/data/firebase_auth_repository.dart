@@ -44,7 +44,7 @@ class FirebaseAuthRepository implements AuthRepository {
       yield null;
       return;
     }
-    yield* auth.authStateChanges().map(_mapFirebaseUser);
+    yield* auth.userChanges().map(_mapFirebaseUser);
   }
 
   @override
@@ -52,6 +52,34 @@ class FirebaseAuthRepository implements AuthRepository {
     final auth = _authOrNull;
     if (auth == null) return null;
     return _mapFirebaseUser(auth.currentUser);
+  }
+
+  @override
+  Future<UserProfile?> restoreCurrentUser() async {
+    final auth = await _ensureAuthOrNull();
+    if (auth == null) return null;
+
+    final existing = auth.currentUser;
+    if (existing != null) {
+      return _mapFirebaseUser(existing);
+    }
+
+    try {
+      final hydrated = await auth.authStateChanges().first.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => auth.currentUser,
+      );
+      return _mapFirebaseUser(hydrated);
+    } catch (_) {
+      return _mapFirebaseUser(auth.currentUser);
+    }
+  }
+
+  Future<fb_auth.FirebaseAuth?> _ensureAuthOrNull() async {
+    final existing = _authOrNull;
+    if (existing != null) return existing;
+    await AppBootstrap.ensureFirebaseReady(timeout: const Duration(seconds: 6));
+    return _authOrNull;
   }
 
   @override

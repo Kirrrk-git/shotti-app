@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -105,7 +107,12 @@ class CameraNotifier extends StateNotifier<CameraState> {
     final next = state.aspectRatio == CameraAspectRatio.matchRef
         ? CameraAspectRatio.full
         : CameraAspectRatio.matchRef;
-    state = state.copyWith(aspectRatio: next);
+    state = state.copyWith(
+      aspectRatio: next,
+      overlayTransform: next == CameraAspectRatio.matchRef
+          ? state.overlayTransform.resetGeometry()
+          : state.overlayTransform,
+    );
   }
 
   /// Cycles through available viewfinder framing aspect ratios.
@@ -511,6 +518,7 @@ class CameraNotifier extends StateNotifier<CameraState> {
       if (mounted) {
         state = state.copyWith(
           referenceImage: reference,
+          aspectRatio: CameraAspectRatio.matchRef,
           overlayTransform: state.overlayTransform.resetGeometry().copyWith(
             isLocked: false,
             isVisible: true,
@@ -580,10 +588,12 @@ class CameraNotifier extends StateNotifier<CameraState> {
     return true;
   }
 
-  /// Sets an active reference image directly, resetting position/scale cleanly.
+  /// Sets an active reference image directly, resetting position/scale cleanly
+  /// and defaulting viewfinder framing to [CameraAspectRatio.matchRef] (Auto).
   void setReferenceImage(ReferenceImage reference) {
     state = state.copyWith(
       referenceImage: reference,
+      aspectRatio: CameraAspectRatio.matchRef,
       overlayTransform: state.overlayTransform.resetGeometry().copyWith(
         isLocked: false,
         isVisible: true,
@@ -750,8 +760,9 @@ class CameraNotifier extends StateNotifier<CameraState> {
     );
   }
 
-  /// Takes picture, preserves reference and overlay configuration for retakes.
-  Future<String?> takePicture() async {
+  /// Takes picture, preserves reference and overlay configuration for retakes,
+  /// and optionally crops the capture to match the active viewfinder aspect ratio.
+  Future<String?> takePicture({double? targetAspectRatio}) async {
     if (state.isCapturing || !state.isInitialized) {
       return null;
     }
@@ -761,6 +772,18 @@ class CameraNotifier extends StateNotifier<CameraState> {
 
     try {
       final xFile = await cameraService.takePicture();
+      if (targetAspectRatio != null &&
+          targetAspectRatio > 0 &&
+          await File(xFile.path).exists()) {
+        try {
+          await compute(_cropCapturedImageToAspectRatio, <String, Object>{
+            'path': xFile.path,
+            'targetRatio': targetAspectRatio,
+          });
+        } catch (e) {
+          AppLogger.w('Capture crop skipped: $e', component: 'CameraNotifier');
+        }
+      }
       AppLogger.i(
         'Photo captured successfully at: ${xFile.path}',
         component: 'CameraNotifier',
@@ -814,4 +837,46 @@ class CameraNotifier extends StateNotifier<CameraState> {
     liveZoomNotifier.dispose();
     super.dispose();
   }
+}
+
+void _cropCapturedImageToAspectRatio(Map<String, Object> args) {
+  final String path = args['path'] as String;
+  final double targetRatio = args['targetRatio'] as double;
+  if (targetRatio <= 0) return;
+
+  final File file = File(path);
+  final bytes = file.readAsBytesSync();
+  final img.Image? decoded = img.decodeImage(bytes);
+  if (decoded == null) return;
+
+  final img.Image oriented = img.bakeOrientation(decoded);
+  final int srcW = oriented.width;
+  final int srcH = oriented.height;
+  if (srcW <= 0 || srcH <= 0) return;
+
+  final double actualRatio = srcW / srcH;
+  if (((actualRatio - targetRatio).abs() / targetRatio) <= 0.015) {
+    return;
+  }
+
+  final int cropW;
+  final int cropH;
+  if (actualRatio > targetRatio) {
+    cropH = srcH;
+    cropW = (srcH * targetRatio).round().clamp(1, srcW);
+  } else {
+    cropW = srcW;
+    cropH = (srcW / targetRatio).round().clamp(1, srcH);
+  }
+
+  final int x = ((srcW - cropW) / 2).round().clamp(0, srcW - cropW);
+  final int y = ((srcH - cropH) / 2).round().clamp(0, srcH - cropH);
+  final img.Image cropped = img.copyCrop(
+    oriented,
+    x: x,
+    y: y,
+    width: cropW,
+    height: cropH,
+  );
+  file.writeAsBytesSync(img.encodeJpg(cropped, quality: 94), flush: true);
 }

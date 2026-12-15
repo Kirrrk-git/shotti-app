@@ -84,7 +84,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
+        navigatorContainerBuilder: (context, navigationShell, children) {
+          return SwipeableBranchPager(
+            navigationShell: navigationShell,
+            children: children,
+          );
+        },
         pageBuilder: (context, state, navigationShell) {
           final isBootSwap = !handledInitialBootRoute;
           handledInitialBootRoute = true;

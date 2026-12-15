@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,8 +23,7 @@ import 'package:shotti_app/features/explore/presentation/saved_lookbook_provider
 import 'package:shotti_app/features/references/presentation/reference_preview_page.dart';
 
 /// Option A Reference Book (`/references`):
-/// - `"References"` header with direct `+ Import` action from Photos
-/// - Rounded search bar + category filter tabs (`All · Portrait · Aesthetic · Looks · Saved`)
+/// - Sticky `"Discover"` header with search bar and grid/saved actions
 /// - Clean photography masonry grid with bookmark & framing recipe sheet
 class ReferencesScreen extends ConsumerStatefulWidget {
   const ReferencesScreen({super.key});
@@ -35,12 +35,18 @@ class ReferencesScreen extends ConsumerStatefulWidget {
 class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
     with TickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _headerScrollBlend = ValueNotifier<double>(0.0);
   final GlobalKey _savedButtonKey = GlobalKey();
   late final AnimationController _savedCatchController;
   Timer? _searchDebounce;
   final Set<String> _exitingIds = <String>{};
   final Set<String> _collapsingIds = <String>{};
   final List<Timer> _pendingTimers = <Timer>[];
+  final List<
+    ({OverlayEntry entry, AnimationController controller, Timer safetyTimer})
+  >
+  _activeFlyOverlays = [];
   bool _showSavedOnly = false;
   bool _isCompactGrid = false;
   String _searchQuery = '';
@@ -52,10 +58,37 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
       vsync: this,
       duration: const Duration(milliseconds: 440),
     );
+    _scrollController.addListener(_handleScroll);
+  }
+
+  void _handleScroll() {
+    if (!_scrollController.hasClients) return;
+    final double next = (_scrollController.offset / 24.0).clamp(0.0, 1.0);
+    if ((next - _headerScrollBlend.value).abs() > 0.01) {
+      _headerScrollBlend.value = next;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled) {
+      _clearAllFlyOverlays();
+    }
+  }
+
+  @override
+  void deactivate() {
+    _clearAllFlyOverlays();
+    super.deactivate();
   }
 
   @override
   void dispose() {
+    _clearAllFlyOverlays(updateState: false);
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
+    _headerScrollBlend.dispose();
     _searchDebounce?.cancel();
     for (final timer in _pendingTimers) {
       timer.cancel();
@@ -64,6 +97,35 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
     _searchController.dispose();
     _savedCatchController.dispose();
     super.dispose();
+  }
+
+  void _removeFlyOverlay(
+    ({OverlayEntry entry, AnimationController controller, Timer safetyTimer})
+    record,
+  ) {
+    if (!_activeFlyOverlays.remove(record)) return;
+    record.safetyTimer.cancel();
+    if (record.entry.mounted) {
+      record.entry.remove();
+    }
+    record.controller.dispose();
+  }
+
+  void _clearAllFlyOverlays({bool updateState = true}) {
+    if (_activeFlyOverlays.isNotEmpty) {
+      final snapshot = List.of(_activeFlyOverlays);
+      for (final record in snapshot) {
+        _removeFlyOverlay(record);
+      }
+    }
+    if (updateState &&
+        mounted &&
+        (_exitingIds.isNotEmpty || _collapsingIds.isNotEmpty)) {
+      setState(() {
+        _exitingIds.clear();
+        _collapsingIds.clear();
+      });
+    }
   }
 
   void _onSearchChanged(String value) {
@@ -176,7 +238,11 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
   }
 
   void _launchFlyToSaved(BuildContext cardContext, String assetPath) {
-    if (AppMotion.reduceMotion(context)) return;
+    if (AppMotion.reduceMotion(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      if (mounted) _savedCatchController.forward(from: 0);
+      return;
+    }
     final cardBox = cardContext.findRenderObject() as RenderBox?;
     final savedBox =
         _savedButtonKey.currentContext?.findRenderObject() as RenderBox?;
@@ -202,6 +268,12 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
     );
     bool catchTriggered = false;
     late OverlayEntry entry;
+    late final ({
+      OverlayEntry entry,
+      AnimationController controller,
+      Timer safetyTimer,
+    })
+    record;
 
     controller.addListener(() {
       if (!catchTriggered && controller.value >= 0.74) {
@@ -212,8 +284,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
     controller.addStatusListener((status) {
       if (status == AnimationStatus.completed ||
           status == AnimationStatus.dismissed) {
-        entry.remove();
-        controller.dispose();
+        _removeFlyOverlay(record);
       }
     });
 
@@ -292,6 +363,12 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
       ),
     );
 
+    final Timer safetyTimer = Timer(
+      const Duration(milliseconds: 900),
+      () => _removeFlyOverlay(record),
+    );
+    record = (entry: entry, controller: controller, safetyTimer: safetyTimer);
+    _activeFlyOverlays.add(record);
     overlay.insert(entry);
     controller.forward();
   }
@@ -450,261 +527,275 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
     final hiddenIds = ref.watch(hiddenExploreProvider);
     final items = _filteredItems(savedIds, hiddenIds);
 
+    final Widget headerContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_showSavedOnly)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+            child: Row(
+              children: [
+                Semantics(
+                  button: true,
+                  label: 'Back to Discover',
+                  child: SpringPressable(
+                    pressedScale: 0.92,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _showSavedOnly = false);
+                    },
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Color(0x142E131B),
+                            blurRadius: 12,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.arrow_back_rounded,
+                        size: 22,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Saved',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.8,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                _buildHeaderActions(savedIds.length),
+              ],
+            ),
+          )
+        else
+          StudioPageHeader(
+            title: 'Discover',
+            padding: const EdgeInsets.fromLTRB(24, 10, 20, 12),
+            trailing: _buildHeaderActions(savedIds.length),
+          ),
+
+        // Sleek borderless frosted search pill
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, _showSavedOnly ? 8 : 12),
+          child: Container(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0E171216),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                const ShottiSearchIcon(
+                  color: AppColors.inkMutedStrong,
+                  size: 21,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: _onSearchChanged,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: _showSavedOnly
+                          ? 'Search saved looks'
+                          : 'Search poses, lighting, cafés',
+                      hintStyle: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 14,
+                      ),
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      isCollapsed: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                if (_searchQuery.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear search',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: AppTheme.minTouchTarget,
+                      minHeight: AppTheme.minTouchTarget,
+                    ),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: AppColors.inkMutedStrong,
+                    ),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final List<Widget> scrollChildren = [
+      if (_showSavedOnly)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(22, 0, 22, 12),
+          child: Row(
+            children: [
+              ShottiBookmarkIcon(
+                filled: true,
+                size: 15,
+                color: Color(0xFFD97706),
+              ),
+              SizedBox(width: 6),
+              Text(
+                'Bookmarked looks · Synced in Vault',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (items.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTheme.space24,
+            vertical: AppTheme.space16,
+          ),
+          child:
+              (!_showSavedOnly && _searchQuery.isEmpty && savedIds.isNotEmpty)
+              ? AppEmptyState(
+                  icon: Icons.bookmark_added_rounded,
+                  title: 'All looks saved',
+                  description: 'Every reference here is waiting in your Saved collection.',
+                  actionLabel: 'View Saved',
+                  onActionPressed: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _showSavedOnly = true);
+                  },
+                )
+              : AppEmptyState(
+                  icon: _showSavedOnly
+                      ? Icons.bookmark_border_rounded
+                      : Icons.collections_outlined,
+                  title: _showSavedOnly
+                      ? 'No saved looks yet'
+                      : 'No matching looks',
+                  description: _showSavedOnly
+                      ? 'Bookmark any reference photo to keep it ready here.'
+                      : 'Try another filter or clear your search.',
+                  actionLabel: 'Browse All',
+                  onActionPressed: () {
+                    _searchController.clear();
+                    setState(() {
+                      _showSavedOnly = false;
+                      _searchQuery = '';
+                    });
+                  },
+                ),
+        )
+      else
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AnimatedSwitcher(
+            duration: AppMotion.resolveDuration(
+              context,
+              const Duration(milliseconds: 240),
+            ),
+            switchInCurve: AppMotion.easeOutExpo,
+            child: KeyedSubtree(
+              key: ValueKey<bool>(_isCompactGrid),
+              child: _CleanMasonryGrid(
+                items: items,
+                savedIds: savedIds,
+                exitingIds: _exitingIds,
+                collapsingIds: _collapsingIds,
+                stableColumnSource: (!_showSavedOnly && _searchQuery.isEmpty)
+                    ? DemoShowcaseCatalog.exploreItems
+                          .where((i) => !hiddenIds.contains(i.sample.id))
+                          .toList()
+                    : null,
+                isCompact: _isCompactGrid,
+                onTapItem: (item) => _showRecipeSheet(context, item),
+                onToggleBookmark: (cardCtx, item) => _toggleSaved(
+                  item.sample.id,
+                  item.sample.title,
+                  cardContext: cardCtx,
+                  assetPath: item.sample.assetPath,
+                ),
+                onOpenMenu: (btnContext, item) => _showPinPopover(
+                  btnContext,
+                  item,
+                  savedIds.contains(item.sample.id),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: StudioBackdrop(
         child: SafeArea(
           bottom: false,
           child: StudioContentFrame(
-            child: ListView(
-              padding: const EdgeInsets.only(
-                top: AppTheme.space8,
-                bottom: AppTheme.floatingNavBottomClearance,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_showSavedOnly)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                    child: Row(
-                      children: [
-                        Semantics(
-                          button: true,
-                          label: 'Back to Discover',
-                          child: SpringPressable(
-                            pressedScale: 0.92,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _showSavedOnly = false);
-                            },
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Color(0x142E131B),
-                                    blurRadius: 12,
-                                    offset: Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.arrow_back_rounded,
-                                size: 22,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Text(
-                            'Saved',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.8,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        _buildHeaderActions(savedIds.length),
-                      ],
-                    ),
-                  )
-                else
-                  StudioPageHeader(
-                    title: 'Discover',
-                    padding: const EdgeInsets.fromLTRB(24, 10, 20, 12),
-                    trailing: _buildHeaderActions(savedIds.length),
-                  ),
-
-                // Sleek borderless frosted search pill
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    0,
-                    20,
-                    _showSavedOnly ? 8 : 12,
-                  ),
-                  child: Container(
-                    height: 46,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(999),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x0E171216),
-                          blurRadius: 14,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        const ShottiSearchIcon(
-                          color: AppColors.inkMutedStrong,
-                          size: 21,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: _searchController,
-                            onChanged: _onSearchChanged,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 14,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: _showSavedOnly
-                                  ? 'Search saved looks'
-                                  : 'Search poses, lighting, cafés',
-                              hintStyle: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 14,
-                              ),
-                              filled: false,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              isCollapsed: true,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                          ),
-                        ),
-                        if (_searchQuery.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Clear search',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: AppTheme.minTouchTarget,
-                              minHeight: AppTheme.minTouchTarget,
-                            ),
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              size: 20,
-                              color: AppColors.inkMutedStrong,
-                            ),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          ),
-                      ],
-                    ),
+                _DiscoverStickyHeader(
+                  scrollBlend: _headerScrollBlend,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppTheme.space8),
+                    child: headerContent,
                   ),
                 ),
-
-                if (_showSavedOnly)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(22, 0, 22, 12),
-                    child: Row(
-                      children: [
-                        ShottiBookmarkIcon(
-                          filled: true,
-                          size: 15,
-                          color: Color(0xFFD97706),
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Bookmarked looks · Synced in Vault',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
+                Expanded(
+                  child: ListView(
+                    controller: _scrollController,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.only(
+                      top: AppTheme.space4,
+                      bottom: AppTheme.floatingNavBottomClearance,
                     ),
+                    children: scrollChildren,
                   ),
-
-                if (items.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTheme.space24,
-                      vertical: AppTheme.space16,
-                    ),
-                    child:
-                        (!_showSavedOnly &&
-                            _searchQuery.isEmpty &&
-                            savedIds.isNotEmpty)
-                        ? AppEmptyState(
-                            icon: Icons.bookmark_added_rounded,
-                            title: 'All looks saved',
-                            description: 'Every reference here is waiting in your Saved collection.',
-                            actionLabel: 'View Saved',
-                            onActionPressed: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _showSavedOnly = true);
-                            },
-                          )
-                        : AppEmptyState(
-                            icon: _showSavedOnly
-                                ? Icons.bookmark_border_rounded
-                                : Icons.collections_outlined,
-                            title: _showSavedOnly
-                                ? 'No saved looks yet'
-                                : 'No matching looks',
-                            description: _showSavedOnly
-                                ? 'Bookmark any reference photo to keep it ready here.'
-                                : 'Try another filter or clear your search.',
-                            actionLabel: 'Browse All',
-                            onActionPressed: () {
-                              _searchController.clear();
-                              setState(() {
-                                _showSavedOnly = false;
-                                _searchQuery = '';
-                              });
-                            },
-                          ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: AnimatedSwitcher(
-                      duration: AppMotion.resolveDuration(
-                        context,
-                        const Duration(milliseconds: 240),
-                      ),
-                      switchInCurve: AppMotion.easeOutExpo,
-                      child: KeyedSubtree(
-                        key: ValueKey<bool>(_isCompactGrid),
-                        child: _CleanMasonryGrid(
-                          items: items,
-                          savedIds: savedIds,
-                          exitingIds: _exitingIds,
-                          collapsingIds: _collapsingIds,
-                          stableColumnSource:
-                              (!_showSavedOnly && _searchQuery.isEmpty)
-                              ? DemoShowcaseCatalog.exploreItems
-                                    .where(
-                                      (i) => !hiddenIds.contains(i.sample.id),
-                                    )
-                                    .toList()
-                              : null,
-                          isCompact: _isCompactGrid,
-                          onTapItem: (item) => _showRecipeSheet(context, item),
-                          onToggleBookmark: (cardCtx, item) => _toggleSaved(
-                            item.sample.id,
-                            item.sample.title,
-                            cardContext: cardCtx,
-                            assetPath: item.sample.assetPath,
-                          ),
-                          onOpenMenu: (btnContext, item) => _showPinPopover(
-                            btnContext,
-                            item,
-                            savedIds.contains(item.sample.id),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                ),
               ],
             ),
           ),
@@ -1196,6 +1287,37 @@ class _MasonryPhotoTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Sticky header container with a solid canvas fill and clean subtle bottom
+/// divider line that appears when scrolled.
+class _DiscoverStickyHeader extends StatelessWidget {
+  const _DiscoverStickyHeader({required this.scrollBlend, required this.child});
+
+  final ValueListenable<double> scrollBlend;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<double>(
+      valueListenable: scrollBlend,
+      child: child,
+      builder: (context, blend, content) {
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            border: Border(
+              bottom: BorderSide(
+                color: const Color(0x14171216).withValues(alpha: 0.08 * blend),
+                width: 1.0,
+              ),
+            ),
+          ),
+          child: content,
+        );
+      },
     );
   }
 }

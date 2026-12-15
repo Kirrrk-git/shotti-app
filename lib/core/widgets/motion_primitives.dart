@@ -290,14 +290,8 @@ class LiquidRubberSwitcher<T> extends StatelessWidget {
       height: height,
       padding: padding,
       decoration: BoxDecoration(
-        color: darkMode ? const Color(0xB818171D) : const Color(0xFFE9EAEE),
+        color: darkMode ? AppColors.darkroomSheet : const Color(0xFFE9EAEE),
         borderRadius: BorderRadius.circular(999),
-        border: darkMode
-            ? Border.all(
-                color: Colors.white.withValues(alpha: 0.14),
-                width: 0.6,
-              )
-            : null,
       ),
       child: Stack(
         fit: StackFit.expand,
@@ -316,19 +310,17 @@ class LiquidRubberSwitcher<T> extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: darkMode
-                        ? Colors.white.withValues(alpha: 0.16)
+                        ? AppColors.darkroomPorcelain
                         : Colors.white,
                     borderRadius: BorderRadius.circular(999),
-                    border: darkMode
-                        ? Border(
-                            top: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.24),
-                              width: 0.7,
-                            ),
-                          )
-                        : null,
                     boxShadow: darkMode
-                        ? null
+                        ? const [
+                            BoxShadow(
+                              color: Color(0x33000000),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ]
                         : const [
                             BoxShadow(
                               color: Color(0x16171216),
@@ -346,7 +338,9 @@ class LiquidRubberSwitcher<T> extends StatelessWidget {
             children: items.map((item) {
               final bool isSelected = item.value == selectedValue;
               final Color labelColor = darkMode
-                  ? (isSelected ? Colors.white : Colors.white70)
+                  ? (isSelected
+                        ? AppColors.darkroomCanvas
+                        : Colors.white.withValues(alpha: 0.68))
                   : (isSelected
                         ? AppColors.textPrimary
                         : AppColors.textSecondary);
@@ -404,9 +398,12 @@ class LiquidRubberSwitcher<T> extends StatelessWidget {
                                 ),
                                 decoration: BoxDecoration(
                                   color: darkMode
-                                      ? Colors.white.withValues(
-                                          alpha: isSelected ? 0.22 : 0.12,
-                                        )
+                                      ? (isSelected
+                                            ? AppColors.darkroomCanvas
+                                                  .withValues(alpha: 0.10)
+                                            : Colors.white.withValues(
+                                                alpha: 0.10,
+                                              ))
                                       : (isSelected
                                             ? AppColors.obsidian.withValues(
                                                 alpha: 0.08,
@@ -425,7 +422,9 @@ class LiquidRubberSwitcher<T> extends StatelessWidget {
                                     fontWeight: FontWeight.w700,
                                     height: 1.0,
                                     color: darkMode
-                                        ? Colors.white
+                                        ? (isSelected
+                                              ? AppColors.darkroomCanvas
+                                              : Colors.white70)
                                         : (isSelected
                                               ? AppColors.obsidian
                                               : AppColors.textSecondary),

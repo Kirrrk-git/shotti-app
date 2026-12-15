@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
@@ -7,12 +9,10 @@ import 'package:shotti_app/core/widgets/motion_primitives.dart';
 /// - [ghost]: Translucent photographic overlay
 /// - [outline]: Contour edge silhouette overlay
 /// - [split]: Live 50/50 split reference-vs-camera viewfinder
-/// - [off]: Pure camera without guide overlay
 enum CameraViewMode {
   ghost(slot: 0, label: 'Ghost'),
   outline(slot: 1, label: 'Outline'),
-  split(slot: 2, label: 'Split'),
-  off(slot: 3, label: 'Off');
+  split(slot: 2, label: 'Split');
 
   const CameraViewMode({required this.slot, required this.label});
 
@@ -20,8 +20,8 @@ enum CameraViewMode {
   final String label;
 }
 
-/// Compact 4-segment guide mode rail (`Ghost · Outline · Split · Off`) anchored
-/// above the shutter deck. Supports direct tap and horizontal swipe stepping.
+/// Borderless frosted smoked-obsidian 3-segment guide mode rail
+/// (`Ghost · Outline · Split`) with a gliding porcelain-white capsule.
 class CameraModeBar extends StatefulWidget {
   const CameraModeBar({
     super.key,
@@ -74,10 +74,11 @@ class _CameraModeBarState extends State<CameraModeBar> {
 
   @override
   Widget build(BuildContext context) {
-    final duration = AppMotion.resolveDuration(context, AppMotion.state);
-    final accent = widget.activeMode == CameraViewMode.off
-        ? AppColors.studioMint
-        : AppColors.clayHighlight;
+    final duration = AppMotion.resolveDuration(
+      context,
+      const Duration(milliseconds: 240),
+    );
+    final double alignmentX = -1.0 + (2.0 * widget.activeMode.slot / 2.0);
 
     return GestureDetector(
       key: const Key('camera_mode_bar'),
@@ -87,72 +88,93 @@ class _CameraModeBarState extends State<CameraModeBar> {
       onHorizontalDragEnd: _onDragEnd,
       onHorizontalDragCancel: () => _dragDeltaX = 0.0,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 312, minHeight: 48),
+        constraints: const BoxConstraints(maxWidth: 244, minHeight: 48),
         child: Center(
-          child: Container(
-            height: 38,
-            margin: const EdgeInsets.symmetric(horizontal: 12),
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: AppColors.cameraSurfaceOverlay,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: ClipRRect(
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.12),
-                width: 0.8,
-              ),
-            ),
-            child: Row(
-              children: CameraViewMode.values.map((mode) {
-                final isSelected = mode == widget.activeMode;
-                return Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: isSelected,
-                    label: '${mode.label} guide mode',
-                    child: GestureDetector(
-                      key: Key('camera_mode_${mode.name}'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _selectMode(mode),
-                      child: AnimatedContainer(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: AppColors.darkroomScrim,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AnimatedAlign(
                         duration: duration,
                         curve: AppMotion.easeOutExpo,
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.cameraSurfaceElevated
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(999),
-                          border: isSelected
-                              ? Border.all(
-                                  color: accent.withValues(alpha: 0.72),
-                                  width: 1.0,
-                                )
-                              : null,
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            mode.label,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: TextStyle(
-                              color: isSelected
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.74),
-                              fontSize: 12.0,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              letterSpacing: 0.15,
+                        alignment: Alignment(alignmentX, 0.0),
+                        child: FractionallySizedBox(
+                          widthFactor: 1.0 / 3.0,
+                          heightFactor: 1.0,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppColors.darkroomPorcelain,
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x33000000),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    ),
+                      Row(
+                        children: CameraViewMode.values.map((mode) {
+                          final isSelected = mode == widget.activeMode;
+                          return Expanded(
+                            child: Semantics(
+                              button: true,
+                              selected: isSelected,
+                              label: '${mode.label} guide mode',
+                              child: GestureDetector(
+                                key: Key('camera_mode_${mode.name}'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _selectMode(mode),
+                                child: Container(
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      mode.label,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: TextStyle(
+                                        color: isSelected
+                                            ? AppColors.darkroomCanvas
+                                            : Colors.white.withValues(
+                                                alpha: 0.72,
+                                              ),
+                                        fontSize: 12.0,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        letterSpacing: 0.1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
                   ),
-                );
-              }).toList(),
+                ),
+              ),
             ),
           ),
         ),

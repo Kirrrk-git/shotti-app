@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -54,16 +55,35 @@ class SampleReferenceService implements BaseSampleReferenceService {
   @override
   Future<ReferenceImage> loadSampleReference(SampleReferenceItem item) async {
     String cachedFilePath = '';
+    int width = item.width;
+    int height = item.height;
     try {
+      final byteData = await rootBundle.load(item.assetPath);
+      final bytes = byteData.buffer.asUint8List(
+        byteData.offsetInBytes,
+        byteData.lengthInBytes,
+      );
+
+      ui.Codec? codec;
+      ui.Image? decoded;
+      try {
+        codec = await ui.instantiateImageCodec(bytes);
+        decoded = (await codec.getNextFrame()).image;
+        if (decoded.width > 0 && decoded.height > 0) {
+          width = decoded.width;
+          height = decoded.height;
+        }
+      } catch (_) {
+        // Fallback to declared sample dimensions in restricted test hosts.
+      } finally {
+        decoded?.dispose();
+        codec?.dispose();
+      }
+
       final tempDir = await getTemporaryDirectory();
       final cacheFile = File('${tempDir.path}/${item.id}.jpg');
 
       if (!await cacheFile.exists() || (await cacheFile.length()) == 0) {
-        final byteData = await rootBundle.load(item.assetPath);
-        final bytes = byteData.buffer.asUint8List(
-          byteData.offsetInBytes,
-          byteData.lengthInBytes,
-        );
         await cacheFile.writeAsBytes(bytes, flush: true);
         AppLogger.i(
           'Cached sample reference: ${item.id} to ${cacheFile.path}',
@@ -83,8 +103,8 @@ class SampleReferenceService implements BaseSampleReferenceService {
       id: item.id,
       filePath: cachedFilePath,
       assetPath: item.assetPath,
-      width: item.width,
-      height: item.height,
+      width: width,
+      height: height,
       importedAt: DateTime.now(),
       title: item.title,
     );

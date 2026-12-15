@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
@@ -20,6 +22,112 @@ enum CameraAspectRatio {
 
   final String label;
   final double? portraitAspectRatio;
+}
+
+/// Resolved viewfinder frame dimensions and reference overlay fit size.
+@immutable
+class ViewfinderFrameGeometry {
+  const ViewfinderFrameGeometry({
+    required this.frameSize,
+    required this.overlayFitSize,
+    required this.isReferenceZoomedToWidth,
+  });
+
+  final Size frameSize;
+  final Size overlayFitSize;
+  final bool isReferenceZoomedToWidth;
+
+  double get frameAspectRatio =>
+      frameSize.height > 0 ? frameSize.width / frameSize.height : 1.0;
+
+  static const double maxAutoLandscapeAspect = 2.2;
+
+  /// Resolves the viewfinder frame and reference overlay sizes for [availableSize].
+  ///
+  /// In [CameraAspectRatio.matchRef] (Auto) mode:
+  /// - Narrow/tall references (`refAspect < availableAspect`) keep the full-width
+  ///   viewfinder so it never collapses horizontally into a thin strip; the
+  ///   reference overlay is zoomed to fill width and centered vertically.
+  /// - Wider/shorter references (`refAspect >= availableAspect`) adapt the
+  ///   viewfinder height to match the reference cleanly (clamping extreme
+  ///   panoramas at [maxAutoLandscapeAspect]) so edges align without awkward gaps.
+  static ViewfinderFrameGeometry resolve({
+    required Size availableSize,
+    required CameraAspectRatio aspectRatio,
+    double? referenceAspectRatio,
+    double? manualTargetRatio,
+  }) {
+    final maxW = availableSize.width;
+    final maxH = availableSize.height;
+    if (maxW <= 0 || maxH <= 0) {
+      return const ViewfinderFrameGeometry(
+        frameSize: Size.zero,
+        overlayFitSize: Size.zero,
+        isReferenceZoomedToWidth: false,
+      );
+    }
+
+    final maxAspect = maxW / maxH;
+    final hasRefRatio =
+        referenceAspectRatio != null && referenceAspectRatio > 0;
+
+    if (aspectRatio == CameraAspectRatio.matchRef && hasRefRatio) {
+      if (referenceAspectRatio < maxAspect) {
+        return ViewfinderFrameGeometry(
+          frameSize: Size(maxW, maxH),
+          overlayFitSize: Size(maxW, maxW / referenceAspectRatio),
+          isReferenceZoomedToWidth: true,
+        );
+      }
+
+      final effectiveRatio = referenceAspectRatio
+          .clamp(maxAspect, maxAutoLandscapeAspect)
+          .toDouble();
+      final frameW = maxW;
+      final frameH = maxW / effectiveRatio;
+      final overlayW = referenceAspectRatio <= maxAutoLandscapeAspect
+          ? frameW
+          : frameH * referenceAspectRatio;
+
+      return ViewfinderFrameGeometry(
+        frameSize: Size(frameW, frameH),
+        overlayFitSize: Size(overlayW, frameH),
+        isReferenceZoomedToWidth: false,
+      );
+    }
+
+    final targetRatio = manualTargetRatio ?? aspectRatio.portraitAspectRatio;
+    double frameW = maxW;
+    double frameH = maxH;
+    if (targetRatio != null && targetRatio > 0) {
+      if (maxAspect > targetRatio) {
+        frameH = maxH;
+        frameW = maxH * targetRatio;
+      } else {
+        frameW = maxW;
+        frameH = maxW / targetRatio;
+      }
+    }
+
+    double overlayW = frameW;
+    double overlayH = frameH;
+    if (hasRefRatio) {
+      final frameAspect = frameH > 0 ? frameW / frameH : referenceAspectRatio;
+      if (frameAspect > referenceAspectRatio) {
+        overlayH = frameH;
+        overlayW = frameH * referenceAspectRatio;
+      } else {
+        overlayW = frameW;
+        overlayH = frameW / referenceAspectRatio;
+      }
+    }
+
+    return ViewfinderFrameGeometry(
+      frameSize: Size(frameW, frameH),
+      overlayFitSize: Size(overlayW, overlayH),
+      isReferenceZoomedToWidth: false,
+    );
+  }
 }
 
 /// Overall state of the camera viewfinder session.
@@ -134,7 +242,7 @@ class CameraState {
       if (ref == null || ref.aspectRatio <= 0) {
         return null;
       }
-      return ref.aspectRatio.clamp(0.45, 1.5).toDouble();
+      return ref.aspectRatio.clamp(0.35, 2.2).toDouble();
     }
     return aspectRatio.portraitAspectRatio;
   }

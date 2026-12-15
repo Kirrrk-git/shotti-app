@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shotti_app/app/router/app_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/core/bootstrap/app_bootstrap.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/inbox/domain/inbox_reference.dart';
 import 'package:shotti_app/features/inbox/domain/shared_url_parser.dart';
 import 'package:shotti_app/features/inbox/presentation/reference_inbox_controller.dart';
 import 'package:shotti_app/features/splash/presentation/splash_screen.dart';
+import 'package:shotti_app/features/studio/presentation/studio_preferences.dart';
 
 /// Root application widget for Shotti.
 ///
@@ -26,8 +28,8 @@ class ShottiApp extends ConsumerStatefulWidget {
 class _ShottiAppState extends ConsumerState<ShottiApp>
     with WidgetsBindingObserver {
   final ValueNotifier<double> _portalProgress = ValueNotifier<double>(0.0);
-  bool _showSplashOverlay = true;
-  bool _navigatedFromBoot = false;
+  bool _showSplashOverlay = !AppBootstrap.hasCompletedSessionSplash;
+  bool _navigatedFromBoot = AppBootstrap.hasCompletedSessionSplash;
   bool _pauseDestinationTickers = false;
   StreamSubscription<SharedPayload>? _shareSubscription;
 
@@ -35,7 +37,24 @@ class _ShottiAppState extends ConsumerState<ShottiApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!_showSplashOverlay) {
+      AppBootstrap.discardPreloadedSplashVideo();
+      AppBootstrap.startDeferredServices();
+      unawaited(_navigateSkippedSplashDestination());
+    }
     unawaited(_startShareIntake());
+  }
+
+  Future<void> _navigateSkippedSplashDestination() async {
+    final launchToCamera = await ref
+        .read(studioPreferencesProvider)
+        .getLaunchDirectlyToCamera();
+    if (!mounted) return;
+    final router = ref.read(appRouterProvider);
+    final currentPath = router.routerDelegate.currentConfiguration.uri.path;
+    if (currentPath == '/boot' || currentPath.isEmpty) {
+      router.go(launchToCamera ? '/capture' : '/studio');
+    }
   }
 
   @override
@@ -57,8 +76,14 @@ class _ShottiAppState extends ConsumerState<ShottiApp>
 
     if (!_navigatedFromBoot) {
       _navigatedFromBoot = true;
+      AppBootstrap.markSessionSplashCompleted();
+      AppBootstrap.discardPreloadedSplashVideo();
       setState(() => _showSplashOverlay = false);
       ref.read(appRouterProvider).go('/studio');
+    } else if (_showSplashOverlay) {
+      AppBootstrap.markSessionSplashCompleted();
+      AppBootstrap.discardPreloadedSplashVideo();
+      setState(() => _showSplashOverlay = false);
     }
     await _ingestShare(initial);
   }
@@ -93,6 +118,7 @@ class _ShottiAppState extends ConsumerState<ShottiApp>
   }
 
   void _handlePortalComplete() {
+    AppBootstrap.markSessionSplashCompleted();
     if (!mounted) return;
     setState(() => _showSplashOverlay = false);
   }

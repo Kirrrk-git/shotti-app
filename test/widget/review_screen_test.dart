@@ -434,5 +434,43 @@ void main() {
         expect(savedFile.existsSync(), isTrue);
       },
     );
+
+    testWidgets(
+      'Solo photo review hides comparison switcher and removes solo attach clutter',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final fakeMediaSaver = TestFakeMediaSaverService();
+        final fakeRepo = TestFakeRecreationRepository();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              mediaSaverServiceProvider.overrideWithValue(fakeMediaSaver),
+              recreationRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.cameraDarkTheme,
+              home: const ReviewScreen(
+                capturedImagePath: '/tmp/solo_capture.jpg',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('review_mode_split')), findsNothing);
+        expect(find.byKey(const Key('review_mode_side_by_side')), findsNothing);
+        expect(find.byKey(const Key('review_mode_photo')), findsNothing);
+        expect(
+          find.byKey(const Key('review_attach_reference_button')),
+          findsNothing,
+        );
+        expect(find.text('Save Photo'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

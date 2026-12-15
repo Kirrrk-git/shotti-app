@@ -17,16 +17,37 @@ import 'package:shotti_app/features/shell/presentation/widgets/studio_nav_icons.
 /// Mobile renders a Floating Blush Studio Pill containing the 3 symmetric
 /// navigation tabs paired beside a detached `58dp` satin-pink Camera orb.
 /// Wide screens (`>= 720px`) render a Material 3 NavigationRail.
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  late final ValueNotifier<double> _pageProgress;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageProgress = ValueNotifier<double>(
+      widget.navigationShell.currentIndex.clamp(0, 2).toDouble(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageProgress.dispose();
+    super.dispose();
+  }
+
   void _onDestinationSelected(int index) {
     HapticFeedback.selectionClick();
-    navigationShell.goBranch(
+    widget.navigationShell.goBranch(
       index,
-      initialLocation: index == navigationShell.currentIndex,
+      initialLocation: index == widget.navigationShell.currentIndex,
     );
   }
 
@@ -37,25 +58,45 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWideScreen = constraints.maxWidth >= 720;
+    return _ShellPagerScope(
+      pageProgress: _pageProgress,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWideScreen = constraints.maxWidth >= 720;
 
-        if (isWideScreen) {
-          return _WideScreenShell(
-            navigationShell: navigationShell,
+          if (isWideScreen) {
+            return _WideScreenShell(
+              navigationShell: widget.navigationShell,
+              onDestinationSelected: _onDestinationSelected,
+              onCapturePressed: () => _onCapturePressed(context),
+            );
+          }
+
+          return _MobileScreenShell(
+            navigationShell: widget.navigationShell,
             onDestinationSelected: _onDestinationSelected,
             onCapturePressed: () => _onCapturePressed(context),
           );
-        }
-
-        return _MobileScreenShell(
-          navigationShell: navigationShell,
-          onDestinationSelected: _onDestinationSelected,
-          onCapturePressed: () => _onCapturePressed(context),
-        );
-      },
+        },
+      ),
     );
+  }
+}
+
+class _ShellPagerScope extends InheritedWidget {
+  const _ShellPagerScope({required this.pageProgress, required super.child});
+
+  final ValueNotifier<double> pageProgress;
+
+  static ValueNotifier<double>? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<_ShellPagerScope>()
+        ?.pageProgress;
+  }
+
+  @override
+  bool updateShouldNotify(covariant _ShellPagerScope oldWidget) {
+    return pageProgress != oldWidget.pageProgress;
   }
 }
 
@@ -122,6 +163,7 @@ class _StudioBottomDockState extends State<_StudioBottomDock>
   late double _targetPos;
   late double _pos;
   int _transitionToken = 0;
+  ValueNotifier<double>? _pagerProgress;
 
   @override
   void initState() {
@@ -155,6 +197,26 @@ class _StudioBottomDockState extends State<_StudioBottomDock>
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextProgress = _ShellPagerScope.maybeOf(context);
+    if (nextProgress != _pagerProgress) {
+      _pagerProgress?.removeListener(_handlePagerProgress);
+      _pagerProgress = nextProgress;
+      _pagerProgress?.addListener(_handlePagerProgress);
+    }
+  }
+
+  void _handlePagerProgress() {
+    final progress = _pagerProgress;
+    if (!mounted || progress == null) return;
+    final double next = progress.value.clamp(0.0, 2.0);
+    if ((next - _pos).abs() > 0.001) {
+      setState(() => _pos = next);
+    }
+  }
+
   Future<void> _warmTabAssets() async {
     await Future<void>.delayed(Duration.zero);
     if (!mounted) return;
@@ -181,6 +243,15 @@ class _StudioBottomDockState extends State<_StudioBottomDock>
     super.didUpdateWidget(oldWidget);
     final double nextTarget = widget.currentIndex.clamp(0, 2).toDouble();
     if (nextTarget == _targetPos) return;
+
+    if (_pagerProgress != null) {
+      _startPos = _pos;
+      _targetPos = nextTarget;
+      if (AppMotion.reduceMotion(context)) {
+        setState(() => _pos = nextTarget);
+      }
+      return;
+    }
 
     if (AppMotion.reduceMotion(context)) {
       ++_transitionToken;
@@ -209,6 +280,7 @@ class _StudioBottomDockState extends State<_StudioBottomDock>
 
   @override
   void dispose() {
+    _pagerProgress?.removeListener(_handlePagerProgress);
     _posController.dispose();
     super.dispose();
   }
@@ -598,6 +670,263 @@ class _WideScreenShell extends StatelessWidget {
           Expanded(child: navigationShell),
         ],
       ),
+    );
+  }
+}
+
+/// Native 1:1 swipe container for `StatefulShellRoute` branches with live dock sync,
+/// sub-route swipe locking, and smooth nested horizontal carousel overscroll handoff.
+class SwipeableBranchPager extends StatefulWidget {
+  const SwipeableBranchPager({
+    super.key,
+    required this.navigationShell,
+    required this.children,
+  });
+
+  final StatefulNavigationShell navigationShell;
+  final List<Widget> children;
+
+  @override
+  State<SwipeableBranchPager> createState() => _SwipeableBranchPagerState();
+}
+
+class _SwipeableBranchPagerState extends State<SwipeableBranchPager> {
+  late final PageController _pageController;
+  late int _lastSyncedIndex;
+  bool _isAnimatingProgrammatically = false;
+  double _nestedOverscroll = 0.0;
+  bool _overscrollTriggered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastSyncedIndex = widget.navigationShell.currentIndex;
+    _pageController = PageController(initialPage: _lastSyncedIndex)
+      ..addListener(_syncPagerProgress);
+  }
+
+  void _syncPagerProgress() {
+    if (!mounted || !_pageController.hasClients) return;
+    final progress = _ShellPagerScope.maybeOf(context);
+    if (progress == null) return;
+    final double maxPage = (widget.children.length - 1).toDouble().clamp(
+      0.0,
+      2.0,
+    );
+    final double page = (_pageController.page ?? _lastSyncedIndex.toDouble())
+        .clamp(0.0, maxPage);
+    if ((page - progress.value).abs() >= 0.001) {
+      progress.value = page;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final progress = _ShellPagerScope.maybeOf(context);
+    if (progress != null) {
+      final double current = widget.navigationShell.currentIndex.toDouble();
+      if (!_pageController.hasClients && progress.value != current) {
+        progress.value = current;
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SwipeableBranchPager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final int target = widget.navigationShell.currentIndex;
+    if (target == _lastSyncedIndex) return;
+    _lastSyncedIndex = target;
+
+    if (!_pageController.hasClients) return;
+    final int currentRound = (_pageController.page ?? target.toDouble())
+        .round();
+    if (currentRound == target) return;
+
+    final bool isWidgetTest = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('Test');
+    final bool isWide = MediaQuery.sizeOf(context).width >= 720;
+    if (AppMotion.reduceMotion(context) || isWide || isWidgetTest) {
+      _pageController.jumpToPage(target);
+      _ShellPagerScope.maybeOf(context)?.value = target.toDouble();
+      return;
+    }
+
+    final int hopSpan = (target - (_pageController.page ?? target))
+        .abs()
+        .round();
+    _isAnimatingProgrammatically = true;
+    _pageController
+        .animateToPage(
+          target,
+          duration: hopSpan > 1
+              ? const Duration(milliseconds: 340)
+              : const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        )
+        .whenComplete(() {
+          if (mounted) {
+            _isAnimatingProgrammatically = false;
+          }
+        });
+  }
+
+  @override
+  void dispose() {
+    _pageController
+      ..removeListener(_syncPagerProgress)
+      ..dispose();
+    super.dispose();
+  }
+
+  bool _canSwipeTabs() {
+    if (MediaQuery.sizeOf(context).width >= 720) return false;
+    final int current = widget.navigationShell.currentIndex;
+    final branches = widget.navigationShell.route.branches;
+    if (current < 0 || current >= branches.length) return false;
+    final navState = branches[current].navigatorKey.currentState;
+    if (navState != null && navState.canPop()) return false;
+    return true;
+  }
+
+  bool _handleNestedScrollNotification(ScrollNotification notification) {
+    if (notification.depth == 0 ||
+        notification.metrics.axis != Axis.horizontal) {
+      return false;
+    }
+    if (notification is ScrollStartNotification ||
+        notification is ScrollEndNotification) {
+      _nestedOverscroll = 0.0;
+      _overscrollTriggered = false;
+      return false;
+    }
+    if (notification is ScrollUpdateNotification) {
+      if ((notification.scrollDelta ?? 0.0).abs() > 0.5) {
+        _nestedOverscroll = 0.0;
+      }
+      return false;
+    }
+    if (notification is OverscrollNotification &&
+        _canSwipeTabs() &&
+        !_overscrollTriggered) {
+      _nestedOverscroll += notification.overscroll;
+      final int current = widget.navigationShell.currentIndex;
+      if (_nestedOverscroll >= 52.0 && current < widget.children.length - 1) {
+        _overscrollTriggered = true;
+        _nestedOverscroll = 0.0;
+        HapticFeedback.selectionClick();
+        widget.navigationShell.goBranch(current + 1);
+      } else if (_nestedOverscroll <= -52.0 && current > 0) {
+        _overscrollTriggered = true;
+        _nestedOverscroll = 0.0;
+        HapticFeedback.selectionClick();
+        widget.navigationShell.goBranch(current - 1);
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pageProgress = _ShellPagerScope.maybeOf(context);
+    final int currentIndex = widget.navigationShell.currentIndex;
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: _handleNestedScrollNotification,
+      child: PageView(
+        controller: _pageController,
+        physics: _ConditionalBouncingPagePhysics(canSwipe: _canSwipeTabs),
+        onPageChanged: (index) {
+          if (_isAnimatingProgrammatically) return;
+          if (index != widget.navigationShell.currentIndex) {
+            _lastSyncedIndex = index;
+            HapticFeedback.selectionClick();
+            widget.navigationShell.goBranch(index);
+          }
+        },
+        children: [
+          for (int i = 0; i < widget.children.length; i++)
+            _KeepAliveBranchPage(
+              index: i,
+              currentIndex: currentIndex,
+              pageProgress: pageProgress,
+              child: widget.children[i],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ConditionalBouncingPagePhysics extends BouncingScrollPhysics {
+  const _ConditionalBouncingPagePhysics({super.parent, required this.canSwipe});
+
+  final bool Function() canSwipe;
+
+  @override
+  _ConditionalBouncingPagePhysics applyTo(ScrollPhysics? ancestor) {
+    return _ConditionalBouncingPagePhysics(
+      parent: buildParent(ancestor),
+      canSwipe: canSwipe,
+    );
+  }
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) {
+    if (!canSwipe()) return false;
+    return super.shouldAcceptUserOffset(position);
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    if (!canSwipe()) return 0.0;
+    return super.applyPhysicsToUserOffset(position, offset);
+  }
+}
+
+class _KeepAliveBranchPage extends StatefulWidget {
+  const _KeepAliveBranchPage({
+    required this.index,
+    required this.currentIndex,
+    required this.pageProgress,
+    required this.child,
+  });
+
+  final int index;
+  final int currentIndex;
+  final ValueNotifier<double>? pageProgress;
+  final Widget child;
+
+  @override
+  State<_KeepAliveBranchPage> createState() => _KeepAliveBranchPageState();
+}
+
+class _KeepAliveBranchPageState extends State<_KeepAliveBranchPage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final progress = widget.pageProgress;
+    if (progress == null) {
+      return TickerMode(
+        enabled: widget.currentIndex == widget.index,
+        child: widget.child,
+      );
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: progress,
+      builder: (context, value, child) {
+        final bool enabled =
+            (value - widget.index).abs() < 0.99 ||
+            widget.currentIndex == widget.index;
+        return TickerMode(enabled: enabled, child: child!);
+      },
+      child: widget.child,
     );
   }
 }

@@ -208,5 +208,53 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'coverFill zooms narrow reference to container width and centers vertically inside OverflowBox',
+      (tester) async {
+        final narrowRef = ReferenceImage(
+          id: 'narrow_ref',
+          filePath: '/tmp/narrow_ref.jpg',
+          width: 350,
+          height: 1000,
+          importedAt: DateTime.now(),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 400,
+                height: 600,
+                child: GhostOverlayLayer(
+                  reference: narrowRef,
+                  transform: const OverlayTransform(
+                    displayMode: OverlayDisplayMode.ghost,
+                    opacity: 0.4,
+                  ),
+                  coverFill: true,
+                  onOffsetDelta: (_, _) {},
+                  onScaleChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final overflowFinder = find.descendant(
+          of: find.byType(GhostOverlayLayer),
+          matching: find.byType(OverflowBox),
+        );
+        expect(overflowFinder, findsOneWidget);
+        final overflowBox = tester.widget<OverflowBox>(overflowFinder);
+        expect(overflowBox.minWidth, closeTo(400.0, 0.01));
+        expect(overflowBox.maxWidth, closeTo(400.0, 0.01));
+        expect(overflowBox.minHeight, closeTo(400.0 / 0.35, 0.01));
+        expect(overflowBox.maxHeight, closeTo(400.0 / 0.35, 0.01));
+        expect(overflowBox.alignment, Alignment.center);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
