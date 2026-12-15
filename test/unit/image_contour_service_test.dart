@@ -1,16 +1,26 @@
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:shotti_app/features/camera/data/image_contour_service.dart';
+import 'package:shotti_app/features/camera/domain/subject_mask.dart';
+
+Future<Uint8List?> _extractPng(img.Image source) async {
+  final dir = Directory.systemTemp.createTempSync('shotti_outline_test_');
+  final file = File('${dir.path}${Platform.pathSeparator}input.png');
+  try {
+    file.writeAsBytesSync(img.encodePng(source));
+    return await ImageContourService.extractOutlineStencil(filePath: file.path);
+  } finally {
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('ImageContourService extracts edge stencil from file', () async {
-    // Generate a test 100x100 white image with a black square in the middle
     final testImg = img.Image(width: 100, height: 100);
     img.fill(testImg, color: img.ColorRgb8(255, 255, 255));
     img.fillRect(
@@ -21,61 +31,15 @@ void main() {
       y2: 75,
       color: img.ColorRgb8(0, 0, 0),
     );
-    final encoded = img.encodeJpg(testImg);
 
-    final tempFile = File('test_temp_contour.jpg');
-    await tempFile.writeAsBytes(encoded);
+    final stencil = await _extractPng(testImg);
+    expect(stencil, isNotNull);
+    expect(stencil!.isNotEmpty, true);
 
-    try {
-      final stencil = await ImageContourService.extractEdgeStencil(
-        filePath: tempFile.path,
-      );
-      expect(stencil, isNotNull);
-      expect(stencil!.isNotEmpty, true);
-
-      // Verify decoded stencil has alpha channel
-      final decodedStencil = img.decodePng(stencil);
-      expect(decodedStencil, isNotNull);
-      expect(decodedStencil!.hasAlpha, true);
-    } finally {
-      if (await tempFile.exists()) {
-        await tempFile.delete();
-      }
-    }
+    final decodedStencil = img.decodePng(stencil);
+    expect(decodedStencil, isNotNull);
+    expect(decodedStencil!.hasAlpha, true);
   });
-
-  test(
-    'ImageContourService extracts outline stencil with subject bounds',
-    () async {
-      final testImg = img.Image(width: 100, height: 100);
-      img.fill(testImg, color: img.ColorRgb8(255, 255, 255));
-      img.fillRect(
-        testImg,
-        x1: 25,
-        y1: 25,
-        x2: 75,
-        y2: 75,
-        color: img.ColorRgb8(0, 0, 0),
-      );
-      final encoded = img.encodeJpg(testImg);
-
-      final tempFile = File('test_temp_bounded_contour.jpg');
-      await tempFile.writeAsBytes(encoded);
-
-      try {
-        final stencil = await ImageContourService.extractOutlineStencil(
-          filePath: tempFile.path,
-          subjectBounds: const Rect.fromLTRB(0.2, 0.2, 0.8, 0.8),
-        );
-        expect(stencil, isNotNull);
-        expect(stencil!.isNotEmpty, true);
-      } finally {
-        if (await tempFile.exists()) {
-          await tempFile.delete();
-        }
-      }
-    },
-  );
 
   test('SubjectMask samples confidences correctly', () {
     final confidences = Float32List.fromList([0.1, 0.2, 0.8, 0.9]);
@@ -86,49 +50,9 @@ void main() {
     expect(mask.sample(1.0, 1.0), closeTo(0.9, 0.001));
   });
 
-  test('ImageContourService applies neural subject mask', () async {
-    final testImg = img.Image(width: 100, height: 100);
-    img.fill(testImg, color: img.ColorRgb8(255, 255, 255));
-    img.fillRect(
-      testImg,
-      x1: 25,
-      y1: 25,
-      x2: 75,
-      y2: 75,
-      color: img.ColorRgb8(0, 0, 0),
-    );
-    final encoded = img.encodeJpg(testImg);
-
-    final tempFile = File('test_temp_masked_contour.jpg');
-    await tempFile.writeAsBytes(encoded);
-
-    final maskConf = Float32List(100 * 100);
-    // Set middle region as high confidence foreground
-    for (var y = 20; y < 80; y++) {
-      for (var x = 20; x < 80; x++) {
-        maskConf[y * 100 + x] = 0.95;
-      }
-    }
-    final mask = SubjectMask(width: 100, height: 100, confidences: maskConf);
-
-    try {
-      final stencil = await ImageContourService.extractOutlineStencil(
-        filePath: tempFile.path,
-        subjectMask: mask,
-      );
-      expect(stencil, isNotNull);
-      expect(stencil!.isNotEmpty, true);
-    } finally {
-      if (await tempFile.exists()) {
-        await tempFile.delete();
-      }
-    }
-  });
-
   test(
-    'ImageContourService traces real square boundary without fake center oval',
+    'ImageContourService traces real square boundary as thin uniform lines',
     () async {
-      // Sharp white canvas with dark centered square (30..110 on 140x140)
       final testImg = img.Image(width: 140, height: 140);
       img.fill(testImg, color: img.ColorRgb8(255, 255, 255));
       img.fillRect(
@@ -139,63 +63,187 @@ void main() {
         y2: 110,
         color: img.ColorRgb8(15, 15, 15),
       );
-      final encoded = img.encodePng(testImg);
-      final tempFile = File('test_temp_square_contour.png');
-      await tempFile.writeAsBytes(encoded);
 
-      try {
-        final stencil = await ImageContourService.extractOutlineStencil(
-          filePath: tempFile.path,
-        );
-        expect(stencil, isNotNull);
-        final decoded = img.decodePng(stencil!);
-        expect(decoded, isNotNull);
+      final stencil = await _extractPng(testImg);
+      expect(stencil, isNotNull);
+      final decoded = img.decodePng(stencil!);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, 280);
+      expect(decoded.height, 280);
 
-        // Interior of uniform black square should stay transparent (no oval mist fill)
-        expect(decoded!.getPixel(70, 70).a.toInt(), 0);
+      final scale = decoded.width / 140.0;
+      // Interior of uniform dark square stays fully transparent.
+      expect(
+        decoded.getPixel((70 * scale).round(), (70 * scale).round()).a.toInt(),
+        0,
+      );
 
-        // Left border around x=30, y=70 should contain crisp high-alpha contour pixels
-        var borderMaxAlpha = 0;
-        for (var dx = -2; dx <= 2; dx++) {
-          final a = decoded.getPixel(30 + dx, 70).a.toInt();
-          if (a > borderMaxAlpha) borderMaxAlpha = a;
-        }
-        expect(borderMaxAlpha, greaterThan(150));
+      var borderMaxAlpha = 0;
+      final borderX = (30 * scale).round();
+      final midY = (70 * scale).round();
+      for (var dx = -6; dx <= 6; dx++) {
+        final a = decoded.getPixel(borderX + dx, midY).a.toInt();
+        if (a > borderMaxAlpha) borderMaxAlpha = a;
+      }
+      expect(borderMaxAlpha, greaterThan(150));
 
-        // Top corner near x=30, y=30 should also be present (a square, not a clipped oval)
-        var cornerMaxAlpha = 0;
-        for (var dy = -2; dy <= 2; dy++) {
-          for (var dx = -2; dx <= 2; dx++) {
-            final a = decoded.getPixel(30 + dx, 30 + dy).a.toInt();
-            if (a > cornerMaxAlpha) cornerMaxAlpha = a;
-          }
-        }
-        expect(cornerMaxAlpha, greaterThan(150));
-      } finally {
-        if (await tempFile.exists()) {
-          await tempFile.delete();
+      // Corner remains sharp (square, not rounded oval).
+      final cornerX = (30 * scale).round();
+      final cornerY = (30 * scale).round();
+      var cornerMaxAlpha = 0;
+      for (var dy = -6; dy <= 6; dy++) {
+        for (var dx = -6; dx <= 6; dx++) {
+          final a = decoded.getPixel(cornerX + dx, cornerY + dy).a.toInt();
+          if (a > cornerMaxAlpha) cornerMaxAlpha = a;
         }
       }
+      expect(cornerMaxAlpha, greaterThan(150));
+
+      // Constant-width monoline stroke, not a fuzzy/brushstroke band.
+      var strokePixels = 0;
+      for (var x = (20 * scale).round(); x <= (40 * scale).round(); x++) {
+        if (decoded.getPixel(x, midY).a.toInt() > 20) strokePixels++;
+      }
+      expect(strokePixels, greaterThan(0));
+      expect(strokePixels, lessThanOrEqualTo(10));
     },
   );
 
-  test('ImageContourService does not hallucinate an oval outline on flat/smooth frames', () async {
-    // Smooth subtle studio backdrop with zero sharp subject contours
-    final smoothImg = img.Image(width: 120, height: 160);
+  test('ImageContourService extracts a structured non-human scene without pose data', () async {
+    final scene = img.Image(width: 240, height: 160);
     for (var y = 0; y < 160; y++) {
-      final luma = 180 + (y ~/ 8);
-      for (var x = 0; x < 120; x++) {
-        smoothImg.setPixelRgb(x, y, luma, luma, luma);
+      final blue = 235 - (y ~/ 4);
+      for (var x = 0; x < 240; x++) {
+        scene.setPixelRgb(x, y, 210, 225, blue);
       }
     }
-    final encoded = img.encodePng(smoothImg);
-    final tempFile = File('test_temp_smooth_contour.png');
-    await tempFile.writeAsBytes(encoded);
-
-    try {
-      final stencil = await ImageContourService.extractOutlineStencil(
-        filePath: tempFile.path,
+    final ink = img.ColorRgb8(35, 40, 48);
+    // House body.
+    img.fillRect(scene, x1: 70, y1: 85, x2: 170, y2: 150, color: ink);
+    // Pitched roof.
+    for (var y = 50; y <= 85; y++) {
+      final inset = 85 - y;
+      img.fillRect(
+        scene,
+        x1: 70 - inset,
+        y1: y,
+        x2: 170 + inset,
+        y2: y,
+        color: ink,
       );
+    }
+
+    final stencil = await _extractPng(scene);
+    expect(stencil, isNotNull);
+    final decoded = img.decodePng(stencil!)!;
+    expect(decoded.width, 480);
+    expect(decoded.height, 320);
+
+    var litPixels = 0;
+    for (var y = 0; y < decoded.height; y++) {
+      for (var x = 0; x < decoded.width; x++) {
+        if (decoded.getPixel(x, y).a.toInt() > 20) litPixels++;
+      }
+    }
+    expect(litPixels, greaterThan(200));
+
+    // Smooth sky region stays clean.
+    var skyLit = 0;
+    for (var y = 20; y < 60; y++) {
+      for (var x = 20; x < 80; x++) {
+        if (decoded.getPixel(x, y).a.toInt() > 20) skyLit++;
+      }
+    }
+    expect(skyLit, lessThan(10));
+  });
+
+  test(
+    'ImageContourService prunes tiny texture detail while keeping main object',
+    () async {
+      final source = img.Image(width: 200, height: 160);
+      img.fill(source, color: img.ColorRgb8(238, 235, 230));
+      final dark = img.ColorRgb8(30, 30, 30);
+      // Main object.
+      img.fillRect(source, x1: 70, y1: 50, x2: 130, y2: 110, color: dark);
+      // Scattered specks and tiny dashes (unnecessary detail).
+      for (var i = 0; i < 18; i++) {
+        final x = 8 + (i % 6) * 30 + (i ~/ 6) * 5;
+        final y = 12 + (i ~/ 6) * 45;
+        if ((x - 100).abs() < 50 && (y - 80).abs() < 45) continue;
+        img.fillRect(source, x1: x, y1: y, x2: x + 1, y2: y + 1, color: dark);
+        img.fillRect(
+          source,
+          x1: x + 4,
+          y1: y + 6,
+          x2: x + 7,
+          y2: y + 6,
+          color: dark,
+        );
+      }
+
+      final stencil = await _extractPng(source);
+      expect(stencil, isNotNull);
+      final decoded = img.decodePng(stencil!)!;
+
+      // Main square border survives.
+      var borderMaxAlpha = 0;
+      for (var dy = -8; dy <= 8; dy++) {
+        for (var dx = -8; dx <= 8; dx++) {
+          final a = decoded.getPixel(140 + dx, 160 + dy).a.toInt();
+          if (a > borderMaxAlpha) borderMaxAlpha = a;
+        }
+      }
+      expect(borderMaxAlpha, greaterThan(140));
+
+      // Background keeps almost no texture strokes.
+      var backgroundLit = 0;
+      for (var y = 0; y < decoded.height; y++) {
+        for (var x = 0; x < decoded.width; x++) {
+          final inObjectBand = x >= 120 && x <= 280 && y >= 80 && y <= 240;
+          if (!inObjectBand && decoded.getPixel(x, y).a.toInt() > 20) {
+            backgroundLit++;
+          }
+        }
+      }
+      expect(backgroundLit, lessThan(15));
+    },
+  );
+
+  test(
+    'ImageContourService preserves aspect ratio and bounds large images',
+    () async {
+      final source = img.Image(width: 800, height: 400);
+      img.fill(source, color: img.ColorRgb8(255, 255, 255));
+      img.fillRect(
+        source,
+        x1: 250,
+        y1: 80,
+        x2: 550,
+        y2: 320,
+        color: img.ColorRgb8(20, 20, 20),
+      );
+
+      final stencil = await _extractPng(source);
+      expect(stencil, isNotNull);
+      final decoded = img.decodePng(stencil!)!;
+      expect(decoded.width, 1520);
+      expect(decoded.height, 760);
+      expect(decoded.width / decoded.height, closeTo(2.0, 0.001));
+    },
+  );
+
+  test(
+    'ImageContourService does not hallucinate lines on flat/smooth frames',
+    () async {
+      final smoothImg = img.Image(width: 120, height: 160);
+      for (var y = 0; y < 160; y++) {
+        final luma = 180 + (y ~/ 8);
+        for (var x = 0; x < 120; x++) {
+          smoothImg.setPixelRgb(x, y, luma, luma, luma);
+        }
+      }
+
+      final stencil = await _extractPng(smoothImg);
       expect(stencil, isNotNull);
       final decoded = img.decodePng(stencil!);
       expect(decoded, isNotNull);
@@ -207,10 +255,6 @@ void main() {
         }
       }
       expect(litPixels, lessThan(25));
-    } finally {
-      if (await tempFile.exists()) {
-        await tempFile.delete();
-      }
-    }
-  });
+    },
+  );
 }

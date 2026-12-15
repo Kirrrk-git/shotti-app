@@ -565,8 +565,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                                 CameraAspectRatio.matchRef,
                                             comparisonResult:
                                                 poseState.comparisonResult,
-                                            referencePose:
-                                                poseState.referencePose,
                                             isPeekingLive: _isPeekingLive,
                                             onOffsetDelta: (delta, size) =>
                                                 notifier.updateOffsetDelta(

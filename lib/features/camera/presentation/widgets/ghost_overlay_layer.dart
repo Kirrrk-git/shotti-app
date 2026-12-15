@@ -12,7 +12,6 @@ import 'package:shotti_app/features/camera/domain/reference_framing.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
 import 'package:shotti_app/features/pose_guidance/domain/pose_comparison_result.dart';
-import 'package:shotti_app/features/pose_guidance/domain/pose_landmark.dart';
 
 /// Ghost / Outline / Split overlay layer rendering above the live camera viewfinder.
 ///
@@ -26,7 +25,6 @@ class GhostOverlayLayer extends StatefulWidget {
     required this.onScaleChanged,
     this.onDragActiveChanged,
     this.comparisonResult,
-    this.referencePose,
     this.isPeekingLive = false,
     this.coverFill = false,
   });
@@ -37,7 +35,6 @@ class GhostOverlayLayer extends StatefulWidget {
   final ValueChanged<double> onScaleChanged;
   final ValueChanged<bool>? onDragActiveChanged;
   final PoseComparisonResult? comparisonResult;
-  final PoseFrame? referencePose;
   final bool isPeekingLive;
   final bool coverFill;
 
@@ -76,8 +73,7 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
     if (oldWidget.reference.id != widget.reference.id ||
         oldWidget.reference.filePath != widget.reference.filePath ||
         oldWidget.reference.assetPath != widget.reference.assetPath ||
-        oldWidget.transform.displayMode != widget.transform.displayMode ||
-        oldWidget.referencePose != widget.referencePose) {
+        oldWidget.transform.displayMode != widget.transform.displayMode) {
       if (oldWidget.reference.id != widget.reference.id ||
           oldWidget.reference.filePath != widget.reference.filePath ||
           oldWidget.reference.assetPath != widget.reference.assetPath) {
@@ -88,37 +84,10 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
     }
   }
 
-  Rect? _calculateSubjectBounds(PoseFrame? pose) {
-    if (pose == null || pose.landmarks.isEmpty) return null;
-    double minX = 1.0, minY = 1.0, maxX = 0.0, maxY = 0.0;
-    int confidentCount = 0;
-    for (final lm in pose.landmarks.values) {
-      if (lm.isConfident(0.40)) {
-        minX = math.min(minX, lm.x);
-        maxX = math.max(maxX, lm.x);
-        minY = math.min(minY, lm.y);
-        maxY = math.max(maxY, lm.y);
-        confidentCount++;
-      }
-    }
-    if (confidentCount < 3) return null;
-    final padX = (maxX - minX) * 0.18;
-    final padY = (maxY - minY) * 0.12;
-    return Rect.fromLTRB(
-      (minX - padX).clamp(0.0, 1.0),
-      (minY - padY).clamp(0.0, 1.0),
-      (maxX + padX).clamp(0.0, 1.0),
-      (maxY + padY).clamp(0.0, 1.0),
-    );
-  }
-
   Future<void> _loadOverlayData() async {
-    final subjectBounds = _calculateSubjectBounds(widget.referencePose);
-    final boundsKey = subjectBounds != null
-        ? '_${subjectBounds.left.toStringAsFixed(2)}_${subjectBounds.top.toStringAsFixed(2)}_${subjectBounds.right.toStringAsFixed(2)}_${subjectBounds.bottom.toStringAsFixed(2)}'
-        : '';
-    final key =
-        '${widget.reference.filePath.isNotEmpty ? widget.reference.filePath : (widget.reference.assetPath ?? widget.reference.id)}$boundsKey';
+    final key = widget.reference.filePath.isNotEmpty
+        ? widget.reference.filePath
+        : (widget.reference.assetPath ?? widget.reference.id);
     final mode = widget.transform.displayMode;
 
     if (key == _loadedReferenceKey && mode == _lastLoadedMode) return;
@@ -139,7 +108,6 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
         final stencil = await ImageContourService.extractOutlineStencil(
           filePath: filePath,
           assetPath: assetPath,
-          subjectBounds: subjectBounds,
         );
         if (mounted && requestId == _outlineRequestId) {
           setState(() {
