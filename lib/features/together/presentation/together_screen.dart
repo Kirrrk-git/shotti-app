@@ -3750,7 +3750,7 @@ class _TogetherQrDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Center(
-                    child: SelectableText(
+                    child: Text(
                       code,
                       textAlign: TextAlign.center,
                       style: AppTypography.monoTelemetry(
@@ -4186,7 +4186,7 @@ class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
                   child: Row(
                     children: [
                       CircleAvatar(
-                        radius: 22,
+                        radius: 26,
                         backgroundColor: _kTogetherSurfaceMuted,
                         backgroundImage: AssetImage(entry.friend.avatarAsset),
                       ),
@@ -4655,10 +4655,12 @@ class _PendingRequestTile extends ConsumerWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
+            radius: 26,
             backgroundColor: _kTogetherSurfaceMuted,
             child: Text(
               initial,
               style: const TextStyle(
+                fontSize: 16,
                 fontWeight: FontWeight.w800,
                 color: _kTogetherInk,
               ),
@@ -4676,6 +4678,7 @@ class _PendingRequestTile extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
+                iconSize: 30,
                 icon: const Icon(
                   Icons.check_circle_rounded,
                   color: AppColors.success,
@@ -4695,6 +4698,7 @@ class _PendingRequestTile extends ConsumerWidget {
                 },
               ),
               IconButton(
+                iconSize: 30,
                 icon: const Icon(Icons.cancel_outlined, color: AppColors.error),
                 tooltip: 'Decline',
                 onPressed: () => ref
@@ -4730,11 +4734,13 @@ class _FriendCard extends ConsumerWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
+            radius: 26,
             backgroundColor: _kTogetherSurfaceMuted,
             child: Text(
               otherName.isNotEmpty ? otherName[0].toUpperCase() : '?',
               style: const TextStyle(
-                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
                 color: _kTogetherInk,
               ),
             ),
@@ -6297,6 +6303,7 @@ class _DemoPendingRequestTile extends ConsumerWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
+            radius: 26,
             backgroundColor: _kTogetherSurfaceMuted,
             backgroundImage: AssetImage(request.avatarAsset),
           ),
@@ -6312,6 +6319,7 @@ class _DemoPendingRequestTile extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
+                iconSize: 30,
                 icon: const Icon(
                   Icons.check_circle_rounded,
                   color: AppColors.success,
@@ -6330,6 +6338,7 @@ class _DemoPendingRequestTile extends ConsumerWidget {
                 },
               ),
               IconButton(
+                iconSize: 30,
                 icon: const Icon(Icons.cancel_outlined, color: AppColors.error),
                 tooltip: 'Decline',
                 onPressed: () {
@@ -6360,6 +6369,7 @@ class _DemoFriendCard extends StatelessWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
+            radius: 26,
             backgroundColor: _kTogetherSurfaceMuted,
             backgroundImage: AssetImage(friend.avatarAsset),
           ),

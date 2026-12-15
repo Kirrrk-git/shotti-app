@@ -54,6 +54,11 @@ abstract final class AppTheme {
       splashColor: Colors.transparent,
       highlightColor: AppColors.textPrimary.withValues(alpha: 0.04),
       hoverColor: AppColors.textPrimary.withValues(alpha: 0.03),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: AppColors.obsidian,
+        selectionColor: AppColors.obsidian.withValues(alpha: 0.18),
+        selectionHandleColor: AppColors.obsidian,
+      ),
       textTheme: AppTypography.lightTextTheme,
       dividerColor: AppColors.studioBorder,
       dividerTheme: const DividerThemeData(

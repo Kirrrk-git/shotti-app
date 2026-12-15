@@ -453,6 +453,21 @@ void main() {
           find.byKey(const Key('together_qr_copy_button')),
           findsOneWidget,
         );
+        // QR dialog uses plain text so no selection highlight appears.
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('together_qr_dialog')),
+            matching: find.byType(SelectableText),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('together_qr_dialog')),
+            matching: find.byType(EditableText),
+          ),
+          findsNothing,
+        );
 
         await tester.tap(
           find.byKey(const Key('together_qr_dialog_close_button')),
@@ -589,6 +604,50 @@ void main() {
           );
           expect(tester.takeException(), isNull, reason: 'tab $tab at 1.3x');
         }
+      },
+    );
+
+    testWidgets(
+      'Friends & Invites shows larger avatars and larger pending action icons without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final user = UserProfile(
+          uid: 'demo_prof_user_1',
+          displayName: 'Prof Demo',
+          isAnonymous: false,
+          createdAt: DateTime(2026, 3, 1),
+        );
+
+        await tester.pumpWidget(buildTogether(user: user));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('together_people_button')));
+        await tester.pumpAndSettle();
+
+        final largeAvatars = find.byWidgetPredicate(
+          (widget) => widget is CircleAvatar && widget.radius == 26,
+        );
+        // One pending request plus demo friends use 52dp avatars.
+        expect(largeAvatars, findsWidgets);
+
+        final acceptFinder = find.byIcon(Icons.check_circle_rounded);
+        final declineFinder = find.byIcon(Icons.cancel_outlined);
+        expect(acceptFinder, findsOneWidget);
+        expect(declineFinder, findsOneWidget);
+        expect(tester.getSize(acceptFinder), const Size(30, 30));
+        expect(tester.getSize(declineFinder), const Size(30, 30));
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byKey(const Key('together_add_friends_button')));
+        await tester.pumpAndSettle();
+        final sheetFinder = find.byKey(const Key('add_friends_sheet'));
+        expect(
+          find.descendant(of: sheetFinder, matching: largeAvatars),
+          findsWidgets,
+        );
+        expect(tester.takeException(), isNull);
       },
     );
   });

@@ -1,7 +1,36 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
+
+/// Resolves the camera preview aspect ratio for the controller's active
+/// orientation. Mirrors the orientation logic inside [CameraPreview] so the
+/// preview is never forced into a conflicting aspect box when the viewfinder
+/// frame adapts to a reference image of the opposite orientation.
+@visibleForTesting
+double resolveCameraPreviewAspectRatio(CameraValue value) {
+  final previewSize = value.previewSize;
+  final double rawRatio = previewSize != null && previewSize.height > 0
+      ? value.aspectRatio
+      : 0.0;
+  final DeviceOrientation orientation = value.isRecordingVideo
+      ? (value.recordingOrientation ?? value.deviceOrientation)
+      : (value.previewPauseOrientation ??
+            value.lockedCaptureOrientation ??
+            value.deviceOrientation);
+  final bool isLandscape =
+      orientation == DeviceOrientation.landscapeLeft ||
+      orientation == DeviceOrientation.landscapeRight;
+
+  if (rawRatio <= 0.0) {
+    return isLandscape ? 16.0 / 9.0 : 9.0 / 16.0;
+  }
+  if (isLandscape) {
+    return rawRatio < 1.0 ? 1.0 / rawRatio : rawRatio;
+  }
+  return rawRatio > 1.0 ? 1.0 / rawRatio : rawRatio;
+}
 
 /// Renders the live hardware camera preview within the dark viewfinder canvas.
 class CameraViewfinder extends StatelessWidget {
@@ -102,43 +131,34 @@ class CameraViewfinder extends StatelessWidget {
       );
     }
 
-    // Render CameraPreview filling the entire viewfinder frame edge-to-edge
-    return Container(
-      color: AppColors.cameraBackground,
-      child: ClipRect(
-        child: SizedBox.expand(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final size = constraints.biggest;
-              if (size.isEmpty) return const SizedBox.shrink();
-
-              final rawRatio = controller!.value.aspectRatio;
-              final isPortrait = size.height >= size.width;
-
-              // Ensure a strictly portrait ratio (< 1.0) when in portrait orientation
-              // and a landscape ratio (> 1.0) when in landscape orientation.
-              final double targetRatio;
-              if (rawRatio <= 0.0) {
-                targetRatio = isPortrait ? (9.0 / 16.0) : (16.0 / 9.0);
-              } else if (isPortrait) {
-                targetRatio = rawRatio > 1.0 ? (1.0 / rawRatio) : rawRatio;
-              } else {
-                targetRatio = rawRatio < 1.0 ? (1.0 / rawRatio) : rawRatio;
-              }
-
-              return FittedBox(
+    // Render CameraPreview filling the viewfinder frame edge-to-edge. The
+    // inner box keeps the preview's true orientation ratio so it only scales
+    // and crops uniformly when the frame adapts to a reference image.
+    return ValueListenableBuilder<CameraValue>(
+      valueListenable: activeController,
+      builder: (context, value, _) {
+        if (!value.isInitialized || value.previewSize == null) {
+          return Container(color: AppColors.cameraBackground);
+        }
+        final previewRatio = resolveCameraPreviewAspectRatio(value);
+        return Container(
+          color: AppColors.cameraBackground,
+          child: ClipRect(
+            child: SizedBox.expand(
+              child: FittedBox(
                 fit: BoxFit.cover,
                 alignment: Alignment.center,
+                clipBehavior: Clip.hardEdge,
                 child: SizedBox(
-                  width: isPortrait ? 1000 * targetRatio : 1000,
-                  height: isPortrait ? 1000 : 1000 / targetRatio,
-                  child: CameraPreview(controller!),
+                  width: 1000.0 * previewRatio,
+                  height: 1000.0,
+                  child: CameraPreview(activeController),
                 ),
-              );
-            },
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
