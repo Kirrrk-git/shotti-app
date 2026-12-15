@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
 import 'package:shotti_app/features/recreations/data/local_database.dart';
 import 'package:shotti_app/features/recreations/data/local_media_storage.dart';
 import 'package:shotti_app/features/recreations/data/sqlite_recreation_repository.dart';
@@ -76,6 +77,8 @@ void main() {
       overlayOpacity: 0.75,
       overlayScale: 1.5,
       isFlippedHorizontally: true,
+      overlayDisplayMode: OverlayDisplayMode.split,
+      referenceCoverFill: false,
     );
 
     test(
@@ -95,6 +98,80 @@ void main() {
           retrieved.recreationImagePath,
           '/fake_app_storage/rec_persisted.jpg',
         );
+      },
+    );
+
+    test(
+      'Preserves framing and display mode fields on save and load',
+      () async {
+        await repository.saveRecreation(pairB);
+
+        final retrieved = await repository.getRecreationById('rec_002');
+        expect(retrieved, isNotNull);
+        expect(retrieved!.overlayDisplayMode, OverlayDisplayMode.split);
+        expect(retrieved.referenceCoverFill, isFalse);
+        expect(retrieved.overlayScale, 1.5);
+        expect(retrieved.isFlippedHorizontally, isTrue);
+      },
+    );
+
+    test(
+      'Upgrade from v3 adds display mode and cover-fill columns with defaults',
+      () async {
+        final legacy = await databaseFactoryFfi.openDatabase(
+          inMemoryDatabasePath,
+          options: OpenDatabaseOptions(
+            version: 3,
+            singleInstance: false,
+            onCreate: (legacyDb, _) async {
+              await legacyDb.execute('''
+                CREATE TABLE recreations (
+                  id TEXT PRIMARY KEY,
+                  owner_uid TEXT NOT NULL DEFAULT 'legacy_unscoped',
+                  reference_id TEXT NOT NULL,
+                  reference_image_path TEXT NOT NULL,
+                  recreation_image_path TEXT NOT NULL,
+                  created_at TEXT NOT NULL,
+                  reference_title TEXT,
+                  overlay_opacity REAL NOT NULL DEFAULT 0.5,
+                  overlay_scale REAL NOT NULL DEFAULT 1.0,
+                  overlay_dx REAL NOT NULL DEFAULT 0.0,
+                  overlay_dy REAL NOT NULL DEFAULT 0.0,
+                  is_flipped_horizontally INTEGER NOT NULL DEFAULT 0,
+                  notes TEXT,
+                  cloud_recreation_url TEXT,
+                  cloud_reference_url TEXT
+                )
+              ''');
+              await legacyDb.insert('recreations', {
+                'id': 'rec_legacy',
+                'reference_id': 'ref_legacy',
+                'reference_image_path': '/legacy/ref.jpg',
+                'recreation_image_path': '/legacy/rec.jpg',
+                'created_at': '2026-01-01T00:00:00.000Z',
+              });
+            },
+          ),
+        );
+        addTearDown(() async {
+          if (legacy.isOpen) await legacy.close();
+        });
+
+        await LocalDatabase.onUpgrade(legacy, 3, 4);
+
+        final columns = await legacy.rawQuery('PRAGMA table_info(recreations)');
+        final names = columns.map((row) => row['name']).toSet();
+        expect(names, contains('overlay_display_mode'));
+        expect(names, contains('reference_cover_fill'));
+
+        final rows = await legacy.query(
+          'recreations',
+          where: 'id = ?',
+          whereArgs: ['rec_legacy'],
+        );
+        final pair = RecreationPair.fromMap(rows.single);
+        expect(pair.overlayDisplayMode, OverlayDisplayMode.ghost);
+        expect(pair.referenceCoverFill, isTrue);
       },
     );
 

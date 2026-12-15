@@ -28,13 +28,35 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late final ValueNotifier<double> _pageProgress;
+  final List<int> _tabHistory = <int>[];
+  late int _lastObservedBranchIndex;
+  bool _isPoppingHistory = false;
 
   @override
   void initState() {
     super.initState();
+    _lastObservedBranchIndex = widget.navigationShell.currentIndex;
     _pageProgress = ValueNotifier<double>(
-      widget.navigationShell.currentIndex.clamp(0, 2).toDouble(),
+      _lastObservedBranchIndex.clamp(0, 2).toDouble(),
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextIndex = widget.navigationShell.currentIndex;
+    if (nextIndex != _lastObservedBranchIndex) {
+      if (!_isPoppingHistory) {
+        if (_tabHistory.isEmpty ||
+            _tabHistory.last != _lastObservedBranchIndex) {
+          _tabHistory.add(_lastObservedBranchIndex);
+          if (_tabHistory.length > 16) {
+            _tabHistory.removeAt(0);
+          }
+        }
+      }
+      _lastObservedBranchIndex = nextIndex;
+    }
   }
 
   @override
@@ -45,10 +67,62 @@ class _AppShellState extends State<AppShell> {
 
   void _onDestinationSelected(int index) {
     HapticFeedback.selectionClick();
-    widget.navigationShell.goBranch(
-      index,
-      initialLocation: index == widget.navigationShell.currentIndex,
-    );
+    final int current = widget.navigationShell.currentIndex;
+    if (index != current && !_isPoppingHistory) {
+      if (_tabHistory.isEmpty || _tabHistory.last != current) {
+        _tabHistory.add(current);
+        if (_tabHistory.length > 16) {
+          _tabHistory.removeAt(0);
+        }
+      }
+      _lastObservedBranchIndex = index;
+    }
+    widget.navigationShell.goBranch(index, initialLocation: index == current);
+  }
+
+  Future<void> _handleSystemBack() async {
+    // 1. Dismiss an active software keyboard / text editor first.
+    final primaryFocus = FocusManager.instance.primaryFocus;
+    if (primaryFocus != null &&
+        primaryFocus.context?.findAncestorStateOfType<EditableTextState>() !=
+            null) {
+      primaryFocus.unfocus();
+      return;
+    }
+
+    // 2. Pop nested screens, subsection views, or screen-level PopScopes inside
+    // the active branch before stepping across main navigation tabs.
+    final int currentIndex = widget.navigationShell.currentIndex;
+    final branches = widget.navigationShell.route.branches;
+    if (currentIndex >= 0 && currentIndex < branches.length) {
+      final branchNav = branches[currentIndex].navigatorKey.currentState;
+      if (branchNav != null) {
+        final bool handledByBranch = await branchNav.maybePop();
+        if (handledByBranch || !mounted) {
+          return;
+        }
+      }
+    }
+
+    // 3. Return to the previously visited main destination in session history.
+    while (_tabHistory.isNotEmpty) {
+      final int previous = _tabHistory.removeLast();
+      if (previous != currentIndex &&
+          previous >= 0 &&
+          previous < branches.length) {
+        _isPoppingHistory = true;
+        _lastObservedBranchIndex = previous;
+        HapticFeedback.selectionClick();
+        widget.navigationShell.goBranch(previous);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _isPoppingHistory = false;
+        });
+        return;
+      }
+    }
+
+    // 4. At the true application root with empty back history, allow exit.
+    await SystemNavigator.pop();
   }
 
   void _onCapturePressed(BuildContext context) {
@@ -58,26 +132,34 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    return _ShellPagerScope(
-      pageProgress: _pageProgress,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWideScreen = constraints.maxWidth >= 720;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          unawaited(_handleSystemBack());
+        }
+      },
+      child: _ShellPagerScope(
+        pageProgress: _pageProgress,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWideScreen = constraints.maxWidth >= 720;
 
-          if (isWideScreen) {
-            return _WideScreenShell(
+            if (isWideScreen) {
+              return _WideScreenShell(
+                navigationShell: widget.navigationShell,
+                onDestinationSelected: _onDestinationSelected,
+                onCapturePressed: () => _onCapturePressed(context),
+              );
+            }
+
+            return _MobileScreenShell(
               navigationShell: widget.navigationShell,
               onDestinationSelected: _onDestinationSelected,
               onCapturePressed: () => _onCapturePressed(context),
             );
-          }
-
-          return _MobileScreenShell(
-            navigationShell: widget.navigationShell,
-            onDestinationSelected: _onDestinationSelected,
-            onCapturePressed: () => _onCapturePressed(context),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -115,22 +197,14 @@ class _MobileScreenShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentIndex = navigationShell.currentIndex;
 
-    return PopScope(
-      canPop: currentIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && currentIndex != 0) {
-          onDestinationSelected(0);
-        }
-      },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        extendBody: true,
-        body: navigationShell,
-        bottomNavigationBar: _StudioBottomDock(
-          currentIndex: currentIndex,
-          onDestinationSelected: onDestinationSelected,
-          onCapturePressed: onCapturePressed,
-        ),
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      extendBody: true,
+      body: navigationShell,
+      bottomNavigationBar: _StudioBottomDock(
+        currentIndex: currentIndex,
+        onDestinationSelected: onDestinationSelected,
+        onCapturePressed: onCapturePressed,
       ),
     );
   }
@@ -836,6 +910,7 @@ class _SwipeableBranchPagerState extends State<SwipeableBranchPager> {
     return NotificationListener<ScrollNotification>(
       onNotification: _handleNestedScrollNotification,
       child: PageView(
+        key: const Key('app_shell_pager'),
         controller: _pageController,
         physics: _ConditionalBouncingPagePhysics(canSwipe: _canSwipeTabs),
         onPageChanged: (index) {

@@ -164,6 +164,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           String imagePath = '';
           var initialFilter = PhotoFilterPreset.original;
           var isUnsavedCapture = true;
+          double? frameAspectRatio;
           if (extra is String) {
             imagePath = extra;
           } else if (extra is Map<String, Object?>) {
@@ -176,6 +177,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             if (maybeUnsaved is bool) {
               isUnsavedCapture = maybeUnsaved;
             }
+            final maybeAspect = extra['frameAspectRatio'];
+            if (maybeAspect is num && maybeAspect > 0) {
+              frameAspectRatio = maybeAspect.toDouble();
+            }
           }
           return _buildAppleSheetPage(
             state: state,
@@ -183,6 +188,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               capturedImagePath: imagePath,
               initialFilter: initialFilter,
               isUnsavedCapture: isUnsavedCapture,
+              capturedFrameAspectRatio: frameAspectRatio,
             ),
           );
         },

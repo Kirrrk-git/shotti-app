@@ -5,7 +5,7 @@ import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
 /// Ensures presentation code is decoupled from SQLite or Cloud Firestore implementations.
 abstract class RecreationRepository {
   /// Fetches recent recreations sorted newest first.
-  Future<List<RecreationPair>> getRecentRecreations({int limit = 20});
+  Future<List<RecreationPair>> getRecentRecreations({int limit = 200});
 
   /// Fetches a specific recreation pair by its unique ID.
   Future<RecreationPair?> getRecreationById(String id);

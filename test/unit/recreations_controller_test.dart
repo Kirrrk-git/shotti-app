@@ -67,6 +67,7 @@ void main() {
       scale: 1.2,
       normalizedOffset: Offset(0.1, -0.1),
       isFlippedHorizontally: true,
+      displayMode: OverlayDisplayMode.outline,
     );
 
     test('Loads initial empty list from repository', () async {
@@ -83,6 +84,7 @@ void main() {
         capturedPath: '/path/captured.jpg',
         reference: testReference,
         overlayTransform: testTransform,
+        referenceCoverFill: false,
         notes: 'Great framing alignment',
       );
 
@@ -91,6 +93,10 @@ void main() {
       expect(saved.overlayOpacity, 0.6);
       expect(saved.overlayScale, 1.2);
       expect(saved.isFlippedHorizontally, isTrue);
+      expect(saved.overlayDisplayMode, OverlayDisplayMode.outline);
+      expect(saved.referenceCoverFill, isFalse);
+      expect(saved.referenceFraming.coverFill, isFalse);
+      expect(saved.referenceFraming.normalizedOffset, const Offset(0.1, -0.1));
       expect(saved.notes, 'Great framing alignment');
 
       final current = await container.read(

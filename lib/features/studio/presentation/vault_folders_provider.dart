@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shotti_app/features/auth/presentation/account_scope_provider.dart';
 
 const String kDefaultPhotosFolderId = 'default_photos';
 const String kDefaultDiscoverFolderId = 'default_discover';
@@ -81,38 +82,49 @@ class VaultFolder {
   }
 }
 
-/// Persists custom user-named reference folders locally using SharedPreferences.
+/// Persists custom user-named reference folders per account using SharedPreferences.
 class VaultFoldersNotifier extends Notifier<List<VaultFolder>> {
-  static const String _storageKey = 'shotti_vault_folders_v1';
+  static const String _storagePrefix = 'shotti_vault_folders_v2_';
+
+  String _activeScope = kGuestAccountScope;
 
   @override
   List<VaultFolder> build() {
-    unawaited(_hydrate());
+    final scope = ref.watch(activeAccountScopeProvider);
+    _activeScope = scope;
+    unawaited(_hydrate(scope));
     return const <VaultFolder>[];
   }
 
-  Future<void> _hydrate() async {
+  String _keyFor(String scope) => '$_storagePrefix$scope';
+
+  Future<void> _hydrate(String scope) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      final raw = prefs.getString(_keyFor(scope));
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw) as List<dynamic>;
       final loaded = decoded
           .whereType<Map<String, dynamic>>()
           .map(VaultFolder.fromJson)
           .toList(growable: false);
-      if (ref.mounted && loaded.isNotEmpty && state.isEmpty) {
+      if (ref.mounted &&
+          _activeScope == scope &&
+          loaded.isNotEmpty &&
+          state.isEmpty) {
         state = loaded;
       }
     } catch (_) {}
   }
 
   Future<void> _persist(List<VaultFolder> next) async {
+    final scope = _activeScope;
     state = next;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _activeScope != scope) return;
       await prefs.setString(
-        _storageKey,
+        _keyFor(scope),
         jsonEncode(next.map((f) => f.toJson()).toList(growable: false)),
       );
     } catch (_) {}
@@ -216,20 +228,26 @@ final vaultFoldersProvider =
       VaultFoldersNotifier.new,
     );
 
-/// Persists optional pastel colors for default Vault folders (`Photos`, `Discover`, `Links`).
+/// Persists optional pastel colors for default Vault folders per account.
 class DefaultFolderColorsNotifier extends Notifier<Map<String, int>> {
-  static const String _storageKey = 'shotti_default_folder_colors_v1';
+  static const String _storagePrefix = 'shotti_default_folder_colors_v2_';
+
+  String _activeScope = kGuestAccountScope;
 
   @override
   Map<String, int> build() {
-    unawaited(_hydrate());
+    final scope = ref.watch(activeAccountScopeProvider);
+    _activeScope = scope;
+    unawaited(_hydrate(scope));
     return const <String, int>{};
   }
 
-  Future<void> _hydrate() async {
+  String _keyFor(String scope) => '$_storagePrefix$scope';
+
+  Future<void> _hydrate(String scope) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      final raw = prefs.getString(_keyFor(scope));
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final Map<String, int> loaded = <String, int>{};
@@ -238,7 +256,10 @@ class DefaultFolderColorsNotifier extends Notifier<Map<String, int>> {
           loaded[key] = value;
         }
       });
-      if (ref.mounted && loaded.isNotEmpty && state.isEmpty) {
+      if (ref.mounted &&
+          _activeScope == scope &&
+          loaded.isNotEmpty &&
+          state.isEmpty) {
         state = Map.unmodifiable(loaded);
       }
     } catch (_) {}
@@ -246,6 +267,7 @@ class DefaultFolderColorsNotifier extends Notifier<Map<String, int>> {
 
   Future<void> setColor(String folderId, int? colorValue) async {
     if (!isDefaultVaultFolderId(folderId)) return;
+    final scope = _activeScope;
     final next = Map<String, int>.from(state);
     if (colorValue == null) {
       next.remove(folderId);
@@ -255,7 +277,8 @@ class DefaultFolderColorsNotifier extends Notifier<Map<String, int>> {
     state = Map.unmodifiable(next);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storageKey, jsonEncode(next));
+      if (!ref.mounted || _activeScope != scope) return;
+      await prefs.setString(_keyFor(scope), jsonEncode(next));
     } catch (_) {}
   }
 }

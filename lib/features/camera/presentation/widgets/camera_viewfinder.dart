@@ -25,20 +25,24 @@ class CameraViewfinder extends StatelessWidget {
     if (isLoading) {
       return Container(
         color: AppColors.cameraBackground,
+        padding: const EdgeInsets.all(16),
         child: const Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(
-                strokeWidth: 2.5,
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-              ),
-              SizedBox(height: 16),
-              Text(
-                'Starting camera...',
-                style: TextStyle(color: Colors.white70, fontSize: 13),
-              ),
-            ],
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+                SizedBox(height: 16),
+                Text(
+                  'Starting camera...',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -52,44 +56,47 @@ class CameraViewfinder extends StatelessWidget {
         activeController.value.previewSize == null) {
       return Container(
         color: AppColors.cameraBackground,
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(16),
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.videocam_off_outlined,
-                size: 48,
-                color: Colors.white.withValues(alpha: 0.5),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                errorMessage ?? 'Camera preview unavailable.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-              ),
-              if (errorMessage != null &&
-                  errorMessage!.toLowerCase().contains('permission')) ...[
-                const SizedBox(height: 8),
-                const Text(
-                  'If blocked earlier, allow Camera access for Shotti in your device Settings.',
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.videocam_off_outlined,
+                  size: 48,
+                  color: Colors.white.withValues(alpha: 0.5),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  errorMessage ?? 'Camera preview unavailable.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12.5,
-                    height: 1.35,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                if (errorMessage != null &&
+                    errorMessage!.toLowerCase().contains('permission')) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'If blocked earlier, allow Camera access for Shotti in your device Settings.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12.5,
+                      height: 1.35,
+                    ),
                   ),
-                ),
+                ],
+                if (onRetry != null) ...[
+                  const SizedBox(height: 20),
+                  AppButton(
+                    label: 'Retry camera',
+                    variant: AppButtonVariant.secondary,
+                    onPressed: onRetry,
+                  ),
+                ],
               ],
-              if (onRetry != null) ...[
-                const SizedBox(height: 20),
-                AppButton(
-                  label: 'Retry camera',
-                  variant: AppButtonVariant.secondary,
-                  onPressed: onRetry,
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       );

@@ -679,12 +679,16 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
                 color: Color(0xFFD97706),
               ),
               SizedBox(width: 6),
-              Text(
-                'Bookmarked looks · Synced in Vault',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+              Expanded(
+                child: Text(
+                  'Bookmarked looks · Synced in Vault',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -768,35 +772,48 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
         ),
     ];
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: StudioBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: StudioContentFrame(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _DiscoverStickyHeader(
-                  scrollBlend: _headerScrollBlend,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: AppTheme.space8),
-                    child: headerContent,
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    controller: _scrollController,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.only(
-                      top: AppTheme.space4,
-                      bottom: AppTheme.floatingNavBottomClearance,
+    return PopScope(
+      canPop: !_showSavedOnly && _searchQuery.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        HapticFeedback.selectionClick();
+        if (_searchQuery.isNotEmpty) {
+          _searchController.clear();
+          setState(() => _searchQuery = '');
+        } else if (_showSavedOnly) {
+          setState(() => _showSavedOnly = false);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: StudioBackdrop(
+          child: SafeArea(
+            bottom: false,
+            child: StudioContentFrame(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _DiscoverStickyHeader(
+                    scrollBlend: _headerScrollBlend,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: AppTheme.space8),
+                      child: headerContent,
                     ),
-                    children: scrollChildren,
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: ListView(
+                      controller: _scrollController,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.only(
+                        top: AppTheme.space4,
+                        bottom: AppTheme.floatingNavBottomClearance,
+                      ),
+                      children: scrollChildren,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -8,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
@@ -20,6 +22,7 @@ import 'package:shotti_app/core/widgets/shotti_dialog.dart';
 import 'package:shotti_app/core/widgets/shotti_toast.dart';
 import 'package:shotti_app/core/widgets/studio_backdrop.dart';
 import 'package:shotti_app/core/widgets/studio_page_header.dart';
+import 'package:shotti_app/features/auth/presentation/account_scope_provider.dart';
 import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
 import 'package:shotti_app/features/auth/presentation/widgets/auth_modal_sheet.dart';
 import 'package:shotti_app/features/camera/domain/sample_reference_item.dart';
@@ -49,6 +52,9 @@ class TogetherScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<TogetherScreen> createState() => _TogetherScreenState();
 }
+
+const bool _kEnableUserChallengeCreation = false;
+const bool _kEnableLiveChallenges = false;
 
 enum _TogetherSegment {
   friends('Friends'),
@@ -204,6 +210,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   }
 
   void _onCreateChallengePressed(String? currentUserId) {
+    if (!_kEnableUserChallengeCreation) return;
     HapticFeedback.selectionClick();
     _CreateChallengeSheet.show(context, currentUserId: currentUserId);
   }
@@ -214,7 +221,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       AuthModalSheet.show(context, showReplayOnboarding: false);
       return;
     }
-    _showAddFriendDialog(context, ref, currentUserId);
+    _showAddFriendsSheet(context, ref, currentUserId);
   }
 
   @override
@@ -347,42 +354,45 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
                             ),
                           ),
                         )
-                      : Semantics(
-                          button: true,
-                          label: 'New challenge',
-                          child: Tooltip(
-                            message: 'New challenge',
-                            child: SpringPressable(
-                              key: const Key(
-                                'together_create_challenge_button',
-                              ),
-                              pressedScale: 0.92,
-                              onTap: () =>
-                                  _onCreateChallengePressed(effectiveUserId),
-                              child: Container(
-                                width: 44,
-                                height: 44,
-                                decoration: const BoxDecoration(
-                                  color: Colors.white,
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Color(0x142E131B),
-                                      blurRadius: 12,
-                                      offset: Offset(0, 4),
+                      : (_kEnableUserChallengeCreation
+                            ? Semantics(
+                                button: true,
+                                label: 'New challenge',
+                                child: Tooltip(
+                                  message: 'New challenge',
+                                  child: SpringPressable(
+                                    key: const Key(
+                                      'together_create_challenge_button',
                                     ),
-                                  ],
+                                    pressedScale: 0.92,
+                                    onTap: () => _onCreateChallengePressed(
+                                      effectiveUserId,
+                                    ),
+                                    child: Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: const BoxDecoration(
+                                        color: Colors.white,
+                                        shape: BoxShape.circle,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Color(0x142E131B),
+                                            blurRadius: 12,
+                                            offset: Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: const Icon(
+                                        Icons.add_rounded,
+                                        size: 25,
+                                        color: AppColors.obsidian,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                alignment: Alignment.center,
-                                child: const Icon(
-                                  Icons.add_rounded,
-                                  size: 25,
-                                  color: AppColors.obsidian,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                              )
+                            : null),
                 ),
 
                 // Liquid gliding segment switcher: Friends | Challenges
@@ -440,10 +450,12 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
   }
 
   Widget _buildChallengesBody(BuildContext context, String? effectiveUserId) {
-    final liveChallengesAsync = effectiveUserId != null
+    final liveChallengesAsync =
+        (_kEnableLiveChallenges && effectiveUserId != null)
         ? ref.watch(activeChallengesStreamProvider)
         : const AsyncValue<List<RecreationChallenge>>.data([]);
-    final liveChallenges = liveChallengesAsync.value ?? const [];
+    final List<RecreationChallenge> liveChallenges =
+        liveChallengesAsync.value ?? const <RecreationChallenge>[];
     final curatedPrompts = DemoShowcaseCatalog.demoChallenges;
     final savedPairs =
         ref.watch(recreationsControllerProvider).value ??
@@ -462,42 +474,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
     return CustomScrollView(
       slivers: [
-        if (liveChallengesAsync.isLoading && !liveChallengesAsync.hasValue)
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
-              child: LinearProgressIndicator(
-                minHeight: 2.5,
-                color: AppColors.obsidian,
-                backgroundColor: Color(0xFFE9EAEE),
-              ),
-            ),
-          )
-        else if (liveChallengesAsync.hasError && !liveChallengesAsync.hasValue)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Could not load live challenges right now.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        ref.invalidate(activeChallengesStreamProvider),
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (liveChallenges.isNotEmpty)
+        if (_kEnableLiveChallenges && liveChallenges.isNotEmpty)
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16),
             sliver: SliverList.builder(
@@ -3343,7 +3320,7 @@ class _PeopleCircleView extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'YOUR USER ID',
+                      'FRIEND CODE · USER ID',
                       style: AppTypography.monoTelemetry(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
@@ -3353,7 +3330,9 @@ class _PeopleCircleView extends ConsumerWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      currentUserId ?? 'Sign in to get your shareable User ID',
+                      currentUserId != null
+                          ? '${_demoFriendCodeFor(currentUserId!)} · ${currentUserId!}'
+                          : 'Sign in to get your shareable Friend Code & QR',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: currentUserId != null
@@ -3372,14 +3351,13 @@ class _PeopleCircleView extends ConsumerWidget {
               ),
               if (currentUserId != null)
                 IconButton(
-                  tooltip: 'Copy your User ID',
+                  tooltip: 'Copy Friend Code',
                   onPressed: () {
-                    final uid = currentUserId;
-                    if (uid == null) return;
-                    Clipboard.setData(ClipboardData(text: uid));
+                    final code = _demoFriendCodeFor(currentUserId!);
+                    Clipboard.setData(ClipboardData(text: code));
                     ShottiToast.show(
                       context,
-                      message: 'User ID copied to clipboard',
+                      message: 'Copied Friend Code $code',
                       type: ShottiToastType.success,
                     );
                   },
@@ -3394,7 +3372,7 @@ class _PeopleCircleView extends ConsumerWidget {
         ),
         const SizedBox(height: AppTheme.space24),
         const Text(
-          'Invite by User ID',
+          'Connect with Friends',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
@@ -3404,7 +3382,7 @@ class _PeopleCircleView extends ConsumerWidget {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Send a private request to trade recreation pairs.',
+          'Find creators by @username, scan a QR card, share an invite link, or enter a friend code.',
           style: TextStyle(
             fontSize: 13.5,
             color: AppColors.textSecondary,
@@ -3413,9 +3391,10 @@ class _PeopleCircleView extends ConsumerWidget {
         ),
         const SizedBox(height: AppTheme.space16),
         AppButton(
+          key: const Key('together_add_friends_button'),
           label: currentUserId == null
-              ? 'Sign in to invite friends'
-              : 'Add friend by ID',
+              ? 'Sign in to add friends'
+              : 'Add Friends',
           icon: currentUserId == null
               ? Icons.login_rounded
               : Icons.person_add_alt_1_rounded,
@@ -3508,109 +3487,846 @@ class _PeopleCircleView extends ConsumerWidget {
   }
 }
 
-void _showAddFriendDialog(
+class _DemoDirectoryEntry {
+  const _DemoDirectoryEntry({
+    required this.friend,
+    required this.specialty,
+    required this.friendCode,
+  });
+
+  final _DemoCircleFriend friend;
+  final String specialty;
+  final String friendCode;
+}
+
+const List<_DemoDirectoryEntry> _demoDirectoryProfiles = [
+  _DemoDirectoryEntry(
+    friend: _DemoCircleFriend(
+      id: 'demo_lena',
+      name: 'Lena Navarro',
+      handle: '@lena.gold',
+      avatarAsset: 'assets/demo_gallery/demo_botanical_shadow.jpg',
+      activityLabel: 'Golden hour portraits',
+    ),
+    specialty: 'Golden hour & window light',
+    friendCode: 'SH-LENA',
+  ),
+  _DemoDirectoryEntry(
+    friend: _DemoCircleFriend(
+      id: 'demo_mateo',
+      name: 'Mateo Lim',
+      handle: '@mateo.films',
+      avatarAsset: 'assets/demo_gallery/demo_neon_street.jpg',
+      activityLabel: 'Night street studies',
+    ),
+    specialty: 'Neon symmetry & architecture',
+    friendCode: 'SH-MATEO',
+  ),
+  _DemoDirectoryEntry(
+    friend: _DemoCircleFriend(
+      id: 'demo_sora',
+      name: 'Sora Takahashi',
+      handle: '@sora.frames',
+      avatarAsset: 'assets/demo_gallery/demo_pastel_clouds.jpg',
+      activityLabel: 'Pastel minimalism',
+    ),
+    specialty: 'Sky palettes & still life',
+    friendCode: 'SH-SORA',
+  ),
+  _DemoDirectoryEntry(
+    friend: _DemoCircleFriend(
+      id: 'demo_noah',
+      name: 'Noah Velasco',
+      handle: '@noah.aperture',
+      avatarAsset: 'assets/demo_gallery/demo_headphones_portrait.jpg',
+      activityLabel: 'Editorial portraits',
+    ),
+    specialty: 'Candid poses & framing',
+    friendCode: 'SH-NOAH',
+  ),
+  _DemoDirectoryEntry(
+    friend: _DemoCircleFriend(
+      id: 'demo_chloe',
+      name: 'Chloe Bautista',
+      handle: '@chloe.analog',
+      avatarAsset: 'assets/demo_gallery/demo_floral_portrait.jpg',
+      activityLabel: 'Warm garden light',
+    ),
+    specialty: 'Outdoor botanicals',
+    friendCode: 'SH-CHLOE',
+  ),
+];
+
+String _demoFriendCodeFor(String uid) {
+  final cleaned = uid.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+  if (cleaned.length >= 6) {
+    return 'SH-${cleaned.substring(0, 6)}';
+  }
+  return 'SH-${cleaned.padRight(6, '7')}';
+}
+
+enum _AddFriendMethod {
+  username('@Username'),
+  qr('QR'),
+  link('Link'),
+  code('Code');
+
+  const _AddFriendMethod(this.label);
+  final String label;
+}
+
+void _showAddFriendsSheet(
   BuildContext context,
   WidgetRef ref,
   String currentUserId,
 ) {
-  showShottiDialog<void>(
+  showModalBottomSheet<void>(
     context: context,
-    builder: (_) => _AddFriendDialog(ref: ref, currentUserId: currentUserId),
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _AddFriendsSheet(currentUserId: currentUserId),
   );
 }
 
-class _AddFriendDialog extends StatefulWidget {
-  const _AddFriendDialog({required this.ref, required this.currentUserId});
+class _AddFriendsSheet extends ConsumerStatefulWidget {
+  const _AddFriendsSheet({required this.currentUserId});
 
-  final WidgetRef ref;
   final String currentUserId;
 
   @override
-  State<_AddFriendDialog> createState() => _AddFriendDialogState();
+  ConsumerState<_AddFriendsSheet> createState() => _AddFriendsSheetState();
 }
 
-class _AddFriendDialogState extends State<_AddFriendDialog> {
-  final TextEditingController _controller = TextEditingController();
+class _AddFriendsSheetState extends ConsumerState<_AddFriendsSheet> {
+  _AddFriendMethod _method = _AddFriendMethod.username;
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _codeController = TextEditingController();
+  String _searchQuery = '';
+  bool _isScanningPreview = false;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _searchController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    final targetId = _controller.text.trim();
-    if (targetId.isEmpty) return;
-    final parentCtx = Navigator.of(context).context;
-    Navigator.of(context).pop();
-    final currentUser = widget.ref.read(authNotifierProvider).value;
+  void _addDirectoryFriend(_DemoDirectoryEntry entry) {
+    HapticFeedback.selectionClick();
+    ref.read(_demoCircleProvider.notifier).addDemoFriend(entry.friend);
+    ShottiToast.show(
+      context,
+      message: 'Added ${entry.friend.handle} to Your Circle',
+      type: ShottiToastType.success,
+    );
+  }
+
+  Future<void> _submitCodeOrUserId([String? explicitInput]) async {
+    final input = (explicitInput ?? _codeController.text).trim();
+    if (input.isEmpty) return;
+
+    final upper = input.toUpperCase();
+    for (final entry in _demoDirectoryProfiles) {
+      if (entry.friendCode.toUpperCase() == upper ||
+          entry.friend.handle.toUpperCase() == upper) {
+        _addDirectoryFriend(entry);
+        _codeController.clear();
+        return;
+      }
+    }
+
+    // Raw Firebase User ID fallback preserved for existing direct ID requests
+    final currentUser = ref.read(authNotifierProvider).value;
     try {
-      await widget.ref
+      await ref
           .read(friendshipControllerProvider.notifier)
           .sendRequest(
             senderId: widget.currentUserId,
             senderDisplayName: currentUser?.effectiveName ?? 'Photographer',
-            receiverId: targetId,
-            receiverDisplayName: 'Photographer $targetId',
+            receiverId: input,
+            receiverDisplayName: 'Photographer $input',
           );
-      if (parentCtx.mounted) {
-        ShottiToast.show(
-          parentCtx,
-          message: 'Friend request sent',
-          type: ShottiToastType.success,
-        );
-      }
+      if (!mounted) return;
+      _codeController.clear();
+      ShottiToast.show(
+        context,
+        message: 'Friend request sent',
+        type: ShottiToastType.success,
+      );
     } catch (_) {
-      if (parentCtx.mounted) {
-        ShottiToast.show(
-          parentCtx,
-          message: 'Could not send request. Check the User ID.',
-          type: ShottiToastType.error,
-        );
-      }
+      if (!mounted) return;
+      ShottiToast.show(
+        context,
+        message: 'Friend code not recognized. Try a SH- code or User ID.',
+        type: ShottiToastType.error,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ShottiDialogCard(
-      title: 'Add Friend',
-      subtitle: "Enter your friend's User ID to trade recreation pairs.",
-      content: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF4F4F6),
-          borderRadius: BorderRadius.circular(16),
+    final demoState = ref.watch(_demoCircleProvider);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final myCode = _demoFriendCodeFor(widget.currentUserId);
+    final myUser = ref.watch(authNotifierProvider).value;
+    final handleSlug = (myUser?.effectiveName ?? 'shotti.user')
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '.')
+        .replaceAll(RegExp(r'^\.+|\.+$'), '');
+    final inviteUrl =
+        'https://shotti.app/invite/${handleSlug.isEmpty ? 'creator' : handleSlug}?code=$myCode';
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        constraints: BoxConstraints(maxHeight: screenH * 0.82),
+        decoration: const BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        child: TextField(
-          controller: _controller,
-          autofocus: true,
-          textInputAction: TextInputAction.send,
-          onSubmitted: (_) => _submit(),
-          style: const TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
-          decoration: const InputDecoration(
-            hintText: 'Paste friend User ID',
-            filled: false,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            prefixIcon: Icon(
-              Icons.person_outline_rounded,
-              color: AppColors.textSecondary,
-              size: 20,
-            ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 12, bottom: 8),
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.divider,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 12, 10),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Add Friends',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: LiquidRubberSwitcher<_AddFriendMethod>(
+                  selectedValue: _method,
+                  height: 44,
+                  onChanged: (next) => setState(() {
+                    _method = next;
+                    _isScanningPreview = false;
+                  }),
+                  items: [
+                    for (final m in _AddFriendMethod.values)
+                      LiquidSegmentItem(
+                        key: Key('add_friend_tab_${m.name}'),
+                        value: m,
+                        label: m.label,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                  child: switch (_method) {
+                    _AddFriendMethod.username => _buildUsernameTab(demoState),
+                    _AddFriendMethod.qr => _buildQrTab(demoState, myCode),
+                    _AddFriendMethod.link => _buildInviteLinkTab(inviteUrl),
+                    _AddFriendMethod.code => _buildFriendCodeTab(myCode),
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
-      cancelLabel: 'Cancel',
-      confirmLabel: 'Send Request',
-      onConfirm: _submit,
     );
   }
+
+  Widget _buildUsernameTab(_DemoCircleState demoState) {
+    final q = _searchQuery.trim().toLowerCase();
+    final filtered = _demoDirectoryProfiles.where((entry) {
+      if (q.isEmpty) return true;
+      return entry.friend.handle.toLowerCase().contains(q) ||
+          entry.friend.name.toLowerCase().contains(q) ||
+          entry.specialty.toLowerCase().contains(q);
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.studioBorder),
+          ),
+          child: TextField(
+            key: const Key('add_friends_username_search'),
+            controller: _searchController,
+            onChanged: (v) => setState(() => _searchQuery = v),
+            decoration: InputDecoration(
+              hintText: 'Search @username or name...',
+              hintStyle: const TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 13.5,
+              ),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              prefixIcon: const Icon(
+                Icons.alternate_email_rounded,
+                size: 19,
+                color: AppColors.textSecondary,
+              ),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: AppColors.textSecondary,
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (filtered.isEmpty)
+          const AppEmptyState(
+            icon: Icons.person_search_rounded,
+            title: 'No matching creators',
+            description:
+                'Try searching for @lena, @mateo, @sora, @noah, or @chloe.',
+            padding: EdgeInsets.symmetric(vertical: 20),
+          )
+        else
+          for (final entry in filtered) ...[
+            Builder(
+              builder: (context) {
+                final isAdded = demoState.friends.any(
+                  (f) => f.id == entry.friend.id,
+                );
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppColors.divider),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundImage: AssetImage(entry.friend.avatarAsset),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entry.friend.name,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              '${entry.friend.handle} · ${entry.specialty}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SpringPressable(
+                        key: Key('add_friend_dir_${entry.friend.id}'),
+                        pressedScale: 0.94,
+                        onTap: isAdded
+                            ? null
+                            : () => _addDirectoryFriend(entry),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 36),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isAdded
+                                ? AppColors.successTint
+                                : AppColors.obsidian,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            isAdded ? 'Added' : 'Add',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isAdded ? AppColors.success : Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildQrTab(_DemoCircleState demoState, String myCode) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.studioBorder),
+          ),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.studioPaper,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: SizedBox(
+                  width: 148,
+                  height: 148,
+                  child: CustomPaint(
+                    painter: _DemoQrPainter(seedText: widget.currentUserId),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                myCode,
+                style: AppTypography.monoTelemetry(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Have a friend scan this Shotti QR card to connect instantly.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        AppButton(
+          key: const Key('add_friends_scan_qr_button'),
+          label: _isScanningPreview ? 'Hide Demo QR Scanner' : 'Scan Friend QR',
+          icon: Icons.qr_code_scanner_rounded,
+          variant: AppButtonVariant.secondary,
+          isFullWidth: true,
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            setState(() => _isScanningPreview = !_isScanningPreview);
+          },
+        ),
+        if (_isScanningPreview) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.darkroomSheet,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Demo Scanner Preview — tap a detected creator card to connect',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final entry in _demoDirectoryProfiles.take(2))
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundImage: AssetImage(entry.friend.avatarAsset),
+                    ),
+                    title: Text(
+                      entry.friend.handle,
+                      style: const TextStyle(
+                        color: AppColors.darkroomPorcelain,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    subtitle: Text(
+                      entry.friend.name,
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12,
+                      ),
+                    ),
+                    trailing: TextButton(
+                      onPressed:
+                          demoState.friends.any((f) => f.id == entry.friend.id)
+                          ? null
+                          : () {
+                              _addDirectoryFriend(entry);
+                              setState(() => _isScanningPreview = false);
+                            },
+                      child: Text(
+                        demoState.friends.any((f) => f.id == entry.friend.id)
+                            ? 'Added'
+                            : 'Connect',
+                        style: const TextStyle(color: AppColors.darkroomGold),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildInviteLinkTab(String inviteUrl) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.studioBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Personal Invitation Link',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Share this link in any chat so friends can join your private recreation circle.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF4F4F6),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  inviteUrl,
+                  style: AppTypography.monoTelemetry(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      key: const Key('add_friends_copy_link_button'),
+                      label: 'Copy Link',
+                      icon: Icons.copy_rounded,
+                      variant: AppButtonVariant.secondary,
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        Clipboard.setData(ClipboardData(text: inviteUrl));
+                        ShottiToast.show(
+                          context,
+                          message: 'Invitation link copied',
+                          type: ShottiToastType.success,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppButton(
+                      key: const Key('add_friends_share_link_button'),
+                      label: 'Share Invite',
+                      icon: Icons.ios_share_rounded,
+                      variant: AppButtonVariant.primary,
+                      onPressed: () async {
+                        HapticFeedback.selectionClick();
+                        try {
+                          await SharePlus.instance.share(
+                            ShareParams(
+                              text:
+                                  'Recreate photos with me on Shotti: $inviteUrl',
+                            ),
+                          );
+                        } catch (_) {
+                          if (!mounted) return;
+                          Clipboard.setData(ClipboardData(text: inviteUrl));
+                          ShottiToast.show(
+                            context,
+                            message: 'Invitation link copied to share',
+                            type: ShottiToastType.info,
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFriendCodeTab(String myCode) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.studioBorder),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'YOUR FRIEND CODE',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      myCode,
+                      style: AppTypography.monoTelemetry(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppButton(
+                label: 'Copy',
+                variant: AppButtonVariant.secondary,
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  Clipboard.setData(ClipboardData(text: myCode));
+                  ShottiToast.show(
+                    context,
+                    message: 'Copied $myCode',
+                    type: ShottiToastType.success,
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.studioBorder),
+          ),
+          child: TextField(
+            key: const Key('add_friends_code_input'),
+            controller: _codeController,
+            textInputAction: TextInputAction.send,
+            onSubmitted: _submitCodeOrUserId,
+            decoration: const InputDecoration(
+              hintText: 'Enter friend code (e.g. SH-LENA) or User ID',
+              hintStyle: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              prefixIcon: Icon(
+                Icons.tag_rounded,
+                size: 19,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final entry in _demoDirectoryProfiles.take(3))
+              ActionChip(
+                backgroundColor: AppColors.surfaceSoft,
+                side: const BorderSide(color: AppColors.studioBorder),
+                label: Text(
+                  entry.friendCode,
+                  style: AppTypography.monoTelemetry(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                onPressed: () {
+                  _codeController.text = entry.friendCode;
+                  unawaited(_submitCodeOrUserId(entry.friendCode));
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        AppButton(
+          key: const Key('add_friends_code_submit_button'),
+          label: 'Connect with Code',
+          variant: AppButtonVariant.primary,
+          isFullWidth: true,
+          onPressed: _submitCodeOrUserId,
+        ),
+      ],
+    );
+  }
+}
+
+class _DemoQrPainter extends CustomPainter {
+  const _DemoQrPainter({required this.seedText});
+
+  final String seedText;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const int grid = 15;
+    final double cell = size.width / grid;
+    final Paint darkPaint = Paint()..color = AppColors.obsidian;
+    final Paint accentPaint = Paint()..color = AppColors.primary;
+
+    bool inFinder(int r, int c) {
+      return (r < 5 && c < 5) ||
+          (r < 5 && c >= grid - 5) ||
+          (r >= grid - 5 && c < 5);
+    }
+
+    int hash = 2166136261;
+    for (final unit in seedText.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 16777619) & 0x7fffffff;
+    }
+
+    for (int r = 0; r < grid; r++) {
+      for (int c = 0; c < grid; c++) {
+        if (inFinder(r, c)) {
+          final int lr = r >= grid - 5 ? r - (grid - 5) : r;
+          final int lc = c >= grid - 5 ? c - (grid - 5) : c;
+          final bool outer = lr == 0 || lr == 4 || lc == 0 || lc == 4;
+          final bool center = lr == 2 && lc == 2;
+          if (outer || center) {
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromLTWH(
+                  c * cell + 0.5,
+                  r * cell + 0.5,
+                  cell - 1,
+                  cell - 1,
+                ),
+                const Radius.circular(2),
+              ),
+              center ? accentPaint : darkPaint,
+            );
+          }
+          continue;
+        }
+        final int v = ((hash ^ (r * 31 + c * 17)) * 2654435761) & 0xFFFF;
+        if (v % 11 < 5) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(c * cell + 1, r * cell + 1, cell - 2, cell - 2),
+              const Radius.circular(2.5),
+            ),
+            darkPaint,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DemoQrPainter oldDelegate) =>
+      oldDelegate.seedText != seedText;
 }
 
 class _PendingRequestTile extends ConsumerWidget {
@@ -4366,6 +5082,24 @@ class _DemoCircleFriend {
   final String handle;
   final String avatarAsset;
   final String activityLabel;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'handle': handle,
+    'avatarAsset': avatarAsset,
+    'activityLabel': activityLabel,
+  };
+
+  factory _DemoCircleFriend.fromJson(Map<String, dynamic> json) {
+    return _DemoCircleFriend(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      handle: json['handle'] as String? ?? '',
+      avatarAsset: json['avatarAsset'] as String? ?? '',
+      activityLabel: json['activityLabel'] as String? ?? '',
+    );
+  }
 }
 
 class _DemoCircleComment {
@@ -4378,6 +5112,20 @@ class _DemoCircleComment {
   final String authorName;
   final String text;
   final String timeLabel;
+
+  Map<String, dynamic> toJson() => {
+    'authorName': authorName,
+    'text': text,
+    'timeLabel': timeLabel,
+  };
+
+  factory _DemoCircleComment.fromJson(Map<String, dynamic> json) {
+    return _DemoCircleComment(
+      authorName: json['authorName'] as String? ?? '',
+      text: json['text'] as String? ?? '',
+      timeLabel: json['timeLabel'] as String? ?? '',
+    );
+  }
 }
 
 class _DemoCirclePost {
@@ -4426,6 +5174,40 @@ class _DemoCirclePost {
       comments: comments ?? this.comments,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'friendName': friendName,
+    'friendAvatarAsset': friendAvatarAsset,
+    'timeLabel': timeLabel,
+    'referenceAsset': referenceAsset,
+    'recreationAsset': recreationAsset,
+    'caption': caption,
+    'likeCount': likeCount,
+    'isLiked': isLiked,
+    'comments': [for (final c in comments) c.toJson()],
+  };
+
+  factory _DemoCirclePost.fromJson(Map<String, dynamic> json) {
+    final rawComments = json['comments'] as List<dynamic>? ?? const [];
+    return _DemoCirclePost(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      friendName: json['friendName'] as String? ?? '',
+      friendAvatarAsset: json['friendAvatarAsset'] as String? ?? '',
+      timeLabel: json['timeLabel'] as String? ?? '',
+      referenceAsset: json['referenceAsset'] as String? ?? '',
+      recreationAsset: json['recreationAsset'] as String? ?? '',
+      caption: json['caption'] as String? ?? '',
+      likeCount: json['likeCount'] as int? ?? 0,
+      isLiked: json['isLiked'] as bool? ?? false,
+      comments: [
+        for (final item in rawComments)
+          if (item is Map<String, dynamic>) _DemoCircleComment.fromJson(item),
+      ],
+    );
+  }
 }
 
 class _DemoCircleState {
@@ -4450,11 +5232,51 @@ class _DemoCircleState {
       posts: posts ?? this.posts,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'friends': [for (final f in friends) f.toJson()],
+    'pendingRequests': [for (final r in pendingRequests) r.toJson()],
+    'posts': [for (final p in posts) p.toJson()],
+  };
+
+  factory _DemoCircleState.fromJson(Map<String, dynamic> json) {
+    final rawFriends = json['friends'] as List<dynamic>? ?? const [];
+    final rawPending = json['pendingRequests'] as List<dynamic>? ?? const [];
+    final rawPosts = json['posts'] as List<dynamic>? ?? const [];
+    return _DemoCircleState(
+      friends: [
+        for (final f in rawFriends)
+          if (f is Map<String, dynamic>) _DemoCircleFriend.fromJson(f),
+      ],
+      pendingRequests: [
+        for (final r in rawPending)
+          if (r is Map<String, dynamic>) _DemoCircleFriend.fromJson(r),
+      ],
+      posts: [
+        for (final p in rawPosts)
+          if (p is Map<String, dynamic>) _DemoCirclePost.fromJson(p),
+      ],
+    );
+  }
 }
 
 class _DemoCircleNotifier extends Notifier<_DemoCircleState> {
+  static const String _prefsKeyPrefix = 'shotti_demo_circle_v1_';
+  String _activeScope = kGuestAccountScope;
+  bool _isMutated = false;
+
+  String _prefsKeyFor(String scope) => '$_prefsKeyPrefix$scope';
+
   @override
   _DemoCircleState build() {
+    final scope = ref.watch(activeAccountScopeProvider);
+    _activeScope = scope;
+    _isMutated = false;
+    unawaited(_hydrate(scope));
+    return _defaultState();
+  }
+
+  _DemoCircleState _defaultState() {
     final pairs = OnboardingShowcaseData.pairs;
     return _DemoCircleState(
       friends: const [
@@ -4556,43 +5378,97 @@ class _DemoCircleNotifier extends Notifier<_DemoCircleState> {
     );
   }
 
+  Future<void> _hydrate(String scope) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_activeScope != scope || _isMutated) return;
+      final raw = prefs.getString(_prefsKeyFor(scope));
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return;
+      final restored = _DemoCircleState.fromJson(decoded);
+      if (_activeScope == scope && !_isMutated) {
+        state = restored;
+      }
+    } catch (_) {
+      // Fall back safely to default catalog if local prefs fail.
+    }
+  }
+
+  void _persist(String scope, _DemoCircleState next) {
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (_activeScope != scope) return;
+        await prefs.setString(_prefsKeyFor(scope), jsonEncode(next.toJson()));
+      } catch (_) {}
+    }());
+  }
+
+  void _commit(_DemoCircleState next) {
+    _isMutated = true;
+    state = next;
+    _persist(_activeScope, next);
+  }
+
+  bool isConnectedOrPending(String friendId) {
+    return state.friends.any((f) => f.id == friendId) ||
+        state.pendingRequests.any((r) => r.id == friendId);
+  }
+
+  void addDemoFriend(_DemoCircleFriend friend) {
+    if (state.friends.any((f) => f.id == friend.id)) return;
+    _commit(
+      state.copyWith(
+        pendingRequests: state.pendingRequests
+            .where((r) => r.id != friend.id)
+            .toList(),
+        friends: [friend, ...state.friends],
+      ),
+    );
+  }
+
   void toggleLike(String postId) {
-    state = state.copyWith(
-      posts: [
-        for (final post in state.posts)
-          if (post.id == postId)
-            post.copyWith(
-              isLiked: !post.isLiked,
-              likeCount: post.isLiked
-                  ? (post.likeCount - 1).clamp(0, 999999)
-                  : post.likeCount + 1,
-            )
-          else
-            post,
-      ],
+    _commit(
+      state.copyWith(
+        posts: [
+          for (final post in state.posts)
+            if (post.id == postId)
+              post.copyWith(
+                isLiked: !post.isLiked,
+                likeCount: post.isLiked
+                    ? (post.likeCount - 1).clamp(0, 999999)
+                    : post.likeCount + 1,
+              )
+            else
+              post,
+        ],
+      ),
     );
   }
 
   void addComment(String postId, String authorName, String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    state = state.copyWith(
-      posts: [
-        for (final post in state.posts)
-          if (post.id == postId)
-            post.copyWith(
-              comments: [
-                ...post.comments,
-                _DemoCircleComment(
-                  authorName: authorName,
-                  text: trimmed,
-                  timeLabel: 'Just now',
-                ),
-              ],
-            )
-          else
-            post,
-      ],
+    _commit(
+      state.copyWith(
+        posts: [
+          for (final post in state.posts)
+            if (post.id == postId)
+              post.copyWith(
+                comments: [
+                  ...post.comments,
+                  _DemoCircleComment(
+                    authorName: authorName,
+                    text: trimmed,
+                    timeLabel: 'Just now',
+                  ),
+                ],
+              )
+            else
+              post,
+        ],
+      ),
     );
   }
 
@@ -4600,19 +5476,23 @@ class _DemoCircleNotifier extends Notifier<_DemoCircleState> {
     final idx = state.pendingRequests.indexWhere((r) => r.id == requestId);
     if (idx == -1) return;
     final accepted = state.pendingRequests[idx];
-    state = state.copyWith(
-      pendingRequests: state.pendingRequests
-          .where((r) => r.id != requestId)
-          .toList(),
-      friends: [accepted, ...state.friends],
+    _commit(
+      state.copyWith(
+        pendingRequests: state.pendingRequests
+            .where((r) => r.id != requestId)
+            .toList(),
+        friends: [accepted, ...state.friends],
+      ),
     );
   }
 
   void declineRequest(String requestId) {
-    state = state.copyWith(
-      pendingRequests: state.pendingRequests
-          .where((r) => r.id != requestId)
-          .toList(),
+    _commit(
+      state.copyWith(
+        pendingRequests: state.pendingRequests
+            .where((r) => r.id != requestId)
+            .toList(),
+      ),
     );
   }
 }

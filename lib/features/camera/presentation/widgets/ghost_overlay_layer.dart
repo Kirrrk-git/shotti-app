@@ -8,6 +8,7 @@ import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/features/camera/data/image_contour_service.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
+import 'package:shotti_app/features/camera/domain/reference_framing.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
 import 'package:shotti_app/features/pose_guidance/domain/pose_comparison_result.dart';
@@ -189,43 +190,27 @@ class _GhostOverlayLayerState extends State<GhostOverlayLayer> {
             constraints.maxHeight,
           );
 
-          final refAspect = reference.aspectRatio > 0
-              ? reference.aspectRatio
-              : 1.0;
-          final viewAspect = containerSize.width > 0 && containerSize.height > 0
-              ? containerSize.width / containerSize.height
-              : refAspect;
-          final double fitWidth;
-          final double fitHeight;
-          if (widget.coverFill) {
-            if (viewAspect > refAspect) {
-              fitWidth = containerSize.width;
-              fitHeight = fitWidth / refAspect;
-            } else {
-              fitHeight = containerSize.height;
-              fitWidth = fitHeight * refAspect;
-            }
-          } else {
-            if (viewAspect > refAspect) {
-              fitHeight = containerSize.height;
-              fitWidth = fitHeight * refAspect;
-            } else {
-              fitWidth = containerSize.width;
-              fitHeight = fitWidth / refAspect;
-            }
-          }
-
-          final pixelOffset = Offset(
-            transform.normalizedOffset.dx * (containerSize.width / 2),
-            transform.normalizedOffset.dy * (containerSize.height / 2),
+          final placement = resolveReferenceFramePlacement(
+            frameSize: containerSize,
+            referenceAspectRatio: reference.aspectRatio,
+            spec: ReferenceFramingSpec.fromOverlay(
+              transform,
+              coverFill: widget.coverFill,
+            ),
           );
+          final fitWidth = placement.fitRect.width;
+          final fitHeight = placement.fitRect.height;
+          final pixelOffset = placement.pixelOffset;
 
           final Widget overlayVisual = switch (transform.displayMode) {
             OverlayDisplayMode.ghost => Opacity(
               opacity: transform.opacity.clamp(0.05, 1.0),
               child: _buildReferenceVisual(reference),
             ),
-            OverlayDisplayMode.split => _buildReferenceVisual(reference),
+            OverlayDisplayMode.split => Opacity(
+              opacity: transform.opacity.clamp(0.10, 1.0),
+              child: _buildReferenceVisual(reference),
+            ),
             OverlayDisplayMode.outline => Stack(
               fit: StackFit.expand,
               children: [

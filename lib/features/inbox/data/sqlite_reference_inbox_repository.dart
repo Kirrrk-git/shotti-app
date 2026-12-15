@@ -1,4 +1,5 @@
 import 'package:shotti_app/core/logging/app_logger.dart';
+import 'package:shotti_app/features/auth/presentation/account_scope_provider.dart';
 import 'package:shotti_app/features/inbox/domain/inbox_reference.dart';
 import 'package:shotti_app/features/inbox/domain/reference_inbox_repository.dart';
 import 'package:shotti_app/features/inbox/domain/shared_url_parser.dart';
@@ -12,24 +13,38 @@ class SqliteReferenceInboxRepository implements ReferenceInboxRepository {
     LocalDatabase? localDatabase,
     BaseLocalMediaStorage? mediaStorage,
     DateTime Function()? clock,
+    String ownerUid = kGuestAccountScope,
   }) : _localDatabase = localDatabase ?? LocalDatabase(),
        _mediaStorage =
            mediaStorage ?? const LocalMediaStorage(folderName: 'inbox'),
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _ownerUid = ownerUid.trim().isEmpty
+           ? kGuestAccountScope
+           : ownerUid.trim();
 
   static const String _table = LocalDatabase.tableReferenceInbox;
 
   final LocalDatabase _localDatabase;
   final BaseLocalMediaStorage _mediaStorage;
   final DateTime Function() _clock;
-  int _sequence = 0;
+  final String _ownerUid;
+  static int _sequence = 0;
 
   String _newId() => 'inbox_${_clock().microsecondsSinceEpoch}_${_sequence++}';
+
+  Map<String, Object?> _scopedRow(InboxReference entry) {
+    return Map<String, Object?>.from(entry.toMap())..['owner_uid'] = _ownerUid;
+  }
 
   @override
   Future<List<InboxReference>> getAll() async {
     final db = await _localDatabase.database;
-    final rows = await db.query(_table, orderBy: 'created_at DESC');
+    final rows = await db.query(
+      _table,
+      where: 'owner_uid = ?',
+      whereArgs: [_ownerUid],
+      orderBy: 'created_at DESC',
+    );
     return rows.map(InboxReference.fromMap).toList(growable: false);
   }
 
@@ -37,8 +52,8 @@ class SqliteReferenceInboxRepository implements ReferenceInboxRepository {
     final db = await _localDatabase.database;
     final rows = await db.query(
       _table,
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'id = ? AND owner_uid = ?',
+      whereArgs: [id, _ownerUid],
       limit: 1,
     );
     return rows.isEmpty ? null : InboxReference.fromMap(rows.first);
@@ -56,9 +71,9 @@ class SqliteReferenceInboxRepository implements ReferenceInboxRepository {
     final db = await _localDatabase.database;
     await db.update(
       _table,
-      entry.toMap(),
-      where: 'id = ?',
-      whereArgs: [entry.id],
+      _scopedRow(entry),
+      where: 'id = ? AND owner_uid = ?',
+      whereArgs: [entry.id, _ownerUid],
     );
   }
 
@@ -77,7 +92,7 @@ class SqliteReferenceInboxRepository implements ReferenceInboxRepository {
       imagePath: storedPath,
     );
     final db = await _localDatabase.database;
-    await db.insert(_table, entry.toMap());
+    await db.insert(_table, _scopedRow(entry));
     return entry;
   }
 
@@ -92,7 +107,7 @@ class SqliteReferenceInboxRepository implements ReferenceInboxRepository {
       sourceUrl: url.toString(),
     );
     final db = await _localDatabase.database;
-    await db.insert(_table, entry.toMap());
+    await db.insert(_table, _scopedRow(entry));
     return entry;
   }
 
@@ -178,7 +193,11 @@ class SqliteReferenceInboxRepository implements ReferenceInboxRepository {
   Future<void> delete(String id) async {
     final existing = await _getById(id);
     final db = await _localDatabase.database;
-    await db.delete(_table, where: 'id = ?', whereArgs: [id]);
+    await db.delete(
+      _table,
+      where: 'id = ? AND owner_uid = ?',
+      whereArgs: [id, _ownerUid],
+    );
     final path = existing?.imagePath;
     if (path != null) {
       await _mediaStorage.deleteMediaFile(path);

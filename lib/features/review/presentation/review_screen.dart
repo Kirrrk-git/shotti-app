@@ -11,10 +11,13 @@ import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
+import 'package:shotti_app/core/widgets/framed_reference_view.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/recreation_reference_stage.dart';
 import 'package:shotti_app/core/widgets/shotti_toast.dart';
 import 'package:shotti_app/core/widgets/shotti_wordmark.dart';
+import 'package:shotti_app/features/camera/domain/camera_state.dart';
+import 'package:shotti_app/features/camera/domain/reference_framing.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
@@ -43,11 +46,15 @@ class ReviewScreen extends ConsumerStatefulWidget {
     required this.capturedImagePath,
     this.initialFilter = PhotoFilterPreset.original,
     this.isUnsavedCapture = true,
+    this.capturedFrameAspectRatio,
   });
 
   final String capturedImagePath;
   final PhotoFilterPreset initialFilter;
   final bool isUnsavedCapture;
+
+  /// Viewfinder aspect ratio used to crop the shot, available before probing.
+  final double? capturedFrameAspectRatio;
 
   @override
   ConsumerState<ReviewScreen> createState() => _ReviewScreenState();
@@ -64,6 +71,22 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   double? _capturedAspectRatio;
 
   bool get _hasSavedAnything => _savedPhotoOnly || _savedSideBySide;
+
+  /// Stage always follows the captured shot framing, never the raw reference.
+  double get _shotAspectRatio {
+    final double? probed = _capturedAspectRatio;
+    if (probed != null && probed > 0) return probed;
+    final double? passed = widget.capturedFrameAspectRatio;
+    if (passed != null && passed > 0) return passed;
+    return 3.0 / 4.0;
+  }
+
+  ReferenceFramingSpec _referenceFramingFor(CameraState cameraState) {
+    return ReferenceFramingSpec.fromOverlay(
+      cameraState.overlayTransform,
+      coverFill: cameraState.aspectRatio == CameraAspectRatio.matchRef,
+    );
+  }
 
   late PhotoFilterPreset _selectedFilter;
   double _filterIntensity = 1.0;
@@ -178,6 +201,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     bool photoOk = false;
     bool sideOk = false;
     String outputPath = widget.capturedImagePath;
+    final cameraState = ref.read(cameraControllerProvider);
+    final framing = _referenceFramingFor(cameraState);
     try {
       outputPath = await _resolveEffectiveOutputPath();
       if (savePhotoOnly) {
@@ -187,6 +212,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         final compositePath = await mediaSaver.createComparisonImage(
           referencePath: _referenceSourcePath(reference),
           capturedPath: outputPath,
+          referenceFraming: framing,
         );
         sideOk = await mediaSaver.saveToGallery(compositePath);
       }
@@ -200,7 +226,6 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
     final bool anySuccess = photoOk || sideOk;
     if (anySuccess && reference != null && !_hasSavedAnything) {
-      final cameraState = ref.read(cameraControllerProvider);
       try {
         await ref
             .read(recreationsControllerProvider.notifier)
@@ -208,6 +233,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               capturedPath: outputPath,
               reference: reference,
               overlayTransform: cameraState.overlayTransform,
+              referenceCoverFill:
+                  cameraState.aspectRatio == CameraAspectRatio.matchRef,
             );
       } catch (e) {
         AppLogger.w(
@@ -271,11 +298,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
   }
 
-  String _referenceSourcePath(ReferenceImage reference) {
-    return reference.isAsset && reference.assetPath != null
-        ? reference.assetPath!
-        : reference.filePath;
-  }
+  String _referenceSourcePath(ReferenceImage reference) =>
+      sourcePathForReference(reference);
 
   Future<void> _openSaveChoiceSheet(ReferenceImage reference) async {
     HapticFeedback.selectionClick();
@@ -393,6 +417,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final activeFilter = _activeColorFilter;
     final hasNonOriginalTone = _selectedFilter != PhotoFilterPreset.original;
     final bool reduceMotion = AppMotion.reduceMotion(context);
+    final ReferenceFramingSpec referenceFraming = _referenceFramingFor(
+      cameraState,
+    );
+    final double shotAspectRatio = _shotAspectRatio;
 
     return Theme(
       data: AppTheme.cameraDarkTheme,
@@ -518,40 +546,29 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                   child: switch (_mode) {
                     _ReviewMode.split => _SplitWipeComparisonView(
                       reference: reference,
+                      referenceFraming: referenceFraming,
+                      shotAspectRatio: shotAspectRatio,
                       capturedPath: widget.capturedImagePath,
                       colorFilter: activeFilter,
                     ),
                     _ReviewMode.sideBySide => _SideBySideView(
                       reference: reference,
+                      referenceFraming: referenceFraming,
+                      shotAspectRatio: shotAspectRatio,
                       capturedPath: widget.capturedImagePath,
                       colorFilter: activeFilter,
                     ),
                     _ReviewMode.photo => LayoutBuilder(
                       builder: (context, constraints) {
-                        final double maxW = constraints.maxWidth;
-                        final double maxH = constraints.maxHeight;
-                        final double activeAspect =
-                            (_showReferenceInPhotoMode &&
-                                reference != null &&
-                                reference.aspectRatio > 0)
-                            ? reference.aspectRatio
-                            : (_capturedAspectRatio ??
-                                  ((reference != null &&
-                                          reference.aspectRatio > 0)
-                                      ? reference.aspectRatio
-                                      : (3.0 / 4.0)));
-
-                        double imgW = maxW;
-                        double imgH = maxH;
-                        if (maxW > 0 && maxH > 0 && activeAspect > 0) {
-                          if (maxW / maxH > activeAspect) {
-                            imgH = maxH;
-                            imgW = maxH * activeAspect;
-                          } else {
-                            imgW = maxW;
-                            imgH = maxW / activeAspect;
-                          }
-                        }
+                        final Size stageSize = fitFrameToAspectRatio(
+                          available: Size(
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                          ),
+                          aspectRatio: shotAspectRatio,
+                        );
+                        final double imgW = stageSize.width;
+                        final double imgH = stageSize.height;
 
                         final double minSide = math.min(imgW, imgH);
                         final double inset = (minSide * 0.045).clamp(
@@ -565,6 +582,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
                         return Center(
                           child: SizedBox(
+                            key: const Key('review_shot_stage'),
                             width: imgW,
                             height: imgH,
                             child: Stack(
@@ -602,9 +620,17 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                                               key: const ValueKey(
                                                 'photo_view_ref',
                                               ),
-                                              child: _ReferenceImageWidget(
-                                                reference: reference,
-                                                fit: BoxFit.cover,
+                                              child: FramedReferenceView(
+                                                key: const Key(
+                                                  'review_shot_reference',
+                                                ),
+                                                imagePath: _referenceSourcePath(
+                                                  reference,
+                                                ),
+                                                referenceAspectRatio:
+                                                    reference.aspectRatio,
+                                                framing: referenceFraming,
+                                                cacheWidth: 1000,
                                               ),
                                             )
                                           : SizedBox.expand(
@@ -629,9 +655,13 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                                       showingReference:
                                           _showReferenceInPhotoMode,
                                       scale: thumbScale,
-                                      referenceImage: _ReferenceImageWidget(
-                                        reference: reference,
-                                        fit: BoxFit.cover,
+                                      referenceImage: FramedReferenceView(
+                                        imagePath: _referenceSourcePath(
+                                          reference,
+                                        ),
+                                        referenceAspectRatio:
+                                            reference.aspectRatio,
+                                        framing: referenceFraming,
                                         cacheWidth: 220,
                                       ),
                                       recreationImage: _FilteredCapturedImage(
@@ -1075,11 +1105,15 @@ class _FilteredCapturedImage extends StatelessWidget {
 class _SplitWipeComparisonView extends StatefulWidget {
   const _SplitWipeComparisonView({
     required this.reference,
+    required this.referenceFraming,
+    required this.shotAspectRatio,
     required this.capturedPath,
     required this.colorFilter,
   });
 
   final ReferenceImage? reference;
+  final ReferenceFramingSpec referenceFraming;
+  final double shotAspectRatio;
   final String capturedPath;
   final ColorFilter? colorFilter;
 
@@ -1108,137 +1142,158 @@ class _SplitWipeComparisonViewState extends State<_SplitWipeComparisonView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final dividerX = (width * _splitFraction).clamp(20.0, width - 20.0);
+        final Size stageSize = fitFrameToAspectRatio(
+          available: Size(constraints.maxWidth, constraints.maxHeight),
+          aspectRatio: widget.shotAspectRatio,
+        );
+        final double width = stageSize.width;
+        final double height = stageSize.height;
+        final double dividerX = (width * _splitFraction).clamp(
+          math.min(20.0, width),
+          math.max(0.0, width - 20.0),
+        );
         final increased = (_splitFraction + 0.1).clamp(0.05, 0.95);
         final decreased = (_splitFraction - 0.1).clamp(0.05, 0.95);
         final bool reduceMotion = AppMotion.reduceMotion(context);
         final int refPct = (_splitFraction * 100).round();
 
-        return Semantics(
-          slider: true,
-          label: 'Before and after split comparison',
-          value: '$refPct% reference visible',
-          increasedValue: '${(increased * 100).round()}% reference visible',
-          decreasedValue: '${(decreased * 100).round()}% reference visible',
-          onIncrease: () {
-            setState(() {
-              _splitFraction = increased;
-            });
-          },
-          onDecrease: () {
-            setState(() {
-              _splitFraction = decreased;
-            });
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (_) {
-              setState(() => _isDraggingSplit = true);
-            },
-            onHorizontalDragUpdate: (details) {
-              if (width <= 0) return;
-              setState(() {
-                _splitFraction = (details.localPosition.dx / width).clamp(
-                  0.05,
-                  0.95,
-                );
-              });
-            },
-            onHorizontalDragEnd: (_) {
-              setState(() => _isDraggingSplit = false);
-            },
-            onHorizontalDragCancel: () {
-              setState(() => _isDraggingSplit = false);
-            },
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(26),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _FilteredCapturedImage(
-                    capturedPath: widget.capturedPath,
-                    colorFilter: widget.colorFilter,
-                    fit: BoxFit.cover,
-                    cacheWidth: 900,
-                  ),
-                  ClipRect(
-                    clipper: _HorizontalSplitClipper(fraction: _splitFraction),
-                    child: _ReferenceImageWidget(
-                      reference: widget.reference!,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  // Borderless editorial corner micro-stamps
-                  Positioned(
-                    top: 14,
-                    left: 16,
-                    child: AnimatedOpacity(
-                      duration: AppMotion.resolveDuration(
-                        context,
-                        AppMotion.press,
+        return Center(
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: Semantics(
+              slider: true,
+              label: 'Before and after split comparison',
+              value: '$refPct% reference visible',
+              increasedValue: '${(increased * 100).round()}% reference visible',
+              decreasedValue: '${(decreased * 100).round()}% reference visible',
+              onIncrease: () {
+                setState(() {
+                  _splitFraction = increased;
+                });
+              },
+              onDecrease: () {
+                setState(() {
+                  _splitFraction = decreased;
+                });
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (_) {
+                  setState(() => _isDraggingSplit = true);
+                },
+                onHorizontalDragUpdate: (details) {
+                  if (width <= 0) return;
+                  setState(() {
+                    _splitFraction = (details.localPosition.dx / width).clamp(
+                      0.05,
+                      0.95,
+                    );
+                  });
+                },
+                onHorizontalDragEnd: (_) {
+                  setState(() => _isDraggingSplit = false);
+                },
+                onHorizontalDragCancel: () {
+                  setState(() => _isDraggingSplit = false);
+                },
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(26),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _FilteredCapturedImage(
+                        capturedPath: widget.capturedPath,
+                        colorFilter: widget.colorFilter,
+                        fit: BoxFit.cover,
+                        cacheWidth: 900,
                       ),
-                      opacity: _isDraggingSplit ? 0.25 : 1.0,
-                      child: const _EditorialCornerStamp(label: 'REF'),
-                    ),
-                  ),
-                  Positioned(
-                    top: 14,
-                    right: 16,
-                    child: AnimatedOpacity(
-                      duration: AppMotion.resolveDuration(
-                        context,
-                        AppMotion.press,
+                      ClipRect(
+                        clipper: _HorizontalSplitClipper(
+                          fraction: _splitFraction,
+                        ),
+                        child: FramedReferenceView(
+                          key: const Key('review_split_reference'),
+                          imagePath: sourcePathForReference(widget.reference!),
+                          referenceAspectRatio: widget.reference!.aspectRatio,
+                          framing: widget.referenceFraming,
+                          cacheWidth: 1000,
+                        ),
                       ),
-                      opacity: _isDraggingSplit ? 0.25 : 1.0,
-                      child: const _EditorialCornerStamp(label: 'SHOT'),
-                    ),
-                  ),
-                  // Crisp 1.2px white vertical light-beam divider
-                  Positioned(
-                    left: dividerX - 0.6,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(
-                      width: 1.2,
-                      color: Colors.white.withValues(alpha: 0.92),
-                    ),
-                  ),
-                  // Sculpted porcelain pill grip with matching double-chevron icon
-                  Positioned(
-                    left: dividerX - 11,
-                    top: (constraints.maxHeight / 2) - 19,
-                    child: AnimatedScale(
-                      scale: (_isDraggingSplit && !reduceMotion) ? 1.08 : 1.0,
-                      duration: AppMotion.resolveDuration(
-                        context,
-                        AppMotion.press,
+                      // Borderless editorial corner micro-stamps
+                      Positioned(
+                        top: 14,
+                        left: 16,
+                        child: AnimatedOpacity(
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            AppMotion.press,
+                          ),
+                          opacity: _isDraggingSplit ? 0.25 : 1.0,
+                          child: const _EditorialCornerStamp(label: 'REF'),
+                        ),
                       ),
-                      curve: AppMotion.easeOutExpo,
-                      child: Container(
-                        width: 22,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.darkroomPorcelain,
-                          borderRadius: BorderRadius.circular(999),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.42),
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
+                      Positioned(
+                        top: 14,
+                        right: 16,
+                        child: AnimatedOpacity(
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            AppMotion.press,
+                          ),
+                          opacity: _isDraggingSplit ? 0.25 : 1.0,
+                          child: const _EditorialCornerStamp(label: 'SHOT'),
+                        ),
+                      ),
+                      // Crisp 1.2px white vertical light-beam divider
+                      Positioned(
+                        left: dividerX - 0.6,
+                        top: 0,
+                        bottom: 0,
+                        child: Container(
+                          width: 1.2,
+                          color: Colors.white.withValues(alpha: 0.92),
+                        ),
+                      ),
+                      // Sculpted porcelain pill grip with matching double-chevron icon
+                      Positioned(
+                        left: dividerX - 11,
+                        top: (height / 2) - 19,
+                        child: AnimatedScale(
+                          scale: (_isDraggingSplit && !reduceMotion)
+                              ? 1.08
+                              : 1.0,
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            AppMotion.press,
+                          ),
+                          curve: AppMotion.easeOutExpo,
+                          child: Container(
+                            width: 22,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: AppColors.darkroomPorcelain,
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.42),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        alignment: Alignment.center,
-                        child: const CameraSoftIcon(
-                          type: CameraSoftIconType.compareArrows,
-                          color: AppColors.darkroomCanvas,
-                          size: 16,
+                            alignment: Alignment.center,
+                            child: const CameraSoftIcon(
+                              type: CameraSoftIconType.compareArrows,
+                              color: AppColors.darkroomCanvas,
+                              size: 16,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1288,11 +1343,15 @@ class _HorizontalSplitClipper extends CustomClipper<Rect> {
 class _SideBySideView extends StatelessWidget {
   const _SideBySideView({
     required this.reference,
+    required this.referenceFraming,
+    required this.shotAspectRatio,
     required this.capturedPath,
     required this.colorFilter,
   });
 
   final ReferenceImage? reference;
+  final ReferenceFramingSpec referenceFraming;
+  final double shotAspectRatio;
   final String capturedPath;
   final ColorFilter? colorFilter;
 
@@ -1304,10 +1363,7 @@ class _SideBySideView extends StatelessWidget {
         final availH = constraints.maxHeight;
         final double mountW = math.min(availW, 560.0);
         final colW = ((mountW - 32) / 2).clamp(80.0, 264.0);
-        final double targetAspect =
-            (reference != null && reference!.aspectRatio > 0)
-            ? reference!.aspectRatio.clamp(0.55, 1.35).toDouble()
-            : (3.0 / 4.0);
+        final double targetAspect = shotAspectRatio.clamp(0.55, 1.35);
         final photoH = math.min(
           colW / targetAspect,
           (availH - 102).clamp(110.0, availH),
@@ -1352,9 +1408,17 @@ class _SideBySideView extends StatelessWidget {
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(16),
                                   child: reference != null
-                                      ? _ReferenceImageWidget(
-                                          reference: reference!,
-                                          fit: BoxFit.cover,
+                                      ? FramedReferenceView(
+                                          key: const Key(
+                                            'review_side_reference',
+                                          ),
+                                          imagePath: sourcePathForReference(
+                                            reference!,
+                                          ),
+                                          referenceAspectRatio:
+                                              reference!.aspectRatio,
+                                          framing: referenceFraming,
+                                          cacheWidth: 800,
                                         )
                                       : Container(
                                           color: const Color(0xFFF0EFF2),
@@ -1501,52 +1565,8 @@ class _SideBySideView extends StatelessWidget {
   }
 }
 
-class _ReferenceImageWidget extends StatelessWidget {
-  const _ReferenceImageWidget({
-    required this.reference,
-    this.fit = BoxFit.contain,
-    this.cacheWidth = 800,
-  });
-
-  final ReferenceImage reference;
-  final BoxFit fit;
-  final int cacheWidth;
-
-  @override
-  Widget build(BuildContext context) {
-    if (reference.isAsset && reference.filePath.isEmpty) {
-      return Image.asset(
-        reference.assetPath!,
-        fit: fit,
-        cacheWidth: cacheWidth,
-        errorBuilder: (_, _, _) => const ColoredBox(
-          color: AppColors.darkroomSheet,
-          child: Center(
-            child: CameraSoftIcon(
-              type: CameraSoftIconType.gallery,
-              color: Colors.white38,
-              size: 24,
-            ),
-          ),
-        ),
-      );
-    }
-    return Image.file(
-      File(reference.filePath),
-      fit: fit,
-      cacheWidth: cacheWidth,
-      errorBuilder: (_, _, _) => reference.isAsset
-          ? Image.asset(reference.assetPath!, fit: fit, cacheWidth: cacheWidth)
-          : const ColoredBox(
-              color: AppColors.darkroomSheet,
-              child: Center(
-                child: CameraSoftIcon(
-                  type: CameraSoftIconType.gallery,
-                  color: Colors.white38,
-                  size: 24,
-                ),
-              ),
-            ),
-    );
-  }
+String sourcePathForReference(ReferenceImage reference) {
+  return reference.isAsset && reference.assetPath != null
+      ? reference.assetPath!
+      : reference.filePath;
 }

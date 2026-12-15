@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
+import 'package:shotti_app/features/auth/presentation/account_scope_provider.dart';
 import 'package:shotti_app/features/inbox/data/link_preview_service.dart';
 import 'package:shotti_app/features/inbox/data/share_intent_source.dart';
 import 'package:shotti_app/features/inbox/data/sqlite_reference_inbox_repository.dart';
@@ -10,7 +11,9 @@ import 'package:shotti_app/features/inbox/domain/reference_inbox_repository.dart
 import 'package:shotti_app/features/inbox/domain/shared_url_parser.dart';
 
 final referenceInboxRepositoryProvider = Provider<ReferenceInboxRepository>(
-  (ref) => SqliteReferenceInboxRepository(),
+  (ref) => SqliteReferenceInboxRepository(
+    ownerUid: ref.watch(activeAccountScopeProvider),
+  ),
 );
 
 final shareIntentSourceProvider = Provider<ShareIntentSource>(
@@ -60,7 +63,11 @@ class ReferenceInboxNotifier extends AsyncNotifier<List<InboxReference>> {
       ref.read(referenceInboxRepositoryProvider);
 
   @override
-  Future<List<InboxReference>> build() => _loadSafely();
+  Future<List<InboxReference>> build() {
+    ref.watch(activeAccountScopeProvider);
+    ref.watch(referenceInboxRepositoryProvider);
+    return _loadSafely();
+  }
 
   Future<List<InboxReference>> _loadSafely() async {
     try {

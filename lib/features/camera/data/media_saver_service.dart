@@ -7,6 +7,7 @@ import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
+import 'package:shotti_app/features/camera/domain/reference_framing.dart';
 import 'package:shotti_app/features/review/domain/photo_filter.dart';
 
 /// Abstract service for saving to device photos and native sharing.
@@ -21,6 +22,7 @@ abstract class BaseMediaSaverService {
   Future<String> createComparisonImage({
     required String referencePath,
     required String capturedPath,
+    required ReferenceFramingSpec referenceFraming,
   });
 }
 
@@ -148,6 +150,7 @@ class MediaSaverService implements BaseMediaSaverService {
   Future<String> createComparisonImage({
     required String referencePath,
     required String capturedPath,
+    required ReferenceFramingSpec referenceFraming,
   }) async {
     ui.Codec? refCodec;
     ui.Codec? capCodec;
@@ -209,7 +212,8 @@ class MediaSaverService implements BaseMediaSaverService {
       }
 
       const double cardW = 900.0;
-      final double targetAspect = (refImg.width / refImg.height)
+      // Both print tiles use the captured shot's aspect ratio.
+      final double targetAspect = (capImg.width / capImg.height)
           .clamp(0.55, 1.35)
           .toDouble();
       final double cardH = (cardW / targetAspect).roundToDouble();
@@ -313,20 +317,48 @@ class MediaSaverService implements BaseMediaSaverService {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0;
 
-      // Left photo: 01 Reference (rounded edge-to-edge cover crop)
+      // Left photo: 01 Reference (shot-framed as positioned in viewfinder)
       final Rect refDstRect = Rect.fromLTWH(outerPad, photoTop, cardW, cardH);
       final RRect refRRect = RRect.fromRectAndRadius(
         refDstRect,
         const Radius.circular(radius),
       );
+      final ReferenceFramePlacement refPlacement =
+          resolveReferenceFramePlacement(
+            frameSize: refDstRect.size,
+            referenceAspectRatio: refImg.width / refImg.height,
+            spec: referenceFraming,
+          );
       canvas.save();
       canvas.clipRRect(refRRect);
+      // Dimmed cover backdrop matches FramedReferenceView when edges uncover.
       canvas.drawImageRect(
         refImg,
         coverSrcRect(refImg, targetAspect),
         refDstRect,
         imagePaint,
       );
+      canvas.drawRect(refDstRect, Paint()..color = const Color(0x8C000000));
+      // Crisp, true-color, full-opacity reference in viewfinder position.
+      canvas.save();
+      canvas.translate(refDstRect.left, refDstRect.top);
+      final Offset refCenter = Offset(
+        refDstRect.width / 2,
+        refDstRect.height / 2,
+      );
+      canvas.translate(
+        refCenter.dx + refPlacement.pixelOffset.dx,
+        refCenter.dy + refPlacement.pixelOffset.dy,
+      );
+      canvas.scale(refPlacement.scaleX, refPlacement.scale);
+      canvas.translate(-refCenter.dx, -refCenter.dy);
+      canvas.drawImageRect(
+        refImg,
+        Rect.fromLTWH(0, 0, refImg.width.toDouble(), refImg.height.toDouble()),
+        refPlacement.fitRect,
+        imagePaint,
+      );
+      canvas.restore();
       canvas.restore();
       canvas.drawRRect(refRRect, borderPaint);
 

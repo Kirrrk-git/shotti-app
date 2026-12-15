@@ -13,6 +13,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
+import 'package:shotti_app/features/auth/presentation/account_scope_provider.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
 import 'package:shotti_app/features/camera/data/media_saver_service.dart';
 import 'package:shotti_app/features/camera/data/sample_reference_service.dart';
@@ -43,10 +44,18 @@ final cameraControllerProvider =
     StateNotifierProvider<CameraNotifier, CameraState>((ref) {
       final cameraService = ref.watch(cameraServiceProvider);
       final sampleService = ref.watch(sampleReferenceServiceProvider);
-      return CameraNotifier(
+      final initialScope = ref.read(activeAccountScopeProvider);
+      final notifier = CameraNotifier(
         cameraService: cameraService,
         sampleReferenceService: sampleService,
+        accountScope: initialScope,
       );
+      ref.listen<String>(activeAccountScopeProvider, (prev, next) {
+        if (prev != next) {
+          notifier.switchAccountScope(next);
+        }
+      });
+      return notifier;
     });
 
 /// Riverpod state notifier managing the camera lifecycle, overlay gestures, and captures.
@@ -55,9 +64,13 @@ class CameraNotifier extends StateNotifier<CameraState> {
     required this.cameraService,
     BaseSampleReferenceService? sampleReferenceService,
     ImagePicker? imagePicker,
+    String accountScope = kGuestAccountScope,
   }) : _sampleReferenceService =
            sampleReferenceService ?? const SampleReferenceService(),
        _imagePicker = imagePicker ?? ImagePicker(),
+       _accountScope = accountScope.trim().isEmpty
+           ? kGuestAccountScope
+           : accountScope.trim(),
        super(const CameraState()) {
     _loadPreferences();
   }
@@ -65,6 +78,25 @@ class CameraNotifier extends StateNotifier<CameraState> {
   final BaseCameraService cameraService;
   final BaseSampleReferenceService _sampleReferenceService;
   final ImagePicker _imagePicker;
+  String _accountScope;
+
+  String _scopedPrefKey(String base) => '${base}_$_accountScope';
+
+  /// Resets session-only camera reference/capture state and reloads preferences
+  /// for [nextScope] so account switches never leak active guides or previews.
+  void switchAccountScope(String nextScope) {
+    if (nextScope == _accountScope) return;
+    _accountScope = nextScope;
+    state = state.copyWith(
+      clearReference: true,
+      clearLastCapturedPath: true,
+      clearRecentGalleryPath: true,
+      aspectRatio: CameraAspectRatio.full,
+      overlayTransform: OverlayTransform.initial,
+      isGridEnabled: false,
+    );
+    unawaited(_loadPreferences());
+  }
 
   bool _isSettingZoom = false;
   double? _pendingZoom;
@@ -298,31 +330,38 @@ class CameraNotifier extends StateNotifier<CameraState> {
   }
 
   Future<void> _loadPreferences() async {
+    final loadingScope = _accountScope;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!mounted || _accountScope != loadingScope) return;
       final savedOpacity =
-          prefs.getDouble('overlay_opacity') ?? OverlayTransform.defaultOpacity;
-      final savedGrid = prefs.getBool('is_grid_enabled') ?? false;
-      final savedRecentGallery = prefs.getString('last_gallery_preview_path');
+          prefs.getDouble(_scopedPrefKey('overlay_opacity')) ??
+          OverlayTransform.defaultOpacity;
+      final savedGrid =
+          prefs.getBool(_scopedPrefKey('is_grid_enabled')) ?? false;
+      final savedRecentGallery = prefs.getString(
+        _scopedPrefKey('last_gallery_preview_path'),
+      );
       final hasValidSavedPreview =
           savedRecentGallery != null &&
           savedRecentGallery.isNotEmpty &&
           (savedRecentGallery.startsWith('assets/') ||
               File(savedRecentGallery).existsSync());
 
-      if (mounted) {
+      if (mounted && _accountScope == loadingScope) {
         state = state.copyWith(
           overlayTransform: state.overlayTransform.copyWith(
             opacity: savedOpacity,
           ),
           isGridEnabled: savedGrid,
           recentGalleryPath: hasValidSavedPreview ? savedRecentGallery : null,
+          clearRecentGalleryPath: !hasValidSavedPreview,
         );
       }
 
       if (!hasValidSavedPreview) {
         final discovered = await _discoverLatestLocalPhoto();
-        if (discovered != null && mounted) {
+        if (discovered != null && mounted && _accountScope == loadingScope) {
           final current = state.recentGalleryPath;
           final currentStillMissing =
               current == null ||
@@ -330,7 +369,12 @@ class CameraNotifier extends StateNotifier<CameraState> {
               (!current.startsWith('assets/') && !File(current).existsSync());
           if (currentStillMissing) {
             state = state.copyWith(recentGalleryPath: discovered);
-            unawaited(prefs.setString('last_gallery_preview_path', discovered));
+            unawaited(
+              prefs.setString(
+                _scopedPrefKey('last_gallery_preview_path'),
+                discovered,
+              ),
+            );
           }
         }
       }
@@ -526,11 +570,9 @@ class CameraNotifier extends StateNotifier<CameraState> {
           recentGalleryPath: picked.path,
         );
       }
+      final previewKey = _scopedPrefKey('last_gallery_preview_path');
       SharedPreferences.getInstance()
-          .then(
-            (prefs) =>
-                prefs.setString('last_gallery_preview_path', picked.path),
-          )
+          .then((prefs) => prefs.setString(previewKey, picked.path))
           .catchError((_) => false);
       return true;
     } catch (error) {
@@ -648,9 +690,10 @@ class CameraNotifier extends StateNotifier<CameraState> {
       overlayTransform: state.overlayTransform.copyWith(opacity: opacity),
     );
 
+    final opacityKey = _scopedPrefKey('overlay_opacity');
     SharedPreferences.getInstance()
         .then((prefs) {
-          prefs.setDouble('overlay_opacity', opacity);
+          prefs.setDouble(opacityKey, opacity);
         })
         .catchError((_) {});
   }
@@ -710,7 +753,7 @@ class CameraNotifier extends StateNotifier<CameraState> {
     );
   }
 
-  /// Sets overlay presentation display mode (Ghost, Outline).
+  /// Sets overlay presentation display mode (Ghost, Outline, Split).
   void setDisplayMode(OverlayDisplayMode mode) {
     state = state.copyWith(
       overlayTransform: state.overlayTransform.copyWith(displayMode: mode),
@@ -755,8 +798,9 @@ class CameraNotifier extends StateNotifier<CameraState> {
   void toggleGrid() {
     final next = !state.isGridEnabled;
     state = state.copyWith(isGridEnabled: next);
+    final gridKey = _scopedPrefKey('is_grid_enabled');
     SharedPreferences.getInstance().then(
-      (prefs) => prefs.setBool('is_grid_enabled', next),
+      (prefs) => prefs.setBool(gridKey, next),
     );
   }
 
@@ -797,10 +841,9 @@ class CameraNotifier extends StateNotifier<CameraState> {
         );
         HapticFeedback.lightImpact();
       }
+      final previewKey = _scopedPrefKey('last_gallery_preview_path');
       SharedPreferences.getInstance()
-          .then(
-            (prefs) => prefs.setString('last_gallery_preview_path', xFile.path),
-          )
+          .then((prefs) => prefs.setString(previewKey, xFile.path))
           .catchError((_) => false);
       return xFile.path;
     } catch (error) {

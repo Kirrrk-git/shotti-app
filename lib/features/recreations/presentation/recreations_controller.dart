@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shotti_app/core/logging/app_logger.dart';
+import 'package:shotti_app/features/auth/presentation/account_scope_provider.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/recreations/data/cloudinary_media_storage_service.dart';
@@ -10,15 +11,17 @@ import 'package:shotti_app/features/recreations/data/sqlite_recreation_repositor
 import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
 import 'package:shotti_app/features/recreations/domain/recreation_repository.dart';
 
-/// Provider for the [RecreationRepository] implementation.
+/// Provider for the account-scoped [RecreationRepository] implementation.
 final recreationRepositoryProvider = Provider<RecreationRepository>((ref) {
-  return SqliteRecreationRepository();
+  final scope = ref.watch(activeAccountScopeProvider);
+  return SqliteRecreationRepository(ownerUid: scope);
 });
 
-/// Async notifier managing the list of recent local recreation pairs.
+/// Async notifier managing the active account's local recreation pairs.
 class RecreationsNotifier extends AsyncNotifier<List<RecreationPair>> {
   @override
   FutureOr<List<RecreationPair>> build() async {
+    ref.watch(activeAccountScopeProvider);
     final repository = ref.watch(recreationRepositoryProvider);
     return repository.getRecentRecreations();
   }
@@ -28,6 +31,7 @@ class RecreationsNotifier extends AsyncNotifier<List<RecreationPair>> {
     required String capturedPath,
     required ReferenceImage reference,
     required OverlayTransform overlayTransform,
+    bool referenceCoverFill = true,
     String? notes,
   }) async {
     final repository = ref.read(recreationRepositoryProvider);
@@ -46,6 +50,8 @@ class RecreationsNotifier extends AsyncNotifier<List<RecreationPair>> {
       overlayDx: overlayTransform.normalizedOffset.dx,
       overlayDy: overlayTransform.normalizedOffset.dy,
       isFlippedHorizontally: overlayTransform.isFlippedHorizontally,
+      overlayDisplayMode: overlayTransform.displayMode,
+      referenceCoverFill: referenceCoverFill,
       notes: notes,
     );
 

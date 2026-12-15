@@ -11,6 +11,8 @@ import '../support/in_memory_inbox.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/app/app.dart';
+import 'package:shotti_app/app/theme/app_colors.dart';
+import 'package:shotti_app/core/widgets/shotti_soft_icons.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/camera_screen.dart';
@@ -98,8 +100,22 @@ void main() {
   });
 
   group('Option A AppShell & Navigation Flow Tests', () {
+    setUp(() {
+      TestWidgetsFlutterBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+    });
+
+    tearDown(() {
+      TestWidgetsFlutterBinding.instance.platformDispatcher
+          .clearAccessibilityFeaturesTestValue();
+    });
+
     testWidgets(
-      'App renders Studio workbench with 3 + Camera dock and zero horizontal PageView swipe',
+      'App renders Vault workbench with 3 + Camera dock and horizontal pager',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -108,16 +124,10 @@ void main() {
         await tester.pumpWidget(_buildTestApp());
         await tester.pumpAndSettle();
 
-        expect(find.text('shotti'), findsOneWidget);
+        expect(find.text('Vault'), findsWidgets);
         expect(find.byKey(const Key('studio_account_button')), findsOneWidget);
         expect(find.text('Ready to Shoot'), findsOneWidget);
         expect(find.text('Your Recreations'), findsOneWidget);
-        await tester.scrollUntilVisible(
-          find.text('Starter Reference Pack'),
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Starter Reference Pack'), findsOneWidget);
 
         // Legacy social chrome stays excluded
         expect(find.text('Add story'), findsNothing);
@@ -132,7 +142,7 @@ void main() {
         expect(find.byKey(const Key('nav_references')), findsOneWidget);
         expect(find.byKey(const Key('nav_capture')), findsOneWidget);
         expect(find.byKey(const Key('nav_together')), findsOneWidget);
-        expect(find.byKey(const Key('app_shell_pager')), findsNothing);
+        expect(find.byKey(const Key('app_shell_pager')), findsOneWidget);
         expect(find.byKey(const Key('nav_home')), findsNothing);
         expect(find.byKey(const Key('nav_explore')), findsNothing);
         expect(find.byKey(const Key('nav_challenges')), findsNothing);
@@ -140,7 +150,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const Key('nav_capture')),
-            matching: find.byIcon(Icons.camera_alt_rounded),
+            matching: find.byType(ShottiCameraIcon),
           ),
           findsOneWidget,
         );
@@ -183,7 +193,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('together_create_challenge_button')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
         expect(find.text('Golden Hour Shadow Study'), findsOneWidget);
@@ -210,7 +220,72 @@ void main() {
         );
         await tester.pumpAndSettle();
         final prefs = await SharedPreferences.getInstance();
-        expect(prefs.getBool('launch_directly_to_camera'), isTrue);
+        expect(prefs.getBool('launch_directly_to_camera_guest'), isTrue);
+      },
+    );
+
+    testWidgets(
+      'Horizontal swipe moves across Vault, Discover, and Together in both directions',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(_buildTestApp());
+        await tester.pumpAndSettle();
+        expect(find.text('Your Recreations'), findsOneWidget);
+
+        // Vault -> Discover.
+        await tester.dragFrom(const Offset(340, 420), const Offset(-280, 0));
+        await tester.pumpAndSettle();
+        expect(find.text('Search poses, lighting, cafés'), findsOneWidget);
+
+        // Discover -> Together.
+        await tester.dragFrom(const Offset(340, 420), const Offset(-280, 0));
+        await tester.pumpAndSettle();
+        expect(find.text('Golden Hour Shadow Study'), findsOneWidget);
+
+        // Together -> Discover -> Vault.
+        await tester.dragFrom(const Offset(50, 420), const Offset(280, 0));
+        await tester.pumpAndSettle();
+        expect(find.text('Search poses, lighting, cafés'), findsOneWidget);
+        await tester.dragFrom(const Offset(50, 420), const Offset(280, 0));
+        await tester.pumpAndSettle();
+        expect(find.text('Your Recreations'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Vault search highlights the full oval container with no pink inner field',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(_buildTestApp());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('vault_search_button')));
+        await tester.pumpAndSettle();
+
+        final containerFinder = find.byKey(const Key('vault_search_container'));
+        expect(containerFinder, findsOneWidget);
+        final container = tester.widget<AnimatedContainer>(containerFinder);
+        final decoration = container.decoration! as BoxDecoration;
+        final border = decoration.border! as Border;
+        expect(border.top.color, AppColors.obsidian);
+
+        final field = tester.widget<TextField>(
+          find.descendant(
+            of: containerFinder,
+            matching: find.byType(TextField),
+          ),
+        );
+        expect(field.decoration?.filled, isFalse);
+        expect(field.decoration?.focusedBorder, InputBorder.none);
+        expect(field.decoration?.enabledBorder, InputBorder.none);
+        expect(field.focusNode?.hasFocus, isTrue);
       },
     );
 
@@ -251,9 +326,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(NavigationRail), findsOneWidget);
-        expect(find.text('Studio'), findsOneWidget);
-        expect(find.text('References'), findsOneWidget);
-        expect(find.text('Together'), findsOneWidget);
+        expect(find.text('Vault'), findsWidgets);
+        expect(find.text('Discover'), findsWidgets);
+        expect(find.text('Together'), findsWidgets);
         expect(find.byTooltip('Start Recreating'), findsOneWidget);
       },
     );
@@ -272,12 +347,7 @@ void main() {
         await tester.pumpWidget(_buildTestApp());
         await tester.pumpAndSettle();
 
-        expect(find.text('shotti'), findsOneWidget);
-        await tester.scrollUntilVisible(
-          find.text('Your Recreations'),
-          180,
-          scrollable: find.byType(Scrollable).first,
-        );
+        expect(find.text('Vault'), findsWidgets);
         expect(find.text('Your Recreations'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
@@ -290,10 +360,16 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('together_create_challenge_button')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
 
+        // First system Back steps back in tab history: Together -> References.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Search poses, lighting, cafés'), findsOneWidget);
+
+        // Second system Back returns References -> Studio.
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.text('Your Recreations'), findsOneWidget);
@@ -301,7 +377,7 @@ void main() {
     );
 
     testWidgets(
-      'Option A Floating Blush Studio Pill places 3 symmetric tabs left of the 58dp Camera orb and meets 48dp touch targets',
+      'Option A Floating Blush Studio Pill places 3 symmetric tabs left of the 56dp Camera orb and meets 48dp touch targets',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -311,8 +387,8 @@ void main() {
         await tester.pumpAndSettle();
 
         final orbRect = tester.getRect(find.byKey(const Key('nav_capture')));
-        expect(orbRect.width, 58.0);
-        expect(orbRect.height, 58.0);
+        expect(orbRect.width, 56.0);
+        expect(orbRect.height, 56.0);
         expect(orbRect.bottom, lessThan(844.0));
 
         for (final keyName in const [
@@ -368,6 +444,71 @@ void main() {
         final studioRect = tester.getRect(find.byKey(const Key('nav_studio')));
         expect(studioRect.bottom, lessThanOrEqualTo(844.0 - 34.0));
         expect(orbRect.bottom, lessThanOrEqualTo(844.0 - 34.0));
+      },
+    );
+
+    testWidgets(
+      'System Back pops nested Studio Your References folder back step by step',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(_buildTestApp());
+        await tester.pumpAndSettle();
+
+        // Enter nested Your References folders from Studio root.
+        await tester.tap(find.text('Your References'));
+        await tester.pumpAndSettle();
+        expect(find.text('Photos'), findsWidgets);
+
+        // Open individual Photos folder inside nested navigator.
+        await tester.tap(find.text('Photos').last);
+        await tester.pumpAndSettle();
+        expect(find.text('All Time'), findsOneWidget);
+
+        // First system Back returns from Photos folder -> Your References root.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('All Time'), findsNothing);
+        expect(find.text('Discover'), findsWidgets);
+
+        // Second system Back returns Your References -> Studio root.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Your Recreations'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'System Back returns through main navigation history Together -> References -> Studio',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(_buildTestApp());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nav_references')));
+        await tester.pumpAndSettle();
+        expect(find.text('Search poses, lighting, cafés'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('nav_together')));
+        await tester.pumpAndSettle();
+        expect(find.text('Golden Hour Shadow Study'), findsOneWidget);
+
+        // First Back pops Together -> References (not fixed Studio).
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Search poses, lighting, cafés'), findsOneWidget);
+
+        // Second Back pops References -> Studio.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Your Recreations'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
   });

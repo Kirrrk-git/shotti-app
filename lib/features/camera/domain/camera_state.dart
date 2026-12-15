@@ -269,7 +269,9 @@ class CameraState {
     double? maxExposureOffset,
     bool? isExposureLocked,
     String? lastCapturedPath,
+    bool clearLastCapturedPath = false,
     String? recentGalleryPath,
+    bool clearRecentGalleryPath = false,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -295,8 +297,12 @@ class CameraState {
       minExposureOffset: minExposureOffset ?? this.minExposureOffset,
       maxExposureOffset: maxExposureOffset ?? this.maxExposureOffset,
       isExposureLocked: isExposureLocked ?? this.isExposureLocked,
-      lastCapturedPath: lastCapturedPath ?? this.lastCapturedPath,
-      recentGalleryPath: recentGalleryPath ?? this.recentGalleryPath,
+      lastCapturedPath: clearLastCapturedPath
+          ? null
+          : (lastCapturedPath ?? this.lastCapturedPath),
+      recentGalleryPath: clearRecentGalleryPath
+          ? null
+          : (recentGalleryPath ?? this.recentGalleryPath),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }

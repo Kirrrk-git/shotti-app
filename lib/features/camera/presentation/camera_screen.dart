@@ -283,6 +283,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         extra: <String, Object?>{
           'path': capturedPath,
           'filter': PhotoFilterPreset.original,
+          'frameAspectRatio': ?targetRatio,
         },
       );
     }
@@ -353,9 +354,15 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         focusColor: Colors.transparent,
       ),
       child: PopScope(
+        canPop: !_showToolsPanel && !_isGuideMoreExpanded,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) {
             notifier.clearReference();
+          } else if (_showToolsPanel || _isGuideMoreExpanded) {
+            setState(() {
+              _showToolsPanel = false;
+              _isGuideMoreExpanded = false;
+            });
           }
         },
         child: Scaffold(
@@ -829,7 +836,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                             (_viewMode ==
                                                     CameraViewMode.ghost ||
                                                 _viewMode ==
-                                                    CameraViewMode.outline))
+                                                    CameraViewMode.outline ||
+                                                _viewMode ==
+                                                    CameraViewMode.split))
                                           Positioned(
                                             left: 0,
                                             right: 0,

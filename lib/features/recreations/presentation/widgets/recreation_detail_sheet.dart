@@ -9,11 +9,14 @@ import 'package:go_router/go_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
+import 'package:shotti_app/core/widgets/framed_reference_view.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/recreation_reference_stage.dart';
 import 'package:shotti_app/core/widgets/shotti_toast.dart';
 import 'package:shotti_app/core/widgets/shotti_wordmark.dart';
+import 'package:shotti_app/features/camera/domain/camera_state.dart';
 import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
+import 'package:shotti_app/features/camera/domain/reference_framing.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
@@ -142,6 +145,7 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
       scale: pair.overlayScale,
       normalizedOffset: Offset(pair.overlayDx, pair.overlayDy),
       isFlippedHorizontally: pair.isFlippedHorizontally,
+      displayMode: pair.overlayDisplayMode,
     );
 
     final cameraNotifier = ref.read(cameraControllerProvider.notifier);
@@ -196,6 +200,11 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
     }
 
     cameraNotifier.updateOverlayTransform(restoredTransform);
+    cameraNotifier.setAspectRatio(
+      pair.referenceCoverFill
+          ? CameraAspectRatio.matchRef
+          : CameraAspectRatio.full,
+    );
     if (!mounted) return;
     Navigator.of(context).pop();
     context.push('/capture');
@@ -564,119 +573,141 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
 
   Widget _buildSplitWipeStage() {
     final bool reduceMotion = AppMotion.reduceMotion(context);
+    final double shotAspect =
+        _recreationAspectRatio ?? _referenceAspectRatio ?? (3.0 / 4.0);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double width = constraints.maxWidth;
+        final Size stageSize = fitFrameToAspectRatio(
+          available: Size(constraints.maxWidth, constraints.maxHeight),
+          aspectRatio: shotAspect,
+        );
+        final double width = stageSize.width;
+        final double height = stageSize.height;
         final double dividerX = (width * _splitPosition).clamp(
-          20.0,
-          math.max(20.0, width - 20.0),
+          math.min(20.0, width),
+          math.max(0.0, width - 20.0),
         );
         final double increased = (_splitPosition + 0.1).clamp(0.05, 0.95);
         final double decreased = (_splitPosition - 0.1).clamp(0.05, 0.95);
         final int refPct = (_splitPosition * 100).round();
 
-        return Semantics(
-          slider: true,
-          label: 'Before and after split wipe position',
-          value: '$refPct% reference visible',
-          increasedValue: '${(increased * 100).round()}% reference visible',
-          decreasedValue: '${(decreased * 100).round()}% reference visible',
-          onIncrease: () => setState(() => _splitPosition = increased),
-          onDecrease: () => setState(() => _splitPosition = decreased),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (_) =>
-                setState(() => _isDraggingSplit = true),
-            onHorizontalDragUpdate: (details) {
-              if (width <= 0) return;
-              setState(() {
-                _splitPosition = (details.localPosition.dx / width).clamp(
-                  0.05,
-                  0.95,
-                );
-              });
-            },
-            onHorizontalDragEnd: (_) =>
-                setState(() => _isDraggingSplit = false),
-            onHorizontalDragCancel: () =>
-                setState(() => _isDraggingSplit = false),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(26),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _buildMediaImage(widget.pair.recreationImagePath),
-                  ClipRect(
-                    clipper: _WidthSplitClipper(_splitPosition),
-                    child: _buildMediaImage(widget.pair.referenceImagePath),
-                  ),
-                  Positioned(
-                    top: 14,
-                    left: 16,
-                    child: AnimatedOpacity(
-                      duration: AppMotion.resolveDuration(
-                        context,
-                        AppMotion.press,
+        return Center(
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: Semantics(
+              slider: true,
+              label: 'Before and after split wipe position',
+              value: '$refPct% reference visible',
+              increasedValue: '${(increased * 100).round()}% reference visible',
+              decreasedValue: '${(decreased * 100).round()}% reference visible',
+              onIncrease: () => setState(() => _splitPosition = increased),
+              onDecrease: () => setState(() => _splitPosition = decreased),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (_) =>
+                    setState(() => _isDraggingSplit = true),
+                onHorizontalDragUpdate: (details) {
+                  if (width <= 0) return;
+                  setState(() {
+                    _splitPosition = (details.localPosition.dx / width).clamp(
+                      0.05,
+                      0.95,
+                    );
+                  });
+                },
+                onHorizontalDragEnd: (_) =>
+                    setState(() => _isDraggingSplit = false),
+                onHorizontalDragCancel: () =>
+                    setState(() => _isDraggingSplit = false),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(26),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildMediaImage(widget.pair.recreationImagePath),
+                      ClipRect(
+                        clipper: _WidthSplitClipper(_splitPosition),
+                        child: FramedReferenceView(
+                          key: const Key('detail_split_reference'),
+                          imagePath: widget.pair.referenceImagePath,
+                          referenceAspectRatio:
+                              _referenceAspectRatio ?? (3.0 / 4.0),
+                          framing: widget.pair.referenceFraming,
+                          cacheWidth: 1000,
+                        ),
                       ),
-                      opacity: _isDraggingSplit ? 0.25 : 1.0,
-                      child: const _DetailCornerStamp(label: 'REF'),
-                    ),
-                  ),
-                  Positioned(
-                    top: 14,
-                    right: 16,
-                    child: AnimatedOpacity(
-                      duration: AppMotion.resolveDuration(
-                        context,
-                        AppMotion.press,
+                      Positioned(
+                        top: 14,
+                        left: 16,
+                        child: AnimatedOpacity(
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            AppMotion.press,
+                          ),
+                          opacity: _isDraggingSplit ? 0.25 : 1.0,
+                          child: const _DetailCornerStamp(label: 'REF'),
+                        ),
                       ),
-                      opacity: _isDraggingSplit ? 0.25 : 1.0,
-                      child: const _DetailCornerStamp(label: 'SHOT'),
-                    ),
-                  ),
-                  Positioned(
-                    left: dividerX - 0.6,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(
-                      width: 1.2,
-                      color: Colors.white.withValues(alpha: 0.92),
-                    ),
-                  ),
-                  Positioned(
-                    left: dividerX - 11,
-                    top: (constraints.maxHeight / 2) - 19,
-                    child: AnimatedScale(
-                      scale: (_isDraggingSplit && !reduceMotion) ? 1.08 : 1.0,
-                      duration: AppMotion.resolveDuration(
-                        context,
-                        AppMotion.press,
+                      Positioned(
+                        top: 14,
+                        right: 16,
+                        child: AnimatedOpacity(
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            AppMotion.press,
+                          ),
+                          opacity: _isDraggingSplit ? 0.25 : 1.0,
+                          child: const _DetailCornerStamp(label: 'SHOT'),
+                        ),
                       ),
-                      curve: AppMotion.easeOutExpo,
-                      child: Container(
-                        width: 22,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.darkroomPorcelain,
-                          borderRadius: BorderRadius.circular(999),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.42),
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
+                      Positioned(
+                        left: dividerX - 0.6,
+                        top: 0,
+                        bottom: 0,
+                        child: Container(
+                          width: 1.2,
+                          color: Colors.white.withValues(alpha: 0.92),
+                        ),
+                      ),
+                      Positioned(
+                        left: dividerX - 11,
+                        top: (height / 2) - 19,
+                        child: AnimatedScale(
+                          scale: (_isDraggingSplit && !reduceMotion)
+                              ? 1.08
+                              : 1.0,
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            AppMotion.press,
+                          ),
+                          curve: AppMotion.easeOutExpo,
+                          child: Container(
+                            width: 22,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: AppColors.darkroomPorcelain,
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.42),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        alignment: Alignment.center,
-                        child: const CameraSoftIcon(
-                          type: CameraSoftIconType.compareArrows,
-                          color: AppColors.darkroomCanvas,
-                          size: 16,
+                            alignment: Alignment.center,
+                            child: const CameraSoftIcon(
+                              type: CameraSoftIconType.compareArrows,
+                              color: AppColors.darkroomCanvas,
+                              size: 16,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -692,9 +723,10 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
         final double availH = constraints.maxHeight;
         final double mountW = math.min(availW, 560.0);
         final double colW = ((mountW - 32) / 2).clamp(80.0, 264.0);
-        final double targetAspect = (_referenceAspectRatio ?? (3.0 / 4.0))
-            .clamp(0.55, 1.35)
-            .toDouble();
+        final double targetAspect =
+            (_recreationAspectRatio ?? _referenceAspectRatio ?? (3.0 / 4.0))
+                .clamp(0.55, 1.35)
+                .toDouble();
         final double photoH = math.min(
           colW / targetAspect,
           (availH - 102).clamp(110.0, availH),
@@ -738,9 +770,12 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
                               children: [
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(16),
-                                  child: _buildMediaImage(
-                                    widget.pair.referenceImagePath,
-                                    fit: BoxFit.cover,
+                                  child: FramedReferenceView(
+                                    key: const Key('detail_side_reference'),
+                                    imagePath: widget.pair.referenceImagePath,
+                                    referenceAspectRatio:
+                                        _referenceAspectRatio ?? (3.0 / 4.0),
+                                    framing: widget.pair.referenceFraming,
                                     cacheWidth: 800,
                                   ),
                                 ),
@@ -879,23 +914,14 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
     final bool reduceMotion = AppMotion.reduceMotion(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double maxW = constraints.maxWidth;
-        final double maxH = constraints.maxHeight;
-        final double activeAspect = _showReferenceInShotMode
-            ? (_referenceAspectRatio ?? _recreationAspectRatio ?? (3.0 / 4.0))
-            : (_recreationAspectRatio ?? _referenceAspectRatio ?? (3.0 / 4.0));
-
-        double imgW = maxW;
-        double imgH = maxH;
-        if (maxW > 0 && maxH > 0 && activeAspect > 0) {
-          if (maxW / maxH > activeAspect) {
-            imgH = maxH;
-            imgW = maxH * activeAspect;
-          } else {
-            imgW = maxW;
-            imgH = maxW / activeAspect;
-          }
-        }
+        final double activeAspect =
+            _recreationAspectRatio ?? _referenceAspectRatio ?? (3.0 / 4.0);
+        final Size stageSize = fitFrameToAspectRatio(
+          available: Size(constraints.maxWidth, constraints.maxHeight),
+          aspectRatio: activeAspect,
+        );
+        final double imgW = stageSize.width;
+        final double imgH = stageSize.height;
 
         final double minSide = math.min(imgW, imgH);
         final double inset = (minSide * 0.045).clamp(12.0, 20.0);
@@ -903,6 +929,7 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
 
         return Center(
           child: SizedBox(
+            key: const Key('detail_shot_stage'),
             width: imgW,
             height: imgH,
             child: Stack(
@@ -936,9 +963,12 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
                       child: _showReferenceInShotMode
                           ? SizedBox.expand(
                               key: const ValueKey('detail_shot_ref'),
-                              child: _buildMediaImage(
-                                widget.pair.referenceImagePath,
-                                fit: BoxFit.cover,
+                              child: FramedReferenceView(
+                                key: const Key('detail_shot_reference'),
+                                imagePath: widget.pair.referenceImagePath,
+                                referenceAspectRatio:
+                                    _referenceAspectRatio ?? (3.0 / 4.0),
+                                framing: widget.pair.referenceFraming,
                                 cacheWidth: 1000,
                               ),
                             )
@@ -959,9 +989,11 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
                   child: StackedPrintSwapThumb(
                     showingReference: _showReferenceInShotMode,
                     scale: thumbScale,
-                    referenceImage: _buildMediaImage(
-                      widget.pair.referenceImagePath,
-                      fit: BoxFit.cover,
+                    referenceImage: FramedReferenceView(
+                      imagePath: widget.pair.referenceImagePath,
+                      referenceAspectRatio:
+                          _referenceAspectRatio ?? (3.0 / 4.0),
+                      framing: widget.pair.referenceFraming,
                       cacheWidth: 220,
                     ),
                     recreationImage: _buildMediaImage(

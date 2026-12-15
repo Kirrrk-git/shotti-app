@@ -293,12 +293,26 @@ class StudioScreen extends ConsumerStatefulWidget {
 
 class _StudioScreenState extends ConsumerState<StudioScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   bool _isSearchOpen = false;
   String _searchQuery = '';
   bool _isPickingReference = false;
 
   @override
+  void initState() {
+    super.initState();
+    _searchFocusNode.addListener(_handleSearchFocusChanged);
+  }
+
+  void _handleSearchFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _searchFocusNode
+      ..removeListener(_handleSearchFocusChanged)
+      ..dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -612,448 +626,461 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
               .take(8)
               .toList();
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: StudioContentFrame(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildTopBar(context),
-              AnimatedSize(
-                duration: AppMotion.resolveDuration(
-                  context,
-                  const Duration(milliseconds: 220),
+    return PopScope(
+      canPop: !_isSearchOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isSearchOpen) {
+          HapticFeedback.selectionClick();
+          _searchController.clear();
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() {
+            _isSearchOpen = false;
+            _searchQuery = '';
+          });
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: StudioContentFrame(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildTopBar(context),
+                AnimatedSize(
+                  duration: AppMotion.resolveDuration(
+                    context,
+                    const Duration(milliseconds: 220),
+                  ),
+                  curve: AppMotion.easeOutExpo,
+                  alignment: Alignment.topCenter,
+                  child: _isSearchOpen
+                      ? _buildSearchField()
+                      : const SizedBox.shrink(),
                 ),
-                curve: AppMotion.easeOutExpo,
-                alignment: Alignment.topCenter,
-                child: _isSearchOpen
-                    ? _buildSearchField()
-                    : const SizedBox.shrink(),
-              ),
-              if (isInitialLoading)
-                const Expanded(
-                  child: Center(
-                    child: SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: AppColors.obsidian,
+                if (isInitialLoading)
+                  const Expanded(
+                    child: Center(
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: AppColors.obsidian,
+                        ),
                       ),
                     ),
-                  ),
-                )
-              else if (hasFatalError)
-                Expanded(
-                  child: Center(
-                    child: Padding(
+                  )
+                else if (hasFatalError)
+                  Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          24,
+                          0,
+                          24,
+                          AppTheme.floatingNavBottomClearance,
+                        ),
+                        child: AppErrorView(
+                          title: 'Could not load Vault',
+                          message: 'Your local gallery did not open cleanly. Tap retry to reload.',
+                          retryLabel: 'Retry',
+                          onRetry: () =>
+                              ref.invalidate(recreationsControllerProvider),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: ListView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.fromLTRB(
                         24,
-                        0,
+                        10,
                         24,
-                        AppTheme.floatingNavBottomClearance,
+                        AppTheme.floatingNavBottomClearance + 28,
                       ),
-                      child: AppErrorView(
-                        title: 'Could not load Vault',
-                        message: 'Your local gallery did not open cleanly. Tap retry to reload.',
-                        retryLabel: 'Retry',
-                        onRetry: () =>
-                            ref.invalidate(recreationsControllerProvider),
-                      ),
-                    ),
-                  ),
-                )
-              else
-                Expanded(
-                  child: ListView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(
-                      24,
-                      10,
-                      24,
-                      AppTheme.floatingNavBottomClearance + 28,
-                    ),
-                    children: [
-                      if (query.isNotEmpty && matchedReady.isNotEmpty) ...[
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 10),
-                          child: Text(
-                            'Matching references',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textSecondary,
+                      children: [
+                        if (query.isNotEmpty && matchedReady.isNotEmpty) ...[
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              'Matching references',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           ),
-                        ),
-                        SizedBox(
-                          height: 112,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: matchedReady.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 10),
-                            itemBuilder: (_, idx) {
-                              final item = matchedReady[idx];
-                              return SizedBox(
-                                width: 84,
-                                child: _ReadyMediaCard(
-                                  item: item,
-                                  heroTag: item.inboxItem != null
-                                      ? 'studio_search_inbox_${item.inboxItem!.id}'
-                                      : 'studio_search_sample_${item.sampleItem!.sample.id}',
-                                  isSelecting: false,
-                                  isSelected: false,
-                                  onTap: () {
-                                    if (item.inboxItem != null) {
-                                      if (item.isUrl) {
-                                        unawaited(
-                                          _openInboxUrl(item.inboxItem!),
-                                        );
-                                      } else {
-                                        _previewInboxPhoto(
-                                          item.inboxItem!,
+                          SizedBox(
+                            height: 112,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: matchedReady.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 10),
+                              itemBuilder: (_, idx) {
+                                final item = matchedReady[idx];
+                                return SizedBox(
+                                  width: 84,
+                                  child: _ReadyMediaCard(
+                                    item: item,
+                                    heroTag: item.inboxItem != null
+                                        ? 'studio_search_inbox_${item.inboxItem!.id}'
+                                        : 'studio_search_sample_${item.sampleItem!.sample.id}',
+                                    isSelecting: false,
+                                    isSelected: false,
+                                    onTap: () {
+                                      if (item.inboxItem != null) {
+                                        if (item.isUrl) {
+                                          unawaited(
+                                            _openInboxUrl(item.inboxItem!),
+                                          );
+                                        } else {
+                                          _previewInboxPhoto(
+                                            item.inboxItem!,
+                                            heroTag:
+                                                'studio_search_inbox_${item.inboxItem!.id}',
+                                          );
+                                        }
+                                      } else if (item.sampleItem != null) {
+                                        _previewSample(
+                                          item.sampleItem!,
                                           heroTag:
-                                              'studio_search_inbox_${item.inboxItem!.id}',
+                                              'studio_search_sample_${item.sampleItem!.sample.id}',
                                         );
                                       }
-                                    } else if (item.sampleItem != null) {
-                                      _previewSample(
-                                        item.sampleItem!,
-                                        heroTag:
-                                            'studio_search_sample_${item.sampleItem!.sample.id}',
-                                      );
-                                    }
-                                  },
-                                  onLongPress: () {},
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                      ],
-                      if (showReferencesPocket) ...[
-                        _FrostedVaultPocket(
-                          key: const Key('vault_saved_looks_pocket'),
-                          title: 'Your References',
-                          subtitle: _referencesSubtitle(
-                            readyItems,
-                            customFolders,
-                          ),
-                          backShellColors: const [
-                            Color(0xFFFFE7EE),
-                            Color(0xFFFBD0DB),
-                            Color(0xFFF4B8C9),
-                          ],
-                          glassTopColor: const Color(0x36F46E93),
-                          glassBottomColor: const Color(0x6CE86B92),
-                          ambientShadowColor: const Color(0x20D94A78),
-                          idlePhaseOffset: 0.0,
-                          previewWidgets: readyItems
-                              .take(4)
-                              .map(_buildReadyPreviewMedia)
-                              .toList(),
-                          actionButtonKey: const Key(
-                            'studio_pick_reference_button',
-                          ),
-                          actionIcon: Icons.add_rounded,
-                          actionTooltip: 'Add to Your References',
-                          isActionLoading: _isPickingReference,
-                          onActionTap: _showReferencesQuickActions,
-                          onTap: _openReferencesFolders,
-                        ),
-                        const SizedBox(height: 28),
-                      ],
-                      if (showRecreationsPocket)
-                        _FrostedVaultPocket(
-                          key: const Key('vault_recreations_pocket'),
-                          title: 'Your Recreations',
-                          subtitle: sortedPairs.isNotEmpty
-                              ? '${sortedPairs.length} '
-                                    '${sortedPairs.length == 1 ? 'Matched Pair' : 'Matched Pairs'}'
-                              : 'Tap + to shoot your first pair',
-                          backShellColors: const [
-                            Color(0xFFE9EEFF),
-                            Color(0xFFD5DDFC),
-                            Color(0xFFBAC6FA),
-                          ],
-                          glassTopColor: const Color(0x366B82F6),
-                          glassBottomColor: const Color(0x6C7288F5),
-                          ambientShadowColor: const Color(0x20526BE0),
-                          idlePhaseOffset: 0.42,
-                          previewWidgets: sortedPairs
-                              .take(4)
-                              .map(_buildPairPreviewMedia)
-                              .toList(),
-                          actionButtonKey: const Key(
-                            'studio_empty_recreate_button',
-                          ),
-                          actionIcon: Icons.add_rounded,
-                          actionTooltip: 'Open camera',
-                          onActionTap: () {
-                            HapticFeedback.selectionClick();
-                            context.push('/capture');
-                          },
-                          onTap: _openRecreationsArchive,
-                        ),
-                      if (query.isEmpty) ...[
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            const Text(
-                              'Ready to Shoot',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.3,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const Spacer(),
-                            if (readyPhotos.isNotEmpty)
-                              Semantics(
-                                button: true,
-                                label: 'See all references',
-                                child: SpringPressable(
-                                  pressedScale: 0.96,
-                                  onTap: _openReferencesFolders,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 84,
-                                      minHeight: AppTheme.minTouchTarget,
-                                    ),
-                                    child: Center(
-                                      widthFactor: 1.0,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 9,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                          boxShadow: const [
-                                            BoxShadow(
-                                              color: Color(0x10171216),
-                                              blurRadius: 10,
-                                              offset: Offset(0, 3),
-                                            ),
-                                          ],
-                                        ),
-                                        child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              'See all',
-                                              style: TextStyle(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppColors.textPrimary,
-                                              ),
-                                            ),
-                                            SizedBox(width: 2),
-                                            Icon(
-                                              Icons.chevron_right_rounded,
-                                              size: 18,
-                                              color: AppColors.textSecondary,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        if (readyPhotos.isNotEmpty)
-                          _ReadyToShootCarousel(
-                            items: readyPhotos,
-                            mediaBuilder: _buildReadyPreviewMedia,
-                            onTapItem: (item, heroTag) {
-                              if (item.inboxItem != null) {
-                                _previewInboxPhoto(
-                                  item.inboxItem!,
-                                  heroTag: heroTag,
-                                );
-                              } else if (item.sampleItem != null) {
-                                _previewSample(
-                                  item.sampleItem!,
-                                  heroTag: heroTag,
-                                );
-                              }
-                            },
-                            onShootItem: (item) {
-                              if (item.inboxItem != null) {
-                                unawaited(_shootInbox(item.inboxItem!));
-                              } else if (item.sampleItem != null) {
-                                unawaited(
-                                  _launchSampleInCamera(
-                                    item.sampleItem!.sample,
+                                    },
+                                    onLongPress: () {},
                                   ),
                                 );
-                              }
-                            },
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(22),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x0D171216),
-                                  blurRadius: 16,
-                                  offset: Offset(0, 6),
-                                ),
-                              ],
+                              },
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 42,
-                                      height: 42,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFFF4F4F6),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: const Icon(
-                                        Icons.camera_enhance_outlined,
-                                        size: 20,
-                                        color: AppColors.obsidian,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    const Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'No references ready yet',
-                                            style: TextStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppColors.textPrimary,
-                                            ),
-                                          ),
-                                          SizedBox(height: 2),
-                                          Text(
-                                            'Import a photo or save looks from Discover to frame live.',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              height: 1.35,
-                                              color: AppColors.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                          ),
+                          const SizedBox(height: 22),
+                        ],
+                        if (showReferencesPocket) ...[
+                          _FrostedVaultPocket(
+                            key: const Key('vault_saved_looks_pocket'),
+                            title: 'Your References',
+                            subtitle: _referencesSubtitle(
+                              readyItems,
+                              customFolders,
+                            ),
+                            backShellColors: const [
+                              Color(0xFFFFE7EE),
+                              Color(0xFFFBD0DB),
+                              Color(0xFFF4B8C9),
+                            ],
+                            glassTopColor: const Color(0x36F46E93),
+                            glassBottomColor: const Color(0x6CE86B92),
+                            ambientShadowColor: const Color(0x20D94A78),
+                            idlePhaseOffset: 0.0,
+                            previewWidgets: readyItems
+                                .take(4)
+                                .map(_buildReadyPreviewMedia)
+                                .toList(),
+                            actionButtonKey: const Key(
+                              'studio_pick_reference_button',
+                            ),
+                            actionIcon: Icons.add_rounded,
+                            actionTooltip: 'Add to Your References',
+                            isActionLoading: _isPickingReference,
+                            onActionTap: _showReferencesQuickActions,
+                            onTap: _openReferencesFolders,
+                          ),
+                          const SizedBox(height: 28),
+                        ],
+                        if (showRecreationsPocket)
+                          _FrostedVaultPocket(
+                            key: const Key('vault_recreations_pocket'),
+                            title: 'Your Recreations',
+                            subtitle: sortedPairs.isNotEmpty
+                                ? '${sortedPairs.length} '
+                                      '${sortedPairs.length == 1 ? 'Matched Pair' : 'Matched Pairs'}'
+                                : 'Tap + to shoot your first pair',
+                            backShellColors: const [
+                              Color(0xFFE9EEFF),
+                              Color(0xFFD5DDFC),
+                              Color(0xFFBAC6FA),
+                            ],
+                            glassTopColor: const Color(0x366B82F6),
+                            glassBottomColor: const Color(0x6C7288F5),
+                            ambientShadowColor: const Color(0x20526BE0),
+                            idlePhaseOffset: 0.42,
+                            previewWidgets: sortedPairs
+                                .take(4)
+                                .map(_buildPairPreviewMedia)
+                                .toList(),
+                            actionButtonKey: const Key(
+                              'studio_empty_recreate_button',
+                            ),
+                            actionIcon: Icons.add_rounded,
+                            actionTooltip: 'Open camera',
+                            onActionTap: () {
+                              HapticFeedback.selectionClick();
+                              context.push('/capture');
+                            },
+                            onTap: _openRecreationsArchive,
+                          ),
+                        if (query.isEmpty) ...[
+                          const SizedBox(height: 28),
+                          Row(
+                            children: [
+                              const Text(
+                                'Ready to Shoot',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
+                                  color: AppColors.textPrimary,
                                 ),
-                                const SizedBox(height: 14),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: SpringPressable(
-                                        pressedScale: 0.96,
-                                        onTap: () =>
-                                            unawaited(_pickPhotoFromGallery()),
+                              ),
+                              const Spacer(),
+                              if (readyPhotos.isNotEmpty)
+                                Semantics(
+                                  button: true,
+                                  label: 'See all references',
+                                  child: SpringPressable(
+                                    pressedScale: 0.96,
+                                    onTap: _openReferencesFolders,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minWidth: 84,
+                                        minHeight: AppTheme.minTouchTarget,
+                                      ),
+                                      child: Center(
+                                        widthFactor: 1.0,
                                         child: Container(
-                                          height: 40,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 9,
+                                          ),
                                           decoration: BoxDecoration(
-                                            color: AppColors.obsidian,
+                                            color: Colors.white,
                                             borderRadius: BorderRadius.circular(
                                               999,
                                             ),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: const Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Icon(
-                                                Icons.add_rounded,
-                                                size: 17,
-                                                color: Colors.white,
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Color(0x10171216),
+                                                blurRadius: 10,
+                                                offset: Offset(0, 3),
                                               ),
-                                              SizedBox(width: 5),
+                                            ],
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
                                               Text(
-                                                'Add Photo',
+                                                'See all',
                                                 style: TextStyle(
-                                                  fontSize: 13,
+                                                  fontSize: 13.5,
                                                   fontWeight: FontWeight.w700,
-                                                  color: Colors.white,
+                                                  color: AppColors.textPrimary,
                                                 ),
+                                              ),
+                                              SizedBox(width: 2),
+                                              Icon(
+                                                Icons.chevron_right_rounded,
+                                                size: 18,
+                                                color: AppColors.textSecondary,
                                               ),
                                             ],
                                           ),
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: SpringPressable(
-                                        pressedScale: 0.96,
-                                        onTap: () {
-                                          HapticFeedback.selectionClick();
-                                          context.go('/references');
-                                        },
-                                        child: Container(
-                                          height: 40,
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFF4F4F6),
-                                            borderRadius: BorderRadius.circular(
-                                              999,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (readyPhotos.isNotEmpty)
+                            _ReadyToShootCarousel(
+                              items: readyPhotos,
+                              mediaBuilder: _buildReadyPreviewMedia,
+                              onTapItem: (item, heroTag) {
+                                if (item.inboxItem != null) {
+                                  _previewInboxPhoto(
+                                    item.inboxItem!,
+                                    heroTag: heroTag,
+                                  );
+                                } else if (item.sampleItem != null) {
+                                  _previewSample(
+                                    item.sampleItem!,
+                                    heroTag: heroTag,
+                                  );
+                                }
+                              },
+                              onShootItem: (item) {
+                                if (item.inboxItem != null) {
+                                  unawaited(_shootInbox(item.inboxItem!));
+                                } else if (item.sampleItem != null) {
+                                  unawaited(
+                                    _launchSampleInCamera(
+                                      item.sampleItem!.sample,
+                                    ),
+                                  );
+                                }
+                              },
+                            )
+                          else
+                            Container(
+                              padding: const EdgeInsets.all(18),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(22),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x0D171216),
+                                    blurRadius: 16,
+                                    offset: Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFFF4F4F6),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const Icon(
+                                          Icons.camera_enhance_outlined,
+                                          size: 20,
+                                          color: AppColors.obsidian,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      const Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'No references ready yet',
+                                              style: TextStyle(
+                                                fontSize: 14.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.textPrimary,
+                                              ),
                                             ),
+                                            SizedBox(height: 2),
+                                            Text(
+                                              'Import a photo or save looks from Discover to frame live.',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                height: 1.35,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: SpringPressable(
+                                          pressedScale: 0.96,
+                                          onTap: () => unawaited(
+                                            _pickPhotoFromGallery(),
                                           ),
-                                          alignment: Alignment.center,
-                                          child: const Text(
-                                            'Discover',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppColors.textPrimary,
+                                          child: Container(
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.obsidian,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: const Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Icons.add_rounded,
+                                                  size: 17,
+                                                  color: Colors.white,
+                                                ),
+                                                SizedBox(width: 5),
+                                                Text(
+                                                  'Add Photo',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: SpringPressable(
+                                          pressedScale: 0.96,
+                                          onTap: () {
+                                            HapticFeedback.selectionClick();
+                                            context.go('/references');
+                                          },
+                                          child: Container(
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF4F4F6),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: const Text(
+                                              'Discover',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                      ],
-                      if (!showReferencesPocket && !showRecreationsPocket)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 64),
-                          child: Center(
-                            child: Text(
-                              'No results found',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: AppColors.textSecondary,
+                        ],
+                        if (!showReferencesPocket && !showRecreationsPocket)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 64),
+                            child: Center(
+                              child: Text(
+                                'No results found',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1061,14 +1088,25 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   }
 
   Widget _buildSearchField() {
+    final bool isFocused = _searchFocusNode.hasFocus;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
-      child: Container(
+      child: AnimatedContainer(
+        key: const Key('vault_search_container'),
+        duration: AppMotion.resolveDuration(
+          context,
+          const Duration(milliseconds: 180),
+        ),
+        curve: Curves.easeOutCubic,
         height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: isFocused ? AppColors.obsidian : Colors.transparent,
+            width: 1.5,
+          ),
           boxShadow: const [
             BoxShadow(
               color: Color(0x0E171216),
@@ -1085,25 +1123,39 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: TextField(
-                controller: _searchController,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                onChanged: (v) => setState(() => _searchQuery = v),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
+              child: TextSelectionTheme(
+                data: TextSelectionThemeData(
+                  cursorColor: AppColors.obsidian,
+                  selectionColor: AppColors.obsidian.withValues(alpha: 0.18),
+                  selectionHandleColor: AppColors.obsidian,
                 ),
-                decoration: InputDecoration(
-                  hintText: 'Search Vault',
-                  hintStyle: TextStyle(
+                child: TextField(
+                  controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  style: const TextStyle(
                     fontSize: 14,
-                    color: AppColors.textSecondary.withValues(alpha: 0.56),
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimary,
                   ),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
+                  decoration: InputDecoration(
+                    hintText: 'Search Vault',
+                    hintStyle: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textSecondary.withValues(alpha: 0.56),
+                    ),
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.zero,
+                  ),
                 ),
               ),
             ),
@@ -1188,6 +1240,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   setState(() {
                     _isSearchOpen = !_isSearchOpen;
                     if (!_isSearchOpen) {
+                      _searchFocusNode.unfocus();
                       _searchController.clear();
                       _searchQuery = '';
                     }
@@ -3954,6 +4007,7 @@ class _FolderDateFilterBar extends StatelessWidget {
           // Opposite right: dedicated Filter dropdown menu (All time / Month / Day / Range)
           PopupMenuButton<_DateFilterMode>(
             tooltip: 'Filter by date',
+            constraints: const BoxConstraints(minWidth: 204, maxWidth: 268),
             color: Colors.white,
             elevation: 8,
             shape: RoundedRectangleBorder(
@@ -3990,7 +4044,7 @@ class _FolderDateFilterBar extends StatelessWidget {
                           : AppColors.textSecondary,
                     ),
                     const SizedBox(width: 10),
-                    const Text('All time'),
+                    const Text('All time', maxLines: 1, softWrap: false),
                   ],
                 ),
               ),
@@ -4006,7 +4060,7 @@ class _FolderDateFilterBar extends StatelessWidget {
                           : AppColors.textSecondary,
                     ),
                     const SizedBox(width: 10),
-                    const Text('Specific month'),
+                    const Text('Specific month', maxLines: 1, softWrap: false),
                   ],
                 ),
               ),
@@ -4022,7 +4076,7 @@ class _FolderDateFilterBar extends StatelessWidget {
                           : AppColors.textSecondary,
                     ),
                     const SizedBox(width: 10),
-                    const Text('Specific day'),
+                    const Text('Specific day', maxLines: 1, softWrap: false),
                   ],
                 ),
               ),
@@ -4038,7 +4092,7 @@ class _FolderDateFilterBar extends StatelessWidget {
                           : AppColors.textSecondary,
                     ),
                     const SizedBox(width: 10),
-                    const Text('Date range'),
+                    const Text('Date range', maxLines: 1, softWrap: false),
                   ],
                 ),
               ),
@@ -4418,433 +4472,448 @@ class _FolderDetailPageState extends ConsumerState<_FolderDetailPage> {
       (i) => i.createdAt,
     );
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: StudioContentFrame(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-                child: Row(
-                  children: [
-                    Semantics(
-                      button: true,
-                      label: 'Back to Your References',
-                      child: SpringPressable(
-                        pressedScale: 0.92,
-                        onTap: () => Navigator.of(context).pop(),
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Color(0x142E131B),
-                                blurRadius: 12,
-                                offset: Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.arrow_back_rounded,
-                            size: 22,
-                            color: AppColors.textPrimary,
+    return PopScope(
+      canPop: _selectedKeys.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedKeys.isNotEmpty) {
+          HapticFeedback.selectionClick();
+          setState(() => _selectedKeys.clear());
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: StudioContentFrame(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                  child: Row(
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: 'Back to Your References',
+                        child: SpringPressable(
+                          pressedScale: 0.92,
+                          onTap: () => Navigator.of(context).pop(),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(0x142E131B),
+                                  blurRadius: 12,
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 22,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: activeCustomFolder != null
-                          ? Semantics(
-                              button: true,
-                              label: 'Rename folder $liveTitle',
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => unawaited(
-                                  _promptRenameFolder(
-                                    context: context,
-                                    ref: ref,
-                                    folder: activeCustomFolder!,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: activeCustomFolder != null
+                            ? Semantics(
+                                button: true,
+                                label: 'Rename folder $liveTitle',
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => unawaited(
+                                    _promptRenameFolder(
+                                      context: context,
+                                      ref: ref,
+                                      folder: activeCustomFolder!,
+                                    ),
                                   ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 6,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          liveTitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleLarge
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w800,
-                                              ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            liveTitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleLarge
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Icon(
-                                        Icons.edit_rounded,
-                                        size: 16,
-                                        color: AppColors.textSecondary
-                                            .withValues(alpha: 0.72),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Icon(
+                                          Icons.edit_rounded,
+                                          size: 16,
+                                          color: AppColors.textSecondary
+                                              .withValues(alpha: 0.72),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
+                              )
+                            : Text(
+                                liveTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.w800),
                               ),
-                            )
-                          : Text(
-                              liveTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                            ),
-                    ),
-                    if (!widget.isLinksFolder)
-                      Semantics(
-                        button: true,
-                        label: widget.isDiscoverFolder
-                            ? 'Browse Discover'
-                            : 'Add photo to $liveTitle',
-                        child: Tooltip(
-                          message: widget.isDiscoverFolder
+                      ),
+                      if (!widget.isLinksFolder)
+                        Semantics(
+                          button: true,
+                          label: widget.isDiscoverFolder
                               ? 'Browse Discover'
-                              : 'Add photo',
-                          child: SpringPressable(
-                            pressedScale: 0.94,
-                            onTap: () {
-                              if (widget.isDiscoverFolder) {
-                                HapticFeedback.selectionClick();
-                                final router = GoRouter.of(context);
-                                Navigator.of(context)
-                                    .popUntil((route) => route.isFirst);
-                                router.go('/references');
-                              } else {
-                                unawaited(
-                                  widget.onPickPhoto(
-                                    widget.isCustomFolder
-                                        ? widget.folderId
-                                        : null,
-                                  ),
-                                );
-                              }
-                            },
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Color(0x142E131B),
-                                    blurRadius: 12,
-                                    offset: Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.add_rounded,
-                                size: 24,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (activeCustomFolder != null ||
-                        isDefaultVaultFolderId(widget.folderId)) ...[
-                      const SizedBox(width: 8),
-                      Semantics(
-                        button: true,
-                        label: 'Folder options',
-                        child: Tooltip(
-                          message: 'Folder options',
-                          child: SpringPressable(
-                            pressedScale: 0.94,
-                            onTap: () {
-                              if (activeCustomFolder != null) {
-                                unawaited(
-                                  _showCurrentFolderOptions(activeCustomFolder),
-                                );
-                              } else {
-                                final int? currentColor = ref.read(
-                                  defaultFolderColorsProvider,
-                                )[widget.folderId];
-                                unawaited(
-                                  _showDefaultFolderDetailOptions(
-                                    folderId: widget.folderId,
-                                    folderName: liveTitle,
-                                    currentColorValue: currentColor,
-                                  ),
-                                );
-                              }
-                            },
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Color(0x142E131B),
-                                    blurRadius: 12,
-                                    offset: Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.more_horiz_rounded,
-                                size: 22,
-                                color: AppColors.textPrimary,
+                              : 'Add photo to $liveTitle',
+                          child: Tooltip(
+                            message: widget.isDiscoverFolder
+                                ? 'Browse Discover'
+                                : 'Add photo',
+                            child: SpringPressable(
+                              pressedScale: 0.94,
+                              onTap: () {
+                                if (widget.isDiscoverFolder) {
+                                  HapticFeedback.selectionClick();
+                                  final router = GoRouter.of(context);
+                                  Navigator.of(context)
+                                      .popUntil((route) => route.isFirst);
+                                  router.go('/references');
+                                } else {
+                                  unawaited(
+                                    widget.onPickPhoto(
+                                      widget.isCustomFolder
+                                          ? widget.folderId
+                                          : null,
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Container(
+                                width: 44,
+                                height: 44,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Color(0x142E131B),
+                                      blurRadius: 12,
+                                      offset: Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.add_rounded,
+                                  size: 24,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
+                      if (activeCustomFolder != null ||
+                          isDefaultVaultFolderId(widget.folderId)) ...[
+                        const SizedBox(width: 8),
+                        Semantics(
+                          button: true,
+                          label: 'Folder options',
+                          child: Tooltip(
+                            message: 'Folder options',
+                            child: SpringPressable(
+                              pressedScale: 0.94,
+                              onTap: () {
+                                if (activeCustomFolder != null) {
+                                  unawaited(
+                                    _showCurrentFolderOptions(
+                                      activeCustomFolder,
+                                    ),
+                                  );
+                                } else {
+                                  final int? currentColor = ref.read(
+                                    defaultFolderColorsProvider,
+                                  )[widget.folderId];
+                                  unawaited(
+                                    _showDefaultFolderDetailOptions(
+                                      folderId: widget.folderId,
+                                      folderName: liveTitle,
+                                      currentColorValue: currentColor,
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Container(
+                                width: 44,
+                                height: 44,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Color(0x142E131B),
+                                      blurRadius: 12,
+                                      offset: Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.more_horiz_rounded,
+                                  size: 22,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              _FolderDateFilterBar(
-                filter: _dateFilter,
-                availableMonths: months,
-                onFilterChanged: (next) => setState(() => _dateFilter = next),
-              ),
-              Expanded(
-                child: groups.isEmpty
-                    ? (folderItems.isNotEmpty && _dateFilter.isFiltered
-                          ? _FilteredDateEmptyState(
-                              onReset: () => setState(
-                                () => _dateFilter =
-                                    const _DateFilterSpec.allTime(),
-                              ),
-                            )
-                          : SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(
-                                24,
-                                24,
-                                24,
-                                AppTheme.floatingNavBottomClearance + 24,
-                              ),
-                              child: _SavedLooksEmptySlot(
-                                isPhotosTab: !widget.isLinksFolder,
-                                isDiscoverFolder: widget.isDiscoverFolder,
-                                onTapAddPhoto: () => unawaited(
-                                  widget.onPickPhoto(
-                                    widget.isCustomFolder
-                                        ? widget.folderId
-                                        : null,
-                                  ),
+                _FolderDateFilterBar(
+                  filter: _dateFilter,
+                  availableMonths: months,
+                  onFilterChanged: (next) => setState(() => _dateFilter = next),
+                ),
+                Expanded(
+                  child: groups.isEmpty
+                      ? (folderItems.isNotEmpty && _dateFilter.isFiltered
+                            ? _FilteredDateEmptyState(
+                                onReset: () => setState(
+                                  () => _dateFilter =
+                                      const _DateFilterSpec.allTime(),
                                 ),
-                              ),
-                            ))
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(
-                          bottom: AppTheme.floatingNavBottomClearance + 28,
-                        ),
-                        itemCount: groups.length,
-                        itemBuilder: (_, gIdx) {
-                          final group = groups[gIdx];
-                          final bool showAsLinkRows =
-                              widget.isLinksFolder ||
-                              widget.fileFilter == _RefFolderFilter.links ||
-                              group.items.every((i) => i.isUrl);
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Padding(
+                              )
+                            : SingleChildScrollView(
                                 padding: const EdgeInsets.fromLTRB(
-                                  20,
-                                  14,
-                                  20,
-                                  10,
+                                  24,
+                                  24,
+                                  24,
+                                  AppTheme.floatingNavBottomClearance + 24,
                                 ),
-                                child: Text(
-                                  group.label,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.1,
-                                    color: AppColors.textSecondary,
+                                child: _SavedLooksEmptySlot(
+                                  isPhotosTab: !widget.isLinksFolder,
+                                  isDiscoverFolder: widget.isDiscoverFolder,
+                                  onTapAddPhoto: () => unawaited(
+                                    widget.onPickPhoto(
+                                      widget.isCustomFolder
+                                          ? widget.folderId
+                                          : null,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
+                              ))
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(
+                            bottom: AppTheme.floatingNavBottomClearance + 28,
+                          ),
+                          itemCount: groups.length,
+                          itemBuilder: (_, gIdx) {
+                            final group = groups[gIdx];
+                            final bool showAsLinkRows =
+                                widget.isLinksFolder ||
+                                widget.fileFilter == _RefFolderFilter.links ||
+                                group.items.every((i) => i.isUrl);
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    14,
+                                    20,
+                                    10,
+                                  ),
+                                  child: Text(
+                                    group.label,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: -0.1,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
                                 ),
-                                child: showAsLinkRows
-                                    ? ListView.separated(
-                                        shrinkWrap: true,
-                                        physics:
-                                            const NeverScrollableScrollPhysics(),
-                                        itemCount: group.items.length,
-                                        separatorBuilder: (_, _) =>
-                                            const SizedBox(height: 10),
-                                        itemBuilder: (_, idx) {
-                                          final item = group.items[idx];
-                                          final inbox = item.inboxItem;
-                                          if (inbox == null) {
-                                            return const SizedBox.shrink();
-                                          }
-                                          return _LinkBookmarkRow(
-                                            item: item,
-                                            inbox: inbox,
-                                            isSelecting: _isSelecting,
-                                            isSelected: _selectedKeys.contains(
-                                              item.selectionKey,
-                                            ),
-                                            onTap: () {
-                                              if (_isSelecting) {
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: showAsLinkRows
+                                      ? ListView.separated(
+                                          shrinkWrap: true,
+                                          physics:
+                                              const NeverScrollableScrollPhysics(),
+                                          itemCount: group.items.length,
+                                          separatorBuilder: (_, _) =>
+                                              const SizedBox(height: 10),
+                                          itemBuilder: (_, idx) {
+                                            final item = group.items[idx];
+                                            final inbox = item.inboxItem;
+                                            if (inbox == null) {
+                                              return const SizedBox.shrink();
+                                            }
+                                            return _LinkBookmarkRow(
+                                              item: item,
+                                              inbox: inbox,
+                                              isSelecting: _isSelecting,
+                                              isSelected: _selectedKeys
+                                                  .contains(item.selectionKey),
+                                              onTap: () {
+                                                if (_isSelecting) {
+                                                  _toggleKey(item.selectionKey);
+                                                } else {
+                                                  widget.onOpenInboxUrl(inbox);
+                                                }
+                                              },
+                                              onLongPress: () {
+                                                HapticFeedback.mediumImpact();
                                                 _toggleKey(item.selectionKey);
-                                              } else {
-                                                widget.onOpenInboxUrl(inbox);
-                                              }
-                                            },
-                                            onLongPress: () {
-                                              HapticFeedback.mediumImpact();
-                                              _toggleKey(item.selectionKey);
-                                            },
-                                          );
-                                        },
-                                      )
-                                    : GridView.builder(
-                                        shrinkWrap: true,
-                                        physics:
-                                            const NeverScrollableScrollPhysics(),
-                                        gridDelegate:
-                                            SliverGridDelegateWithFixedCrossAxisCount(
-                                              crossAxisCount:
-                                                  MediaQuery.sizeOf(context)
-                                                          .width >=
-                                                      360
-                                                  ? 4
-                                                  : 3,
-                                              crossAxisSpacing: 8,
-                                              mainAxisSpacing: 12,
-                                              childAspectRatio: 0.62,
-                                            ),
-                                        itemCount: group.items.length,
-                                        itemBuilder: (_, idx) {
-                                          final item = group.items[idx];
-                                          return Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            children: [
-                                              Expanded(
-                                                child: _ReadyMediaCard(
-                                                  item: item,
-                                                  heroTag: item.isPhoto
-                                                      ? (item.inboxItem != null
-                                                            ? 'studio_inbox_${item.inboxItem!.id}'
-                                                            : 'studio_sample_${item.sampleItem!.sample.id}')
-                                                      : null,
-                                                  borderRadius: 14,
-                                                  isSelecting: _isSelecting,
-                                                  isSelected: _selectedKeys
-                                                      .contains(
-                                                        item.selectionKey,
-                                                      ),
-                                                  onTap: () {
-                                                    if (_isSelecting) {
+                                              },
+                                            );
+                                          },
+                                        )
+                                      : GridView.builder(
+                                          shrinkWrap: true,
+                                          physics:
+                                              const NeverScrollableScrollPhysics(),
+                                          gridDelegate:
+                                              SliverGridDelegateWithFixedCrossAxisCount(
+                                                crossAxisCount:
+                                                    MediaQuery.sizeOf(context)
+                                                            .width >=
+                                                        360
+                                                    ? 4
+                                                    : 3,
+                                                crossAxisSpacing: 8,
+                                                mainAxisSpacing: 12,
+                                                childAspectRatio: 0.62,
+                                              ),
+                                          itemCount: group.items.length,
+                                          itemBuilder: (_, idx) {
+                                            final item = group.items[idx];
+                                            return Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                Expanded(
+                                                  child: _ReadyMediaCard(
+                                                    item: item,
+                                                    heroTag: item.isPhoto
+                                                        ? (item.inboxItem !=
+                                                                  null
+                                                              ? 'studio_inbox_${item.inboxItem!.id}'
+                                                              : 'studio_sample_${item.sampleItem!.sample.id}')
+                                                        : null,
+                                                    borderRadius: 14,
+                                                    isSelecting: _isSelecting,
+                                                    isSelected: _selectedKeys
+                                                        .contains(
+                                                          item.selectionKey,
+                                                        ),
+                                                    onTap: () {
+                                                      if (_isSelecting) {
+                                                        _toggleKey(
+                                                          item.selectionKey,
+                                                        );
+                                                      } else if (item
+                                                              .inboxItem !=
+                                                          null) {
+                                                        if (item.isUrl) {
+                                                          widget.onOpenInboxUrl(
+                                                            item.inboxItem!,
+                                                          );
+                                                        } else {
+                                                          widget
+                                                              .onPreviewInboxPhoto(
+                                                                item.inboxItem!,
+                                                              );
+                                                        }
+                                                      } else if (item
+                                                              .sampleItem !=
+                                                          null) {
+                                                        widget.onPreviewSample(
+                                                          item.sampleItem!,
+                                                        );
+                                                      }
+                                                    },
+                                                    onLongPress: () {
+                                                      HapticFeedback.mediumImpact();
                                                       _toggleKey(
                                                         item.selectionKey,
                                                       );
-                                                    } else if (item.inboxItem !=
-                                                        null) {
-                                                      if (item.isUrl) {
-                                                        widget.onOpenInboxUrl(
-                                                          item.inboxItem!,
-                                                        );
-                                                      } else {
-                                                        widget
-                                                            .onPreviewInboxPhoto(
-                                                              item.inboxItem!,
-                                                            );
-                                                      }
-                                                    } else if (item
-                                                            .sampleItem !=
-                                                        null) {
-                                                      widget.onPreviewSample(
-                                                        item.sampleItem!,
-                                                      );
-                                                    }
-                                                  },
-                                                  onLongPress: () {
-                                                    HapticFeedback.mediumImpact();
-                                                    _toggleKey(
-                                                      item.selectionKey,
-                                                    );
-                                                  },
+                                                    },
+                                                  ),
                                                 ),
-                                              ),
-                                              const SizedBox(height: 5),
-                                              Text(
-                                                _formatTimeOfDay(
-                                                  item.createdAt,
+                                                const SizedBox(height: 5),
+                                                Text(
+                                                  _formatTimeOfDay(
+                                                    item.createdAt,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w500,
+                                                    color:
+                                                        AppColors.textSecondary,
+                                                    height: 1.15,
+                                                  ),
                                                 ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 10.5,
-                                                  fontWeight: FontWeight.w500,
-                                                  color:
-                                                      AppColors.textSecondary,
-                                                  height: 1.15,
-                                                ),
-                                              ),
-                                            ],
-                                          );
-                                        },
-                                      ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-              ),
-              if (_isSelecting)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    8,
-                    20,
-                    AppTheme.floatingNavBottomClearance + 10,
-                  ),
-                  child: _SelectionActionBar(
-                    selectedCount: _selectedKeys.length,
-                    allSelected: _selectedKeys.length == visibleItems.length,
-                    onMove: widget.isLinksFolder ? null : _moveSelectedToFolder,
-                    onSelectAll: () {
-                      setState(() {
-                        for (final item in visibleItems) {
-                          _selectedKeys.add(item.selectionKey);
-                        }
-                      });
-                    },
-                    onCancel: () => setState(() => _selectedKeys.clear()),
-                    onDelete: () => _deleteSelected(allItems),
-                  ),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
                 ),
-            ],
+                if (_isSelecting)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      20,
+                      8,
+                      20,
+                      AppTheme.floatingNavBottomClearance + 10,
+                    ),
+                    child: _SelectionActionBar(
+                      selectedCount: _selectedKeys.length,
+                      allSelected: _selectedKeys.length == visibleItems.length,
+                      onMove: widget.isLinksFolder
+                          ? null
+                          : _moveSelectedToFolder,
+                      onSelectAll: () {
+                        setState(() {
+                          for (final item in visibleItems) {
+                            _selectedKeys.add(item.selectionKey);
+                          }
+                        });
+                      },
+                      onCancel: () => setState(() => _selectedKeys.clear()),
+                      onDelete: () => _deleteSelected(allItems),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -4929,199 +4998,210 @@ class _RecreationsArchivePageState
       (p) => p.createdAt,
     );
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: StudioContentFrame(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 20, 8),
-                child: Row(
-                  children: [
-                    AppIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      semanticLabel: 'Back to Vault',
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Your Recreations',
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w800),
+    return PopScope(
+      canPop: _selectedPairIds.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedPairIds.isNotEmpty) {
+          HapticFeedback.selectionClick();
+          setState(() => _selectedPairIds.clear());
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: StudioContentFrame(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 20, 8),
+                  child: Row(
+                    children: [
+                      AppIconButton(
+                        icon: Icons.arrow_back_rounded,
+                        semanticLabel: 'Back to Vault',
+                        onPressed: () => Navigator.of(context).pop(),
                       ),
-                    ),
-                    Semantics(
-                      button: true,
-                      label: 'Open camera',
-                      child: Tooltip(
-                        message: 'Open camera',
-                        child: SpringPressable(
-                          pressedScale: 0.94,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            context.push('/capture');
-                          },
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(0x122E131B),
-                                  blurRadius: 12,
-                                  offset: Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.camera_alt_rounded,
-                              size: 21,
-                              color: AppColors.textPrimary,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Your Recreations',
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      Semantics(
+                        button: true,
+                        label: 'Open camera',
+                        child: Tooltip(
+                          message: 'Open camera',
+                          child: SpringPressable(
+                            pressedScale: 0.94,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              context.push('/capture');
+                            },
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Color(0x122E131B),
+                                    blurRadius: 12,
+                                    offset: Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.camera_alt_rounded,
+                                size: 21,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              _FolderDateFilterBar(
-                filter: _dateFilter,
-                availableMonths: months,
-                onFilterChanged: (next) => setState(() {
-                  _dateFilter = next;
-                  _selectedPairIds.clear();
-                }),
-              ),
-              Expanded(
-                child: groups.isEmpty
-                    ? (localPairs.isNotEmpty && _dateFilter.isFiltered
-                          ? _FilteredDateEmptyState(
-                              onReset: () => setState(() {
-                                _dateFilter = const _DateFilterSpec.allTime();
-                                _selectedPairIds.clear();
-                              }),
-                            )
-                          : _EmptyRecreationsState(
-                              onOpenCamera: () {
-                                HapticFeedback.selectionClick();
-                                context.push('/capture');
-                              },
-                            ))
-                    : ListView.builder(
-                        padding: EdgeInsets.only(
-                          bottom: _isSelecting
-                              ? 20
-                              : AppTheme.floatingNavBottomClearance + 28,
-                        ),
-                        itemCount: groups.length,
-                        itemBuilder: (_, gIdx) {
-                          final group = groups[gIdx];
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  20,
-                                  14,
-                                  20,
-                                  10,
-                                ),
-                                child: Text(
-                                  group.label,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.1,
-                                    color: AppColors.textSecondary,
+                _FolderDateFilterBar(
+                  filter: _dateFilter,
+                  availableMonths: months,
+                  onFilterChanged: (next) => setState(() {
+                    _dateFilter = next;
+                    _selectedPairIds.clear();
+                  }),
+                ),
+                Expanded(
+                  child: groups.isEmpty
+                      ? (localPairs.isNotEmpty && _dateFilter.isFiltered
+                            ? _FilteredDateEmptyState(
+                                onReset: () => setState(() {
+                                  _dateFilter = const _DateFilterSpec.allTime();
+                                  _selectedPairIds.clear();
+                                }),
+                              )
+                            : _EmptyRecreationsState(
+                                onOpenCamera: () {
+                                  HapticFeedback.selectionClick();
+                                  context.push('/capture');
+                                },
+                              ))
+                      : ListView.builder(
+                          padding: EdgeInsets.only(
+                            bottom: _isSelecting
+                                ? 20
+                                : AppTheme.floatingNavBottomClearance + 28,
+                          ),
+                          itemCount: groups.length,
+                          itemBuilder: (_, gIdx) {
+                            final group = groups[gIdx];
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    14,
+                                    20,
+                                    10,
+                                  ),
+                                  child: Text(
+                                    group.label,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: -0.1,
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: GridView.builder(
-                                  shrinkWrap: true,
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  gridDelegate:
-                                      SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount:
-                                            MediaQuery.sizeOf(context).width >=
-                                                360
-                                            ? 4
-                                            : 3,
-                                        crossAxisSpacing: 8,
-                                        mainAxisSpacing: 8,
-                                        childAspectRatio: 0.74,
-                                      ),
-                                  itemCount: group.items.length,
-                                  itemBuilder: (context, index) {
-                                    final pair = group.items[index];
-                                    return _ContactSheetPairCard(
-                                      pair: pair,
-                                      isSelecting: _isSelecting,
-                                      isSelected: _selectedPairIds.contains(
-                                        pair.id,
-                                      ),
-                                      onTap: () {
-                                        if (_isSelecting) {
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: GridView.builder(
+                                    shrinkWrap: true,
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount:
+                                              MediaQuery.sizeOf(context)
+                                                      .width >=
+                                                  360
+                                              ? 4
+                                              : 3,
+                                          crossAxisSpacing: 8,
+                                          mainAxisSpacing: 8,
+                                          childAspectRatio: 0.74,
+                                        ),
+                                    itemCount: group.items.length,
+                                    itemBuilder: (context, index) {
+                                      final pair = group.items[index];
+                                      return _ContactSheetPairCard(
+                                        pair: pair,
+                                        isSelecting: _isSelecting,
+                                        isSelected: _selectedPairIds.contains(
+                                          pair.id,
+                                        ),
+                                        onTap: () {
+                                          if (_isSelecting) {
+                                            _togglePairSelection(pair.id);
+                                          } else {
+                                            RecreationDetailSheet.show(
+                                              context,
+                                              pair,
+                                            );
+                                          }
+                                        },
+                                        onLongPress: () {
+                                          HapticFeedback.mediumImpact();
                                           _togglePairSelection(pair.id);
-                                        } else {
-                                          RecreationDetailSheet.show(
-                                            context,
-                                            pair,
-                                          );
-                                        }
-                                      },
-                                      onLongPress: () {
-                                        HapticFeedback.mediumImpact();
-                                        _togglePairSelection(pair.id);
-                                      },
-                                    );
-                                  },
+                                        },
+                                      );
+                                    },
+                                  ),
                                 ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-              ),
-              if (_isSelecting)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    8,
-                    20,
-                    AppTheme.floatingNavBottomClearance + 10,
-                  ),
-                  child: _SelectionActionBar(
-                    selectedCount: _selectedPairIds.length,
-                    allSelected:
-                        visiblePairs.isNotEmpty &&
-                        visiblePairs.every(
-                          (pair) => _selectedPairIds.contains(pair.id),
+                              ],
+                            );
+                          },
                         ),
-                    onMove: null,
-                    onSelectAll: () {
-                      setState(() {
-                        for (final pair in visiblePairs) {
-                          _selectedPairIds.add(pair.id);
-                        }
-                      });
-                    },
-                    onCancel: () => setState(() => _selectedPairIds.clear()),
-                    onDelete: _deleteSelectedPairs,
-                  ),
                 ),
-            ],
+                if (_isSelecting)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      20,
+                      8,
+                      20,
+                      AppTheme.floatingNavBottomClearance + 10,
+                    ),
+                    child: _SelectionActionBar(
+                      selectedCount: _selectedPairIds.length,
+                      allSelected:
+                          visiblePairs.isNotEmpty &&
+                          visiblePairs.every(
+                            (pair) => _selectedPairIds.contains(pair.id),
+                          ),
+                      onMove: null,
+                      onSelectAll: () {
+                        setState(() {
+                          for (final pair in visiblePairs) {
+                            _selectedPairIds.add(pair.id);
+                          }
+                        });
+                      },
+                      onCancel: () => setState(() => _selectedPairIds.clear()),
+                      onDelete: _deleteSelectedPairs,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

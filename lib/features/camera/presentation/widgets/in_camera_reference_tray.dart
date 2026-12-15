@@ -10,11 +10,11 @@ import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
-import 'package:shotti_app/core/widgets/shotti_soft_icons.dart';
 import 'package:shotti_app/features/camera/data/device_gallery_service.dart';
 import 'package:shotti_app/features/camera/domain/sample_reference_item.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/camera/presentation/widgets/camera_soft_icons.dart';
+import 'package:shotti_app/features/camera/presentation/widgets/darkroom_saved_references_browser.dart';
 import 'package:shotti_app/features/explore/data/demo_showcase_catalog.dart';
 import 'package:shotti_app/features/explore/presentation/saved_lookbook_provider.dart';
 import 'package:shotti_app/features/inbox/domain/inbox_reference.dart';
@@ -55,7 +55,11 @@ class _InCameraReferenceTrayState extends ConsumerState<InCameraReferenceTray> {
   static const EdgeInsets _gridPadding = EdgeInsets.fromLTRB(16, 14, 16, 20);
   static const double _tileRadius = 14.0;
 
+  final GlobalKey<DarkroomSavedReferencesBrowserState> _savedBrowserKey =
+      GlobalKey<DarkroomSavedReferencesBrowserState>();
+
   int _selectedTab = 0;
+  bool _hasOpenSavedFolder = false;
   String? _loadingTileId;
   bool _isPickingPhoto = false;
   bool _isLoadingGallery = true;
@@ -66,13 +70,32 @@ class _InCameraReferenceTrayState extends ConsumerState<InCameraReferenceTray> {
   @override
   void initState() {
     super.initState();
+    final galleryService = ref.read(deviceGalleryServiceProvider);
+    if (galleryService is DeviceGalleryService &&
+        DeviceGalleryService.cachedPhotos != null &&
+        (DeviceGalleryService.cachedStatus == GalleryAccessStatus.granted ||
+            DeviceGalleryService.cachedStatus == GalleryAccessStatus.limited)) {
+      _galleryStatus = DeviceGalleryService.cachedStatus!;
+      _devicePhotos = DeviceGalleryService.cachedPhotos!;
+      _isLoadingGallery = false;
+    }
     _loadGalleryPreview();
   }
 
   Future<void> _loadGalleryPreview() async {
     final galleryService = ref.read(deviceGalleryServiceProvider);
-    final status = await galleryService.checkPermission();
+    var status = await galleryService.checkPermission();
     if (!mounted) return;
+
+    // On first open when permission has not been asked yet this session,
+    // automatically prompt so the Photos tab fills with device photos directly.
+    if (status == GalleryAccessStatus.denied &&
+        galleryService is DeviceGalleryService &&
+        !DeviceGalleryService.hasAutoPromptedPermission) {
+      DeviceGalleryService.hasAutoPromptedPermission = true;
+      status = await galleryService.requestPermission();
+      if (!mounted) return;
+    }
 
     if (status == GalleryAccessStatus.granted ||
         status == GalleryAccessStatus.limited) {
@@ -247,201 +270,219 @@ class _InCameraReferenceTrayState extends ConsumerState<InCameraReferenceTray> {
 
     final double screenHeight = MediaQuery.sizeOf(context).height;
     final double sheetHeight = math.min(
-      screenHeight * 0.68,
-      (screenHeight * 0.64).clamp(400.0, 540.0),
+      screenHeight * 0.82,
+      (screenHeight * 0.74).clamp(420.0, 620.0),
     );
     final bool isBusyLoading = _isPickingPhoto || _loadingTileId != null;
 
     return Theme(
       data: AppTheme.cameraDarkTheme,
-      child: SizedBox(
-        height: sheetHeight,
-        child: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.darkroomSheet,
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppTheme.radiusLarge),
+      child: PopScope(
+        canPop: !(_selectedTab == 1 && _hasOpenSavedFolder),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _selectedTab == 1 && _hasOpenSavedFolder) {
+            _savedBrowserKey.currentState?.popOpenFolder();
+          }
+        },
+        child: SizedBox(
+          height: sheetHeight,
+          child: Container(
+            decoration: const BoxDecoration(
+              color: AppColors.darkroomSheet,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(AppTheme.radiusLarge),
+              ),
             ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: AppTheme.space12),
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusFull),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppTheme.space20,
-                    AppTheme.space12,
-                    AppTheme.space12,
-                    AppTheme.space8,
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Choose Reference',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.only(top: AppTheme.space12),
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusFull,
                         ),
                       ),
-                      if (cameraState.hasReference)
-                        TextButton(
-                          key: const Key('tray_clear_reference_button'),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            ref
-                                .read(cameraControllerProvider.notifier)
-                                .clearReference();
-                            Navigator.of(context).pop();
-                          },
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white70,
-                            minimumSize: const Size(48, 48),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTheme.space20,
+                      AppTheme.space12,
+                      AppTheme.space12,
+                      AppTheme.space8,
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Choose Reference',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                          child: const Text('Clear'),
                         ),
-                      Semantics(
-                        button: true,
-                        label: 'Close reference tray',
-                        child: SpringPressable(
-                          pressedScale: 0.90,
-                          onTap: () => Navigator.of(context).pop(),
-                          child: const SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: Center(
-                              child: CameraSoftIcon(
-                                type: CameraSoftIconType.close,
-                                size: 20,
-                                color: Colors.white,
+                        if (cameraState.hasReference)
+                          TextButton(
+                            key: const Key('tray_clear_reference_button'),
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              ref
+                                  .read(cameraControllerProvider.notifier)
+                                  .clearReference();
+                              Navigator.of(context).pop();
+                            },
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white70,
+                              minimumSize: const Size(48, 48),
+                            ),
+                            child: const Text('Clear'),
+                          ),
+                        Semantics(
+                          button: true,
+                          label: 'Close reference tray',
+                          child: SpringPressable(
+                            pressedScale: 0.90,
+                            onTap: () => Navigator.of(context).pop(),
+                            child: const SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: Center(
+                                child: CameraSoftIcon(
+                                  type: CameraSoftIconType.close,
+                                  size: 20,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTheme.space20,
-                  ),
-                  child: AbsorbPointer(
-                    absorbing: isBusyLoading,
-                    child: LiquidRubberSwitcher<int>(
-                      darkMode: true,
-                      height: 48,
-                      selectedValue: _selectedTab,
-                      onChanged: (next) => setState(() => _selectedTab = next),
-                      items: [
-                        const LiquidSegmentItem(
-                          key: Key('tray_tab_photos'),
-                          value: 0,
-                          label: 'Photos',
-                        ),
-                        LiquidSegmentItem(
-                          key: const Key('tray_tab_saved'),
-                          value: 1,
-                          label: 'Saved',
-                          badgeCount: totalSavedCount,
-                          semanticLabel: 'Saved references ($totalSavedCount)',
-                        ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: AppTheme.space12),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      AbsorbPointer(
-                        absorbing: isBusyLoading,
-                        child: AnimatedSwitcher(
-                          duration: AppMotion.resolveDuration(
-                            context,
-                            AppMotion.state,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTheme.space20,
+                    ),
+                    child: AbsorbPointer(
+                      absorbing: isBusyLoading,
+                      child: LiquidRubberSwitcher<int>(
+                        darkMode: true,
+                        height: 48,
+                        selectedValue: _selectedTab,
+                        onChanged: (next) =>
+                            setState(() => _selectedTab = next),
+                        items: [
+                          const LiquidSegmentItem(
+                            key: Key('tray_tab_photos'),
+                            value: 0,
+                            label: 'Photos',
                           ),
-                          switchInCurve: AppMotion.easeOutExpo,
-                          switchOutCurve: Curves.easeOut,
-                          child: KeyedSubtree(
-                            key: ValueKey<int>(_selectedTab),
-                            child: switch (_selectedTab) {
-                              0 => _buildPhotosTab(),
-                              _ => _buildSavedQueueTab(inboxPhotos, savedItems),
-                            },
+                          LiquidSegmentItem(
+                            key: const Key('tray_tab_saved'),
+                            value: 1,
+                            label: 'Saved',
+                            badgeCount: totalSavedCount,
+                            semanticLabel:
+                                'Saved references ($totalSavedCount)',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.space12),
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        AbsorbPointer(
+                          absorbing: isBusyLoading,
+                          child: AnimatedSwitcher(
+                            duration: AppMotion.resolveDuration(
+                              context,
+                              AppMotion.state,
+                            ),
+                            switchInCurve: AppMotion.easeOutExpo,
+                            switchOutCurve: Curves.easeOut,
+                            child: KeyedSubtree(
+                              key: ValueKey<int>(_selectedTab),
+                              child: switch (_selectedTab) {
+                                0 => _buildPhotosTab(),
+                                _ => _buildSavedQueueTab(
+                                  inboxPhotos,
+                                  savedItems,
+                                ),
+                              },
+                            ),
                           ),
                         ),
-                      ),
-                      if (isBusyLoading)
-                        Positioned.fill(
-                          child: ColoredBox(
-                            color: AppColors.darkroomCanvas.withValues(
-                              alpha: 0.68,
-                            ),
-                            child: Center(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: BackdropFilter(
-                                  filter: ui.ImageFilter.blur(
-                                    sigmaX: 14,
-                                    sigmaY: 14,
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 11,
+                        if (isBusyLoading)
+                          Positioned.fill(
+                            child: ColoredBox(
+                              color: AppColors.darkroomCanvas.withValues(
+                                alpha: 0.68,
+                              ),
+                              child: Center(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: BackdropFilter(
+                                    filter: ui.ImageFilter.blur(
+                                      sigmaX: 14,
+                                      sigmaY: 14,
                                     ),
-                                    color: AppColors.darkroomSheet.withValues(
-                                      alpha: 0.92,
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.0,
-                                            color: Colors.white,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                        vertical: 11,
+                                      ),
+                                      color: AppColors.darkroomSheet.withValues(
+                                        alpha: 0.92,
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.0,
+                                              color: Colors.white,
+                                            ),
                                           ),
-                                        ),
-                                        SizedBox(width: 10),
-                                        Text(
-                                          'Loading reference...',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
+                                          SizedBox(width: 10),
+                                          Text(
+                                            'Loading reference...',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -451,11 +492,6 @@ class _InCameraReferenceTrayState extends ConsumerState<InCameraReferenceTray> {
 
   Widget _buildPhotosTab() {
     if (_isLoadingGallery) {
-      if (_galleryStatus == GalleryAccessStatus.unsupported ||
-          _devicePhotos.isEmpty) {
-        return _buildPhotosImportFallback();
-      }
-
       return GridView.builder(
         padding: _gridPadding,
         gridDelegate: _gridDelegate,
@@ -722,202 +758,23 @@ class _InCameraReferenceTrayState extends ConsumerState<InCameraReferenceTray> {
     List<InboxReference> inboxPhotos,
     List<DemoShowcaseItem> savedItems,
   ) {
-    final totalCount = inboxPhotos.length + savedItems.length;
-    if (totalCount == 0) {
-      return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ShottiBookmarkIcon(
-                filled: false,
-                size: 32,
-                color: Colors.white54,
-              ),
-              const SizedBox(height: AppTheme.space12),
-              const Text(
-                'No saved references yet',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Bookmark looks in Discover or share photos to Shotti to keep them ready here.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white60,
-                  fontSize: 13,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 18),
-              AppButton(
-                key: const Key('tray_explore_discover_button'),
-                label: 'Explore Discover',
-                variant: AppButtonVariant.primary,
-                onPressed: () {
-                  final router = GoRouter.maybeOf(context);
-                  ref.read(cameraControllerProvider.notifier).clearReference();
-                  Navigator.of(context).pop();
-                  router?.go('/references');
-                },
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return GridView.builder(
-      padding: _gridPadding,
-      gridDelegate: _gridDelegate,
-      itemCount: totalCount,
-      itemBuilder: (context, index) {
-        if (index < inboxPhotos.length) {
-          final inboxItem = inboxPhotos[index];
-          final isLoading = _loadingTileId == inboxItem.id;
-          final path = inboxItem.imagePath!;
-          return SpringPressable(
-            key: Key('tray_inbox_${inboxItem.id}'),
-            pressedScale: 0.96,
-            onTap: isLoading ? null : () => _selectInboxItem(inboxItem),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(_tileRadius),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  path.startsWith('assets/')
-                      ? Image.asset(path, fit: BoxFit.cover, cacheWidth: 320)
-                      : Image.file(
-                          File(path),
-                          fit: BoxFit.cover,
-                          cacheWidth: 320,
-                          errorBuilder: (_, _, _) => const ColoredBox(
-                            color: AppColors.darkroomSurface,
-                            child: Center(
-                              child: CameraSoftIcon(
-                                type: CameraSoftIconType.gallery,
-                                color: Colors.white54,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Colors.black.withValues(alpha: 0.72),
-                        ],
-                        stops: const [0.58, 1.0],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 8,
-                    right: 8,
-                    bottom: 7,
-                    child: Text(
-                      inboxItem.displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (isLoading)
-                    Container(
-                      color: Colors.black45,
-                      child: const Center(
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
+    return DarkroomSavedReferencesBrowser(
+      key: _savedBrowserKey,
+      inboxPhotos: inboxPhotos,
+      savedItems: savedItems,
+      loadingTileId: _loadingTileId,
+      onSelectInboxItem: _selectInboxItem,
+      onSelectSample: _selectSample,
+      onFolderOpenChanged: (isOpen) {
+        if (_hasOpenSavedFolder != isOpen) {
+          setState(() => _hasOpenSavedFolder = isOpen);
         }
-
-        final item = savedItems[index - inboxPhotos.length];
-        final isLoading = _loadingTileId == item.sample.id;
-        return SpringPressable(
-          key: Key('tray_saved_${item.sample.id}'),
-          pressedScale: 0.96,
-          onTap: isLoading ? null : () => _selectSample(item.sample),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(_tileRadius),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(
-                  item.sample.assetPath,
-                  fit: BoxFit.cover,
-                  cacheWidth: 320,
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: 0.72),
-                      ],
-                      stops: const [0.58, 1.0],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 8,
-                  right: 8,
-                  bottom: 7,
-                  child: Text(
-                    item.sample.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (isLoading)
-                  Container(
-                    color: Colors.black45,
-                    child: const Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
+      },
+      onExploreDiscover: () {
+        final router = GoRouter.maybeOf(context);
+        ref.read(cameraControllerProvider.notifier).clearReference();
+        Navigator.of(context).pop();
+        router?.go('/references');
       },
     );
   }

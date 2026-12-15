@@ -1,3 +1,8 @@
+import 'dart:ui';
+
+import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
+import 'package:shotti_app/features/camera/domain/reference_framing.dart';
+
 /// Domain model representing a saved inspiration reference and recreation pair.
 class RecreationPair {
   const RecreationPair({
@@ -12,6 +17,8 @@ class RecreationPair {
     this.overlayDx = 0.0,
     this.overlayDy = 0.0,
     this.isFlippedHorizontally = false,
+    this.overlayDisplayMode = OverlayDisplayMode.ghost,
+    this.referenceCoverFill = true,
     this.notes,
     this.cloudRecreationUrl,
     this.cloudReferenceUrl,
@@ -28,12 +35,23 @@ class RecreationPair {
   final double overlayDx;
   final double overlayDy;
   final bool isFlippedHorizontally;
+  final OverlayDisplayMode overlayDisplayMode;
+
+  /// True when the capture used Match Ref/Auto (reference covered the frame).
+  final bool referenceCoverFill;
   final String? notes;
   final String? cloudRecreationUrl;
   final String? cloudReferenceUrl;
 
   bool get isCloudBackedUp =>
       cloudRecreationUrl != null && cloudRecreationUrl!.isNotEmpty;
+
+  ReferenceFramingSpec get referenceFraming => ReferenceFramingSpec(
+    scale: overlayScale,
+    normalizedOffset: Offset(overlayDx, overlayDy),
+    isFlippedHorizontally: isFlippedHorizontally,
+    coverFill: referenceCoverFill,
+  );
 
   Map<String, dynamic> toMap() {
     return {
@@ -48,6 +66,8 @@ class RecreationPair {
       'overlay_dx': overlayDx,
       'overlay_dy': overlayDy,
       'is_flipped_horizontally': isFlippedHorizontally ? 1 : 0,
+      'overlay_display_mode': overlayDisplayMode.name,
+      'reference_cover_fill': referenceCoverFill ? 1 : 0,
       'notes': notes,
       'cloud_recreation_url': cloudRecreationUrl,
       'cloud_reference_url': cloudReferenceUrl,
@@ -67,10 +87,22 @@ class RecreationPair {
       overlayDx: (map['overlay_dx'] as num?)?.toDouble() ?? 0.0,
       overlayDy: (map['overlay_dy'] as num?)?.toDouble() ?? 0.0,
       isFlippedHorizontally: (map['is_flipped_horizontally'] as int?) == 1,
+      overlayDisplayMode: _parseDisplayMode(
+        map['overlay_display_mode'] as String?,
+      ),
+      referenceCoverFill:
+          ((map['reference_cover_fill'] as num?)?.toInt() ?? 1) == 1,
       notes: map['notes'] as String?,
       cloudRecreationUrl: map['cloud_recreation_url'] as String?,
       cloudReferenceUrl: map['cloud_reference_url'] as String?,
     );
+  }
+
+  static OverlayDisplayMode _parseDisplayMode(String? raw) {
+    for (final mode in OverlayDisplayMode.values) {
+      if (mode.name == raw) return mode;
+    }
+    return OverlayDisplayMode.ghost;
   }
 
   RecreationPair copyWith({
@@ -85,6 +117,8 @@ class RecreationPair {
     double? overlayDx,
     double? overlayDy,
     bool? isFlippedHorizontally,
+    OverlayDisplayMode? overlayDisplayMode,
+    bool? referenceCoverFill,
     String? notes,
     String? cloudRecreationUrl,
     String? cloudReferenceUrl,
@@ -102,6 +136,8 @@ class RecreationPair {
       overlayDy: overlayDy ?? this.overlayDy,
       isFlippedHorizontally:
           isFlippedHorizontally ?? this.isFlippedHorizontally,
+      overlayDisplayMode: overlayDisplayMode ?? this.overlayDisplayMode,
+      referenceCoverFill: referenceCoverFill ?? this.referenceCoverFill,
       notes: notes ?? this.notes,
       cloudRecreationUrl: cloudRecreationUrl ?? this.cloudRecreationUrl,
       cloudReferenceUrl: cloudReferenceUrl ?? this.cloudReferenceUrl,
@@ -123,6 +159,8 @@ class RecreationPair {
         other.overlayDx == overlayDx &&
         other.overlayDy == overlayDy &&
         other.isFlippedHorizontally == isFlippedHorizontally &&
+        other.overlayDisplayMode == overlayDisplayMode &&
+        other.referenceCoverFill == referenceCoverFill &&
         other.notes == notes &&
         other.cloudRecreationUrl == cloudRecreationUrl &&
         other.cloudReferenceUrl == cloudReferenceUrl;
@@ -141,6 +179,8 @@ class RecreationPair {
     overlayDx,
     overlayDy,
     isFlippedHorizontally,
+    overlayDisplayMode,
+    referenceCoverFill,
     notes,
     cloudRecreationUrl,
     cloudReferenceUrl,

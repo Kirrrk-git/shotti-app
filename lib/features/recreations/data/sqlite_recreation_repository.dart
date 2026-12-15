@@ -1,27 +1,35 @@
 import 'package:shotti_app/core/logging/app_logger.dart';
+import 'package:shotti_app/features/auth/presentation/account_scope_provider.dart';
 import 'package:shotti_app/features/recreations/data/local_database.dart';
 import 'package:shotti_app/features/recreations/data/local_media_storage.dart';
 import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
 import 'package:shotti_app/features/recreations/domain/recreation_repository.dart';
 import 'package:sqflite/sqflite.dart';
 
-/// SQLite-backed implementation of [RecreationRepository].
+/// SQLite-backed implementation of [RecreationRepository] scoped by account UID.
 class SqliteRecreationRepository implements RecreationRepository {
   SqliteRecreationRepository({
     LocalDatabase? localDatabase,
     BaseLocalMediaStorage? mediaStorage,
+    String ownerUid = kGuestAccountScope,
   }) : _localDatabase = localDatabase ?? LocalDatabase(),
-       _mediaStorage = mediaStorage ?? const LocalMediaStorage();
+       _mediaStorage = mediaStorage ?? const LocalMediaStorage(),
+       _ownerUid = ownerUid.trim().isEmpty
+           ? kGuestAccountScope
+           : ownerUid.trim();
 
   final LocalDatabase _localDatabase;
   final BaseLocalMediaStorage _mediaStorage;
+  final String _ownerUid;
 
   @override
-  Future<List<RecreationPair>> getRecentRecreations({int limit = 20}) async {
+  Future<List<RecreationPair>> getRecentRecreations({int limit = 200}) async {
     try {
       final db = await _localDatabase.database;
       final results = await db.query(
         LocalDatabase.tableRecreations,
+        where: 'owner_uid = ?',
+        whereArgs: [_ownerUid],
         orderBy: 'created_at DESC',
         limit: limit,
       );
@@ -44,8 +52,8 @@ class SqliteRecreationRepository implements RecreationRepository {
       final db = await _localDatabase.database;
       final results = await db.query(
         LocalDatabase.tableRecreations,
-        where: 'id = ?',
-        whereArgs: [id],
+        where: 'id = ? AND owner_uid = ?',
+        whereArgs: [id, _ownerUid],
         limit: 1,
       );
 
@@ -81,14 +89,16 @@ class SqliteRecreationRepository implements RecreationRepository {
       );
 
       final db = await _localDatabase.database;
+      final row = Map<String, dynamic>.from(persistedPair.toMap())
+        ..['owner_uid'] = _ownerUid;
       await db.insert(
         LocalDatabase.tableRecreations,
-        persistedPair.toMap(),
+        row,
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
 
       AppLogger.i(
-        'Saved recreation pair "${persistedPair.id}" to local database',
+        'Saved recreation pair "${persistedPair.id}" for $_ownerUid',
         component: 'SqliteRecreationRepository',
       );
     } catch (error, stackTrace) {
@@ -115,12 +125,12 @@ class SqliteRecreationRepository implements RecreationRepository {
       final db = await _localDatabase.database;
       await db.delete(
         LocalDatabase.tableRecreations,
-        where: 'id = ?',
-        whereArgs: [id],
+        where: 'id = ? AND owner_uid = ?',
+        whereArgs: [id, _ownerUid],
       );
 
       AppLogger.i(
-        'Deleted recreation pair "$id" and its associated media files',
+        'Deleted recreation pair "$id" for $_ownerUid',
         component: 'SqliteRecreationRepository',
       );
     } catch (error, stackTrace) {
@@ -140,7 +150,8 @@ class SqliteRecreationRepository implements RecreationRepository {
       final db = await _localDatabase.database;
       final count = Sqflite.firstIntValue(
         await db.rawQuery(
-          'SELECT COUNT(*) FROM ${LocalDatabase.tableRecreations}',
+          'SELECT COUNT(*) FROM ${LocalDatabase.tableRecreations} WHERE owner_uid = ?',
+          [_ownerUid],
         ),
       );
       return count ?? 0;

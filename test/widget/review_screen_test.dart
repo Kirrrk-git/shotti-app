@@ -4,8 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/core/widgets/framed_reference_view.dart';
+import 'package:shotti_app/core/widgets/recreation_reference_stage.dart';
 import 'package:shotti_app/features/camera/data/media_saver_service.dart';
 import 'package:shotti_app/features/camera/domain/camera_state.dart';
+import 'package:shotti_app/features/camera/domain/overlay_transform.dart';
+import 'package:shotti_app/features/camera/domain/reference_framing.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/recreations/domain/recreation_pair.dart';
@@ -23,6 +27,7 @@ class TestFakeMediaSaverService implements BaseMediaSaverService {
   String? lastSavedPath;
   PhotoFilterPreset? lastRenderedFilter;
   double? lastRenderedIntensity;
+  ReferenceFramingSpec? lastComparisonFraming;
 
   @override
   Future<bool> saveToGallery(String filePath) async {
@@ -52,8 +57,10 @@ class TestFakeMediaSaverService implements BaseMediaSaverService {
   Future<String> createComparisonImage({
     required String referencePath,
     required String capturedPath,
+    required ReferenceFramingSpec referenceFraming,
   }) async {
     comparisonCalled = true;
+    lastComparisonFraming = referenceFraming;
     return '/tmp/comparison_export.png';
   }
 }
@@ -469,6 +476,193 @@ void main() {
           findsNothing,
         );
         expect(find.text('Save Photo'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Shot stage keeps shot aspect ratio and frames reference from viewfinder transform',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final fakeMediaSaver = TestFakeMediaSaverService();
+        final container = ProviderContainer(
+          overrides: [
+            mediaSaverServiceProvider.overrideWithValue(fakeMediaSaver),
+            recreationRepositoryProvider.overrideWithValue(
+              TestFakeRecreationRepository(),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        const transform = OverlayTransform(
+          opacity: 0.3,
+          scale: 1.4,
+          normalizedOffset: Offset(0.2, -0.15),
+          isFlippedHorizontally: true,
+          displayMode: OverlayDisplayMode.split,
+        );
+        container
+            .read(cameraControllerProvider.notifier)
+            .updateStateForTesting(
+              CameraState(
+                referenceImage: ReferenceImage(
+                  id: 'ref_framed',
+                  filePath: '/tmp/ref_framed.jpg',
+                  width: 1080,
+                  height: 1920,
+                  importedAt: DateTime.now(),
+                ),
+                aspectRatio: CameraAspectRatio.full,
+                overlayTransform: transform,
+              ),
+            );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.cameraDarkTheme,
+              home: const ReviewScreen(
+                capturedImagePath: '/tmp/missing_capture.jpg',
+                capturedFrameAspectRatio: 0.8,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('review_mode_photo')));
+        await tester.pumpAndSettle();
+
+        final stageFinder = find.byKey(const Key('review_shot_stage'));
+        final stageSize = tester.getSize(stageFinder);
+        expect(stageSize.aspectRatio, closeTo(0.8, 0.01));
+
+        await tester.tap(find.byType(StackedPrintSwapThumb));
+        await tester.pumpAndSettle();
+
+        final refFinder = find.byKey(const Key('review_shot_reference'));
+        expect(refFinder, findsOneWidget);
+        final framed = tester.widget<FramedReferenceView>(refFinder);
+        expect(framed.imagePath, '/tmp/ref_framed.jpg');
+        expect(framed.referenceAspectRatio, closeTo(1080 / 1920, 0.001));
+        expect(
+          framed.framing,
+          const ReferenceFramingSpec(
+            scale: 1.4,
+            normalizedOffset: Offset(0.2, -0.15),
+            isFlippedHorizontally: true,
+            coverFill: false,
+          ),
+        );
+
+        final refSize = tester.getSize(refFinder);
+        expect(refSize.aspectRatio, closeTo(0.8, 0.01));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Side preview and comparison export use shot-framed reference and persist framing',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final fakeMediaSaver = TestFakeMediaSaverService();
+        final fakeRepo = TestFakeRecreationRepository();
+        final container = ProviderContainer(
+          overrides: [
+            mediaSaverServiceProvider.overrideWithValue(fakeMediaSaver),
+            recreationRepositoryProvider.overrideWithValue(fakeRepo),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        const transform = OverlayTransform(
+          opacity: 0.45,
+          scale: 1.25,
+          normalizedOffset: Offset(-0.1, 0.08),
+          isFlippedHorizontally: true,
+          displayMode: OverlayDisplayMode.outline,
+        );
+        container
+            .read(cameraControllerProvider.notifier)
+            .updateStateForTesting(
+              CameraState(
+                referenceImage: ReferenceImage(
+                  id: 'ref_side',
+                  filePath: '/tmp/ref_side.jpg',
+                  width: 1080,
+                  height: 1920,
+                  importedAt: DateTime.now(),
+                ),
+                aspectRatio: CameraAspectRatio.matchRef,
+                overlayTransform: transform,
+              ),
+            );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.cameraDarkTheme,
+              home: const ReviewScreen(
+                capturedImagePath: '/tmp/missing_capture.jpg',
+                capturedFrameAspectRatio: 0.75,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('review_mode_side_by_side')));
+        await tester.pumpAndSettle();
+
+        final sideRefFinder = find.byKey(const Key('review_side_reference'));
+        expect(sideRefFinder, findsOneWidget);
+        final sideRef = tester.widget<FramedReferenceView>(sideRefFinder);
+        expect(
+          sideRef.framing,
+          const ReferenceFramingSpec(
+            scale: 1.25,
+            normalizedOffset: Offset(-0.1, 0.08),
+            isFlippedHorizontally: true,
+            coverFill: true,
+          ),
+        );
+        expect(tester.getSize(sideRefFinder).aspectRatio, closeTo(0.75, 0.02));
+
+        await tester.tap(find.byKey(const Key('review_save_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('review_save_side_by_side_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('review_confirm_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(fakeMediaSaver.comparisonCalled, isTrue);
+        expect(
+          fakeMediaSaver.lastComparisonFraming,
+          const ReferenceFramingSpec(
+            scale: 1.25,
+            normalizedOffset: Offset(-0.1, 0.08),
+            isFlippedHorizontally: true,
+            coverFill: true,
+          ),
+        );
+        expect(fakeRepo.items, hasLength(1));
+        expect(
+          fakeRepo.items.first.overlayDisplayMode,
+          OverlayDisplayMode.outline,
+        );
+        expect(fakeRepo.items.first.referenceCoverFill, isTrue);
+        expect(fakeRepo.items.first.overlayOpacity, 0.45);
         expect(tester.takeException(), isNull);
       },
     );

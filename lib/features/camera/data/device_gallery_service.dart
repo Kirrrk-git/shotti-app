@@ -33,6 +33,12 @@ abstract class BaseDeviceGalleryService {
 class DeviceGalleryService implements BaseDeviceGalleryService {
   static const MethodChannel _channel = MethodChannel('shotti/device_gallery');
 
+  /// Session-level cache so reopening the Photos tab renders device photos
+  /// immediately without an empty/loading flash.
+  static List<DeviceGalleryPhoto>? cachedPhotos;
+  static GalleryAccessStatus? cachedStatus;
+  static bool hasAutoPromptedPermission = false;
+
   GalleryAccessStatus _parseStatus(String? raw) => switch (raw) {
     'granted' => GalleryAccessStatus.granted,
     'limited' => GalleryAccessStatus.limited,
@@ -45,7 +51,9 @@ class DeviceGalleryService implements BaseDeviceGalleryService {
     if (!Platform.isAndroid) return GalleryAccessStatus.unsupported;
     try {
       final raw = await _channel.invokeMethod<String>('checkPermission');
-      return _parseStatus(raw);
+      final parsed = _parseStatus(raw);
+      cachedStatus = parsed;
+      return parsed;
     } on MissingPluginException {
       return GalleryAccessStatus.unsupported;
     } on PlatformException {
@@ -58,7 +66,9 @@ class DeviceGalleryService implements BaseDeviceGalleryService {
     if (!Platform.isAndroid) return GalleryAccessStatus.unsupported;
     try {
       final raw = await _channel.invokeMethod<String>('requestPermission');
-      return _parseStatus(raw);
+      final parsed = _parseStatus(raw);
+      cachedStatus = parsed;
+      return parsed;
     } on MissingPluginException {
       return GalleryAccessStatus.unsupported;
     } on PlatformException {
@@ -93,6 +103,7 @@ class DeviceGalleryService implements BaseDeviceGalleryService {
           ),
         );
       }
+      cachedPhotos = photos;
       return photos;
     } on MissingPluginException {
       return const <DeviceGalleryPhoto>[];
