@@ -285,9 +285,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(DarkroomSavedReferencesBrowser), findsOneWidget);
+        // The browsing root keeps only Discover plus user-created folders.
         expect(
           find.byKey(const Key('tray_folder_default_photos')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const Key('tray_folder_default_discover')),
@@ -472,7 +473,7 @@ void main() {
   group('Together Friends & Invites polish', () {
     Widget buildTogether({
       required UserProfile user,
-      String initialTab = 'friends',
+      String? initialTab = 'friends',
     }) {
       return ProviderScope(
         overrides: [
@@ -485,6 +486,29 @@ void main() {
         ),
       );
     }
+
+    testWidgets(
+      'Signed-in accounts land on Friends when Together opens without a tab',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final user = UserProfile(
+          uid: 'demo_prof_user_1',
+          displayName: 'Prof Demo',
+          isAnonymous: false,
+          createdAt: DateTime(2026, 3, 1),
+        );
+
+        await tester.pumpWidget(buildTogether(user: user, initialTab: null));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Try shot'), findsWidgets);
+        expect(find.text('Golden Hour Shadow Study'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'Friends & Invites card shows Your Code with QR popup and no demo QR scanner',

@@ -172,7 +172,7 @@ class _DarkroomTimelineSection {
 }
 
 /// Darkroom-styled Saved references browser for [InCameraReferenceTray],
-/// matching `Studio` folder browsing (`Photos`, `Discover`, and custom folders
+/// matching `Studio` folder browsing (`Discover` plus custom folders,
 /// excluding `Links`) with Cards/Stacked views and folder date filtering, while
 /// omitting `+` add and `⋮` overflow controls inside camera selection.
 class DarkroomSavedReferencesBrowser extends ConsumerStatefulWidget {
@@ -248,14 +248,6 @@ class DarkroomSavedReferencesBrowserState
     };
 
     final List<_DarkroomFolderSpec> folders = <_DarkroomFolderSpec>[
-      _DarkroomFolderSpec(
-        id: kDefaultPhotosFolderId,
-        name: 'Photos',
-        items: photoEntries,
-        defaultAccentColor: const Color(0xFF453643),
-        emptyIcon: Icons.photo_library_outlined,
-        customColorValue: defaultColors[kDefaultPhotosFolderId],
-      ),
       _DarkroomFolderSpec(
         id: kDefaultDiscoverFolderId,
         name: 'Discover',

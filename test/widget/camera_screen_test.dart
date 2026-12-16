@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
@@ -149,6 +150,17 @@ class TestFakeCameraService implements BaseCameraService {
   Future<void> dispose() async {}
 }
 
+class _BlockingCaptureCameraService extends TestFakeCameraService {
+  final Completer<XFile> _pendingCapture = Completer<XFile>();
+  int captureCalls = 0;
+
+  @override
+  Future<XFile> takePicture() {
+    captureCalls++;
+    return _pendingCapture.future;
+  }
+}
+
 class _SeededCameraRecreationRepository implements RecreationRepository {
   @override
   Future<void> deleteRecreation(String id) async {}
@@ -273,6 +285,49 @@ void main() {
         await tester.tap(find.byKey(const Key('camera_grid_button')));
         await tester.pumpAndSettle();
         expect(find.byType(ViewfinderGridOverlay), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Shows a processing hand-off between the shutter flash and review',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final captureService = _BlockingCaptureCameraService();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cameraServiceProvider.overrideWithValue(captureService),
+              sampleReferenceServiceProvider.overrideWithValue(
+                TestFakeSampleReferenceService(),
+              ),
+              deviceGalleryServiceProvider.overrideWithValue(
+                TestFakeDeviceGalleryService(),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.cameraDarkTheme,
+              home: const CameraScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('camera_shutter_button')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('camera_shutter_button')));
+        await tester.pump(const Duration(milliseconds: 130));
+
+        // A second shutter tap during the hand-off must not capture again.
+        expect(captureService.captureCalls, 1);
+        expect(
+          find.byKey(const Key('camera_processing_overlay')),
+          findsOneWidget,
+        );
+        expect(find.text('Processing shot…'), findsOneWidget);
       },
     );
 

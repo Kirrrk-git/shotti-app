@@ -49,6 +49,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     with WidgetsBindingObserver {
   late CameraViewMode _viewMode;
   bool _showShutterBlink = false;
+  bool _isProcessingCapture = false;
   bool _isPeekingLive = false;
   bool _showToolsPanel = false;
   bool _isGuideMoreExpanded = false;
@@ -232,6 +233,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   }
 
   Future<void> _onShutterPressed() async {
+    if (_isProcessingCapture) return;
+
     if (_countdownRemaining != null) {
       HapticFeedback.selectionClick();
       _cancelCountdown();
@@ -265,8 +268,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   }
 
   Future<void> _executeCapture() async {
+    if (_isProcessingCapture) return;
     final notifier = ref.read(cameraControllerProvider.notifier);
 
+    if (mounted) {
+      setState(() => _isProcessingCapture = true);
+    }
     if (mounted && !AppMotion.reduceMotion(context)) {
       setState(() => _showShutterBlink = true);
       Future<void>.delayed(const Duration(milliseconds: 110), () {
@@ -274,24 +281,30 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       });
     }
 
-    final cameraState = ref.read(cameraControllerProvider);
-    final bool isLandscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
-    final double? targetRatio =
-        _lastViewfinderAspectRatio ??
-        cameraState.resolvedAspectRatio(isLandscape: isLandscape);
-    final capturedPath = await notifier.takePicture(
-      targetAspectRatio: targetRatio,
-    );
-    if (capturedPath != null && mounted) {
-      context.push(
-        '/review',
-        extra: <String, Object?>{
-          'path': capturedPath,
-          'filter': PhotoFilterPreset.original,
-          'frameAspectRatio': ?targetRatio,
-        },
+    try {
+      final cameraState = ref.read(cameraControllerProvider);
+      final bool isLandscape =
+          MediaQuery.orientationOf(context) == Orientation.landscape;
+      final double? targetRatio =
+          _lastViewfinderAspectRatio ??
+          cameraState.resolvedAspectRatio(isLandscape: isLandscape);
+      final capturedPath = await notifier.takePicture(
+        targetAspectRatio: targetRatio,
       );
+      if (capturedPath != null && mounted) {
+        context.push(
+          '/review',
+          extra: <String, Object?>{
+            'path': capturedPath,
+            'filter': PhotoFilterPreset.original,
+            'frameAspectRatio': ?targetRatio,
+          },
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isProcessingCapture = false);
+      }
     }
   }
 
@@ -993,6 +1006,87 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                                             ),
                                           ),
                                         ),
+
+                                        // Visible hand-off while the capture is
+                                        // cropped/saved and review is prepared.
+                                        if (_isProcessingCapture &&
+                                            !_showShutterBlink)
+                                          Positioned.fill(
+                                            key: const Key(
+                                              'camera_processing_overlay',
+                                            ),
+                                            child: IgnorePointer(
+                                              child: ColoredBox(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.38,
+                                                ),
+                                                child: Center(
+                                                  child: Semantics(
+                                                    liveRegion: true,
+                                                    excludeSemantics: true,
+                                                    label: 'Processing shot',
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 18,
+                                                            vertical: 12,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: AppColors
+                                                            .obsidian
+                                                            .withValues(
+                                                              alpha: 0.84,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              AppTheme
+                                                                  .radiusFull,
+                                                            ),
+                                                        border: Border.all(
+                                                          color: Colors.white
+                                                              .withValues(
+                                                                alpha: 0.18,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                      child: const Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          SizedBox(
+                                                            width: 18,
+                                                            height: 18,
+                                                            child: CircularProgressIndicator(
+                                                              strokeWidth: 2,
+                                                              valueColor:
+                                                                  AlwaysStoppedAnimation<
+                                                                    Color
+                                                                  >(
+                                                                    Colors
+                                                                        .white,
+                                                                  ),
+                                                            ),
+                                                          ),
+                                                          SizedBox(width: 12),
+                                                          Text(
+                                                            'Processing shot…',
+                                                            style: TextStyle(
+                                                              color:
+                                                                  Colors.white,
+                                                              fontSize: 13.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),

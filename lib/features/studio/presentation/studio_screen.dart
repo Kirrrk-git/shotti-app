@@ -594,7 +594,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     List<_ReadyItem> readyItems,
     List<VaultFolder> customFolders,
   ) {
-    final int folderCount = customFolders.length + 3;
+    final int folderCount = customFolders.length + 2;
     if (readyItems.isEmpty) {
       return '$folderCount Folders, tap + to add';
     }
@@ -2790,10 +2790,6 @@ class _YourReferencesFoldersPageState
         .where((item) => savedIds.contains(item.sample.id))
         .toList();
     final allItems = _buildAllItems(inboxItems, queuedItems);
-    final devicePhotoItems = inboxItems
-        .where((i) => i.kind == InboxItemKind.image)
-        .map(_ReadyItem.inbox)
-        .toList();
     final discoverItems = queuedItems.map(_ReadyItem.sample).toList();
     final linkItems = allItems.where((i) => i.isUrl).toList();
     final customFolders = ref.watch(vaultFoldersProvider);
@@ -2804,29 +2800,6 @@ class _YourReferencesFoldersPageState
     final List<_FolderEntryData> entries = [];
 
     if (_folderFilter != _RefFolderFilter.links) {
-      final int? photosColorVal = defaultFolderColors[kDefaultPhotosFolderId];
-      entries.add(
-        _FolderEntryData(
-          key: const Key('folder_tile_photos'),
-          folderId: kDefaultPhotosFolderId,
-          name: 'Photos',
-          itemCount: devicePhotoItems.length,
-          previews: devicePhotoItems.take(3).map(_buildThumb).toList(),
-          backShellColor: Colors.white,
-          folderColor: photosColorVal != null ? Color(photosColorVal) : null,
-          emptyEmblemKind: _EmptyEmblemKind.references,
-          onTap: () => _openFolder(
-            folderId: kDefaultPhotosFolderId,
-            folderName: 'Photos',
-            isLinksFolder: false,
-          ),
-          onLongPress: () => _showDefaultFolderOptions(
-            folderId: kDefaultPhotosFolderId,
-            folderName: 'Photos',
-            currentColorValue: photosColorVal,
-          ),
-        ),
-      );
       final int? discoverColorVal =
           defaultFolderColors[kDefaultDiscoverFolderId];
       entries.add(
@@ -4492,10 +4465,6 @@ class _FolderDetailPageState extends ConsumerState<_FolderDetailPage> {
       folderItems = allItems.where((i) => i.isUrl).toList();
     } else if (widget.folderId == kDefaultDiscoverFolderId) {
       folderItems = allItems.where((i) => i.sampleItem != null).toList();
-    } else if (widget.folderId == kDefaultPhotosFolderId) {
-      folderItems = allItems
-          .where((i) => i.inboxItem != null && i.isPhoto)
-          .toList();
     } else {
       final matches = customFolders.where((f) => f.id == widget.folderId);
       if (matches.isNotEmpty) {

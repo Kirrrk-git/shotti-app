@@ -18,6 +18,7 @@ import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/app_empty_state.dart';
 import 'package:shotti_app/core/widgets/app_error_view.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
+import 'package:shotti_app/core/widgets/recreation_reference_stage.dart';
 import 'package:shotti_app/core/widgets/responsive_studio_bounds.dart';
 import 'package:shotti_app/core/widgets/shotti_dialog.dart';
 import 'package:shotti_app/core/widgets/shotti_toast.dart';
@@ -86,7 +87,12 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
       _activeSegment = _TogetherSegment.challenges;
       _userPickedSegment = true;
     } else {
-      _activeSegment = _TogetherSegment.challenges;
+      // Start on the social tab when the cached session is already resolved;
+      // the build pass will correct this once auth finishes loading.
+      final cachedUser = ref.read(authNotifierProvider).value;
+      _activeSegment = cachedUser != null && !cachedUser.isAnonymous
+          ? _TogetherSegment.friends
+          : _TogetherSegment.challenges;
     }
   }
 
@@ -236,7 +242,8 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authNotifierProvider).value;
+    final authAsync = ref.watch(authNotifierProvider);
+    final user = authAsync.value;
     final isSignedIn = user != null && !user.isAnonymous;
     final effectiveUserId = isSignedIn ? user.uid : null;
     final realPendingCount = effectiveUserId != null
@@ -254,24 +261,21 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
         ? realPendingCount
         : (demoCircle?.pendingRequests.length ?? 0);
 
-    if (effectiveUserId != null &&
-        !_userPickedSegment &&
-        !_didAutoResolveDefault) {
-      final friendshipsAsync = ref.watch(
-        userFriendshipsStreamProvider(effectiveUserId),
-      );
-      if (friendshipsAsync.hasValue) {
-        _didAutoResolveDefault = true;
-        final hasFriends = ref
-            .read(acceptedFriendsProvider(effectiveUserId))
-            .isNotEmpty;
-        if (hasFriends && _activeSegment != _TogetherSegment.friends) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && !_userPickedSegment) {
-              setState(() => _activeSegment = _TogetherSegment.friends);
-            }
-          });
-        }
+    if (!_userPickedSegment &&
+        !_didAutoResolveDefault &&
+        !authAsync.isLoading) {
+      // Signed-in accounts start social; guests start at Challenges because
+      // they have no Friends Circle to land in.
+      _didAutoResolveDefault = true;
+      final _TogetherSegment target = isSignedIn
+          ? _TogetherSegment.friends
+          : _TogetherSegment.challenges;
+      if (target != _activeSegment) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_userPickedSegment) {
+            setState(() => _activeSegment = target);
+          }
+        });
       }
     }
 
@@ -3281,62 +3285,12 @@ class _FeedPostMedia extends StatelessWidget {
               Positioned(
                 left: 12,
                 top: 12,
-                child: Semantics(
-                  button: true,
-                  label: showingReference
-                      ? 'Showing reference, tap to show recreation'
-                      : 'Showing recreation, tap to show reference',
-                  child: GestureDetector(
-                    key: const Key('feed_post_pip_button'),
-                    onTap: onToggle,
-                    child: Container(
-                      width: 56,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white, width: 1.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.22),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8.5),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            secondary,
-                            Positioned(
-                              left: 5,
-                              bottom: 5,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _kTogetherInk.withValues(alpha: 0.88),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  showingReference ? 'SHOT' : 'REF',
-                                  style: AppTypography.monoTelemetry(
-                                    color: Colors.white,
-                                    fontSize: 8.5,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                child: StackedPrintSwapThumb(
+                  key: const Key('feed_post_pip_button'),
+                  showingReference: showingReference,
+                  referenceImage: showingReference ? primary : secondary,
+                  recreationImage: showingReference ? secondary : primary,
+                  onToggle: onToggle,
                 ),
               ),
             ],

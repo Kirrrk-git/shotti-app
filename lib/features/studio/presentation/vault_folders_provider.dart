@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/features/auth/presentation/account_scope_provider.dart';
 
-const String kDefaultPhotosFolderId = 'default_photos';
 const String kDefaultDiscoverFolderId = 'default_discover';
 const String kDefaultLinksFolderId = 'default_links';
 
@@ -24,9 +23,7 @@ const List<int?> kVaultFolderColors = <int?>[
 ];
 
 bool isDefaultVaultFolderId(String folderId) =>
-    folderId == kDefaultPhotosFolderId ||
-    folderId == kDefaultDiscoverFolderId ||
-    folderId == kDefaultLinksFolderId;
+    folderId == kDefaultDiscoverFolderId || folderId == kDefaultLinksFolderId;
 
 /// Custom user-created folder inside Vault -> Your References.
 @immutable

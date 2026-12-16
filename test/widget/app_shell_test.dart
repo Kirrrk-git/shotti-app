@@ -460,18 +460,22 @@ void main() {
         // Enter nested Your References folders from Studio root.
         await tester.tap(find.text('Your References'));
         await tester.pumpAndSettle();
-        expect(find.text('Photos'), findsWidgets);
+        expect(find.text('Discover'), findsWidgets);
+        // Only Discover and Links remain as default folders.
+        expect(find.byKey(const Key('folder_tile_photos')), findsNothing);
+        expect(find.byKey(const Key('folder_tile_discover')), findsOneWidget);
+        expect(find.byKey(const Key('folder_tile_links')), findsOneWidget);
 
-        // Open individual Photos folder inside nested navigator.
-        await tester.tap(find.text('Photos').last);
+        // Open individual Discover folder inside nested navigator.
+        await tester.tap(find.text('Discover').last);
         await tester.pumpAndSettle();
         expect(find.text('All Time'), findsOneWidget);
 
-        // First system Back returns from Photos folder -> Your References root.
+        // First system Back returns from Discover folder -> Your References root.
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.text('All Time'), findsNothing);
-        expect(find.text('Discover'), findsWidgets);
+        expect(find.text('Links'), findsWidgets);
 
         // Second system Back returns Your References -> Studio root.
         await tester.binding.handlePopRoute();
