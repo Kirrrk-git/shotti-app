@@ -4,14 +4,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:shotti_app/features/camera/data/blueprint_outline_tracer.dart';
+import 'package:shotti_app/features/camera/data/subject_segmentation_service.dart';
+import 'package:shotti_app/features/camera/domain/subject_mask.dart';
 
 /// High-precision blueprint outline tracer for photographic references in
 /// Outline Mode.
 ///
-/// Extracts clean, constant-width vector ink lines from any scene (people,
-/// objects, architecture, still life, scenery) without pose landmarks,
-/// subject masks, or bundled ML models. Processing runs in a background
-/// isolate so the camera UI stays responsive.
+/// Combines on-device ML subject segmentation (when available on Android and
+/// when a prominent subject exists) with scene-agnostic vector line extraction
+/// so people and objects isolate cleanly from background clutter while sceneries,
+/// architecture, clouds, and fallback environments remain fully supported.
 class ImageContourService {
   static final Map<String, Uint8List> _stencilCache = {};
 
@@ -47,7 +49,7 @@ class ImageContourService {
     final baseKey = filePath ?? assetPath ?? '';
     if (baseKey.isEmpty) return null;
     // Versioned so cached outlines regenerate when tracer tuning changes.
-    final key = 'blueprint_v2_$baseKey';
+    final key = 'blueprint_ml_v1_$baseKey';
 
     if (_stencilCache.containsKey(key)) {
       return _stencilCache[key];
@@ -60,7 +62,13 @@ class ImageContourService {
       );
       if (rawBytes == null) return null;
 
-      final processed = await compute(traceBlueprintOutline, rawBytes);
+      final subjectMask = await SubjectSegmentationService.segmentSubject(
+        rawBytes,
+      );
+      final processed = await compute(
+        _traceOutlineIsolate,
+        _OutlineTraceArgs(bytes: rawBytes, subjectMask: subjectMask),
+      );
       if (processed != null) {
         _stencilCache[key] = processed;
       }
@@ -150,4 +158,15 @@ class ImageContourService {
 
     return Uint8List.fromList(img.encodePng(stencil));
   }
+}
+
+class _OutlineTraceArgs {
+  const _OutlineTraceArgs({required this.bytes, this.subjectMask});
+
+  final Uint8List bytes;
+  final SubjectMask? subjectMask;
+}
+
+Uint8List? _traceOutlineIsolate(_OutlineTraceArgs args) {
+  return traceBlueprintOutline(args.bytes, subjectMask: args.subjectMask);
 }

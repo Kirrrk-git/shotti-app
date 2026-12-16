@@ -2,16 +2,19 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
+import 'package:shotti_app/features/camera/domain/subject_mask.dart';
 
 /// Pure-Dart vector blueprint outline tracer for photographic references.
 ///
-/// The pipeline is scene-agnostic: it never relies on human pose landmarks or
-/// subject masks. It converts a photo into clean, constant-width vector ink
-/// lines:
+/// Supports optional [subjectMask] gating (from on-device ML segmentation) to
+/// isolate foreground subjects and suppress background clutter, while falling
+/// back seamlessly to the scene-agnostic pipeline for landscapes, clouds,
+/// architecture, or when no mask is provided:
 /// 1. Decode upright and downsample to a bounded working resolution.
 /// 2. Edge-preserving guided-filter smoothing removes grain and texture.
-/// 3. Multi-channel Scharr gradients feed a structure tensor for coherent
-///    orientation and isotropic-noise suppression.
+/// 3. Multi-channel Scharr gradients feed a structure tensor (reinforced on
+///    low-contrast subject boundaries and gated outside [subjectMask] when
+///    present).
 /// 4. Bilinear non-maximum suppression, adaptive hysteresis, and component
 ///    pruning produce a thin single-pixel ridge map.
 /// 5. Ridge pixels are linked into contour chains, simplified with
@@ -19,7 +22,7 @@ import 'package:image/image.dart' as img;
 ///    subdivision into vector polylines.
 /// 6. Polylines render as anti-aliased constant-width capsule strokes with a
 ///    subtle primary/detail line-weight hierarchy on a transparent canvas.
-Uint8List? traceBlueprintOutline(Uint8List bytes) {
+Uint8List? traceBlueprintOutline(Uint8List bytes, {SubjectMask? subjectMask}) {
   // Detection grid bound keeps CPU time and memory predictable on phones.
   const int maxDim = 760;
   // Vector strokes render at 2x detection resolution for crisp phone output.
@@ -177,6 +180,86 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
   _smoothGaussian3Float(tensorYY, tensorScratch, width, height);
   tensorScratch.fillRange(0, total, 0);
 
+  // Optional ML subject-mask gating: reinforce low-contrast subject edges
+  // where photo gradients fade, keep crisp photo edges intact, and suppress
+  // background clutter outside the subject boundary.
+  final bool hasMask = _isUsableSubjectMask(subjectMask);
+  var subjectArea = total;
+  if (hasMask) {
+    final maskPlane = _sampleSubjectMaskPlane(subjectMask!, width, height);
+    _smoothGaussian3Float(maskPlane, tensorScratch, width, height);
+    _smoothGaussian3Float(maskPlane, tensorScratch, width, height);
+
+    subjectArea = 0;
+    for (var i = 0; i < total; i++) {
+      if (maskPlane[i] >= 0.45) subjectArea++;
+    }
+
+    final dilatedMask = _maxFilter2D(
+      maskPlane,
+      tensorScratch,
+      width,
+      height,
+      5,
+    );
+    final photoMag = Float32List(total);
+    for (var i = 0; i < total; i++) {
+      final jxx = tensorXX[i];
+      final jxy = tensorXY[i];
+      final jyy = tensorYY[i];
+      final trace = jxx + jyy;
+      final diff = jxx - jyy;
+      final disc = math.sqrt(diff * diff + 4.0 * jxy * jxy);
+      final lambda1 = 0.5 * (trace + disc);
+      photoMag[i] = math.sqrt(math.max(0.0, lambda1));
+    }
+    final photoLocalMax = _maxFilter2D(
+      photoMag,
+      tensorScratch,
+      width,
+      height,
+      2,
+    );
+
+    final maskScaled = Float32List(total);
+    for (var i = 0; i < total; i++) {
+      maskScaled[i] = maskPlane[i] * 107.0;
+    }
+    final maskXX = Float32List(total);
+    final maskXY = Float32List(total);
+    final maskYY = Float32List(total);
+    _accumulateStructureTensor(
+      maskScaled,
+      1.0,
+      maskXX,
+      maskXY,
+      maskYY,
+      width,
+      height,
+    );
+    _smoothGaussian3Float(maskXX, tensorScratch, width, height);
+    _smoothGaussian3Float(maskXY, tensorScratch, width, height);
+    _smoothGaussian3Float(maskYY, tensorScratch, width, height);
+
+    for (var i = 0; i < total; i++) {
+      if (dilatedMask[i] < 0.20) {
+        tensorXX[i] = 0.0;
+        tensorXY[i] = 0.0;
+        tensorYY[i] = 0.0;
+        continue;
+      }
+      // Prefer crisp photo boundaries; fill low-contrast subject edges with mask.
+      final maskBlend = 1.0 - (photoLocalMax[i] / 42.0).clamp(0.0, 0.90);
+      final gate = maskPlane[i] >= 0.18
+          ? 1.0
+          : (dilatedMask[i] / 0.40).clamp(0.0, 1.0);
+      tensorXX[i] = (tensorXX[i] + maskBlend * maskXX[i]) * gate * gate;
+      tensorXY[i] = (tensorXY[i] + maskBlend * maskXY[i]) * gate * gate;
+      tensorYY[i] = (tensorYY[i] + maskBlend * maskYY[i]) * gate * gate;
+    }
+    tensorScratch.fillRange(0, total, 0);
+  }
+
   // Collapse the tensor into gradient magnitude (coherence-weighted) and unit
   // gradient direction. Reuses tensor buffers in place.
   for (var i = 0; i < total; i++) {
@@ -241,7 +324,7 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
       // Strict single-sided tie-break prevents double parallel ridges.
       if (m >= mPos && m > mNeg) {
         nms[idx] = m;
-        final bin = m.round().clamp(0, 255);
+        final bin = m.floor().clamp(0, 255);
         hist[bin]++;
         ridgeCount++;
       }
@@ -288,8 +371,8 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
   final component = <int>[];
   final int minDimension = math.min(width, height);
   final int minComponentPixels = math.max(
-    5,
-    (minDimension * minComponentPct).round(),
+    hasMask ? 4 : 5,
+    (minDimension * (hasMask ? 0.015 : minComponentPct)).round(),
   );
   final candidates = <_OutlineCandidate>[];
 
@@ -346,11 +429,18 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
       final aScore = a.pixels.length * a.peakStrength;
       return bScore.compareTo(aScore);
     });
-    final int maxCorePixels = math.max(64, (total * maxCoreCoverage).round());
+    final int maxCorePixels = hasMask
+        ? math
+              .max(
+                (subjectArea * 0.25).round(),
+                math.max(256, (total * maxCoreCoverage).round()),
+              )
+              .clamp(256, math.max(256, (total * 0.04).round()))
+        : math.max(64, (total * maxCoreCoverage).round());
     var usedCorePixels = 0;
     for (final candidate in candidates) {
       final length = candidate.pixels.length;
-      if (usedCorePixels + length > maxCorePixels) {
+      if (usedCorePixels > 0 && usedCorePixels + length > maxCorePixels) {
         if (usedCorePixels >= maxCorePixels) break;
         continue;
       }
@@ -566,6 +656,89 @@ Uint8List? traceBlueprintOutline(Uint8List bytes) {
     numChannels: 4,
   );
   return Uint8List.fromList(img.encodePng(stencil));
+}
+
+bool _isUsableSubjectMask(SubjectMask? mask) {
+  if (mask == null || mask.width < 4 || mask.height < 4) return false;
+  final total = mask.width * mask.height;
+  if (mask.confidences.length != total) return false;
+  var fg = 0;
+  var peak = 0.0;
+  for (var i = 0; i < total; i++) {
+    final v = mask.confidences[i];
+    if (v > peak) peak = v;
+    if (v >= 0.45) fg++;
+  }
+  if (peak < 0.55) return false;
+  final ratio = fg / total;
+  return ratio >= 0.015 && ratio <= 0.88;
+}
+
+/// Bilinearly upsamples [mask] to [width] x [height] pixel centers.
+Float32List _sampleSubjectMaskPlane(SubjectMask mask, int width, int height) {
+  final out = Float32List(width * height);
+  final mw = mask.width;
+  final mh = mask.height;
+  final src = mask.confidences;
+
+  for (var y = 0; y < height; y++) {
+    final sy = ((y + 0.5) / height * mh - 0.5).clamp(0.0, (mh - 1).toDouble());
+    final y0 = sy.floor();
+    final y1 = math.min(mh - 1, y0 + 1);
+    final fy = sy - y0;
+    final row0 = y0 * mw;
+    final row1 = y1 * mw;
+    final outRow = y * width;
+
+    for (var x = 0; x < width; x++) {
+      final sx = ((x + 0.5) / width * mw - 0.5).clamp(0.0, (mw - 1).toDouble());
+      final x0 = sx.floor();
+      final x1 = math.min(mw - 1, x0 + 1);
+      final fx = sx - x0;
+      final top = src[row0 + x0] + (src[row0 + x1] - src[row0 + x0]) * fx;
+      final bot = src[row1 + x0] + (src[row1 + x1] - src[row1 + x0]) * fx;
+      out[outRow + x] = top + (bot - top) * fy;
+    }
+  }
+  return out;
+}
+
+/// Separable 2D max filter over a (2*[radius]+1) square window.
+Float32List _maxFilter2D(
+  Float32List source,
+  Float32List scratch,
+  int width,
+  int height,
+  int radius,
+) {
+  final dest = Float32List(source.length);
+  for (var y = 0; y < height; y++) {
+    final row = y * width;
+    for (var x = 0; x < width; x++) {
+      var m = 0.0;
+      final x0 = math.max(0, x - radius);
+      final x1 = math.min(width - 1, x + radius);
+      for (var k = x0; k <= x1; k++) {
+        final v = source[row + k];
+        if (v > m) m = v;
+      }
+      scratch[row + x] = m;
+    }
+  }
+  for (var y = 0; y < height; y++) {
+    final y0 = math.max(0, y - radius);
+    final y1 = math.min(height - 1, y + radius);
+    final row = y * width;
+    for (var x = 0; x < width; x++) {
+      var m = 0.0;
+      for (var k = y0; k <= y1; k++) {
+        final v = scratch[k * width + x];
+        if (v > m) m = v;
+      }
+      dest[row + x] = m;
+    }
+  }
+  return dest;
 }
 
 class _OutlineCandidate {

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
 
 /// Lightweight representation of a subject segmentation confidence mask.
 class SubjectMask {

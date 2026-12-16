@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:shotti_app/features/camera/data/blueprint_outline_tracer.dart';
 import 'package:shotti_app/features/camera/data/image_contour_service.dart';
+import 'package:shotti_app/features/camera/data/subject_segmentation_service.dart';
 import 'package:shotti_app/features/camera/domain/subject_mask.dart';
 
 Future<Uint8List?> _extractPng(img.Image source) async {
@@ -257,4 +259,125 @@ void main() {
       expect(litPixels, lessThan(25));
     },
   );
+
+  test('traceBlueprintOutline uses SubjectMask to isolate foreground and drop background clutter', () {
+    final scene = img.Image(width: 160, height: 160);
+    img.fill(scene, color: img.ColorRgb8(240, 240, 240));
+    // Strong foreground object in center.
+    img.fillRect(
+      scene,
+      x1: 55,
+      y1: 55,
+      x2: 105,
+      y2: 105,
+      color: img.ColorRgb8(25, 25, 25),
+    );
+    // Strong background distractor object in top-left.
+    img.fillRect(
+      scene,
+      x1: 10,
+      y1: 10,
+      x2: 40,
+      y2: 40,
+      color: img.ColorRgb8(15, 15, 15),
+    );
+
+    final maskData = Float32List(160 * 160);
+    for (var y = 55; y <= 105; y++) {
+      for (var x = 55; x <= 105; x++) {
+        maskData[y * 160 + x] = 1.0;
+      }
+    }
+    final mask = SubjectMask(width: 160, height: 160, confidences: maskData);
+
+    final bytes = Uint8List.fromList(img.encodePng(scene));
+    final stencil = traceBlueprintOutline(bytes, subjectMask: mask);
+    expect(stencil, isNotNull);
+    final decoded = img.decodePng(stencil!)!;
+
+    // Foreground border is traced.
+    var fgBorderLit = 0;
+    for (var y = 104; y <= 116; y++) {
+      for (var x = 104; x <= 216; x++) {
+        if (decoded.getPixel(x, y).a.toInt() > 40) fgBorderLit++;
+      }
+    }
+    expect(fgBorderLit, greaterThan(40));
+
+    // Background distractor in top-left is completely gated out.
+    var bgDistractorLit = 0;
+    for (var y = 10; y <= 90; y++) {
+      for (var x = 10; x <= 90; x++) {
+        if (decoded.getPixel(x, y).a.toInt() > 20) bgDistractorLit++;
+      }
+    }
+    expect(bgDistractorLit, 0);
+  });
+
+  test('traceBlueprintOutline recovers low-contrast subject contour from SubjectMask', () {
+    // Dark subject on almost identical dark background (low photo contrast).
+    final scene = img.Image(width: 160, height: 160);
+    img.fill(scene, color: img.ColorRgb8(32, 32, 32));
+    img.fillRect(
+      scene,
+      x1: 50,
+      y1: 45,
+      x2: 110,
+      y2: 115,
+      color: img.ColorRgb8(35, 35, 35),
+    );
+
+    final maskData = Float32List(160 * 160);
+    for (var y = 45; y <= 115; y++) {
+      for (var x = 50; x <= 110; x++) {
+        maskData[y * 160 + x] = 1.0;
+      }
+    }
+    final mask = SubjectMask(width: 160, height: 160, confidences: maskData);
+
+    final bytes = Uint8List.fromList(img.encodePng(scene));
+    final stencil = traceBlueprintOutline(bytes, subjectMask: mask);
+    expect(stencil, isNotNull);
+    final decoded = img.decodePng(stencil!)!;
+
+    var borderAlphaMax = 0;
+    for (var dx = -6; dx <= 6; dx++) {
+      final a = decoded.getPixel(100 + dx, 160).a.toInt();
+      if (a > borderAlphaMax) borderAlphaMax = a;
+    }
+    expect(borderAlphaMax, greaterThan(120));
+  });
+
+  test('SubjectSegmentationService rejects empty or full-frame masks', () {
+    // Empty mask -> null.
+    expect(
+      SubjectSegmentationService.buildUsableSubjectMask(
+        width: 20,
+        height: 20,
+        rawConfidences: List<double>.filled(400, 0.0),
+      ),
+      isNull,
+    );
+
+    // Full-frame landscape mask (>88%) -> null.
+    expect(
+      SubjectSegmentationService.buildUsableSubjectMask(
+        width: 20,
+        height: 20,
+        rawConfidences: List<double>.filled(400, 0.9),
+      ),
+      isNull,
+    );
+
+    // Prominent 25% subject mask -> valid SubjectMask.
+    final mixed = List<double>.generate(400, (i) => i < 100 ? 0.95 : 0.02);
+    final usable = SubjectSegmentationService.buildUsableSubjectMask(
+      width: 20,
+      height: 20,
+      rawConfidences: mixed,
+    );
+    expect(usable, isNotNull);
+    expect(usable!.width, 20);
+    expect(usable.height, 20);
+  });
 }
