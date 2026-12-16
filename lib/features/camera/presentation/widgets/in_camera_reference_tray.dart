@@ -52,7 +52,7 @@ class _InCameraReferenceTrayState extends ConsumerState<InCameraReferenceTray> {
         childAspectRatio: 0.80,
       );
 
-  static const EdgeInsets _gridPadding = EdgeInsets.fromLTRB(16, 14, 16, 20);
+  static const EdgeInsets _gridPadding = EdgeInsets.fromLTRB(16, 14, 16, 92);
   static const double _tileRadius = 14.0;
 
   final GlobalKey<DarkroomSavedReferencesBrowserState> _savedBrowserKey =
@@ -428,6 +428,26 @@ class _InCameraReferenceTrayState extends ConsumerState<InCameraReferenceTray> {
                             ),
                           ),
                         ),
+                        if (_selectedTab == 0 &&
+                            !isBusyLoading &&
+                            !_isLoadingGallery &&
+                            (_galleryStatus == GalleryAccessStatus.granted ||
+                                _galleryStatus ==
+                                    GalleryAccessStatus.limited) &&
+                            _devicePhotos.isNotEmpty)
+                          Positioned(
+                            left: 20,
+                            right: 20,
+                            bottom: 14,
+                            child: AppButton(
+                              key: const Key('tray_choose_from_device_button'),
+                              label: 'Choose from Device',
+                              icon: Icons.add_photo_alternate_outlined,
+                              variant: AppButtonVariant.primary,
+                              isFullWidth: true,
+                              onPressed: _pickFromDevicePhotos,
+                            ),
+                          ),
                         if (isBusyLoading)
                           Positioned.fill(
                             child: ColoredBox(

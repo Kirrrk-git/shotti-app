@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/core/input/keyboard_dismissal.dart';
 import 'package:shotti_app/core/widgets/app_empty_state.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/responsive_studio_bounds.dart';
@@ -162,6 +163,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
 
   void _launchSampleInCamera(SampleReferenceItem sample) {
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     unawaited(
       ref
           .read(cameraControllerProvider.notifier)
@@ -509,6 +511,7 @@ class _ReferencesScreenState extends ConsumerState<ReferencesScreen>
   }
 
   void _showRecipeSheet(BuildContext context, DemoShowcaseItem item) {
+    dismissKeyboard();
     ReferencePreviewPage.show(
       context,
       ReferencePreviewPage.sample(

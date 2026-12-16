@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
+import 'package:shotti_app/core/input/keyboard_dismissal.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/recreation_reference_stage.dart';
@@ -215,6 +216,7 @@ class _ReferencePreviewPageState extends ConsumerState<ReferencePreviewPage>
   Future<void> _handleRecreate() async {
     if (_launching) return;
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     setState(() => _launching = true);
     try {
       Navigator.of(context).pop();

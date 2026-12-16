@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/core/input/keyboard_dismissal.dart';
 import 'package:shotti_app/core/widgets/app_error_view.dart';
 import 'package:shotti_app/core/widgets/app_icon_button.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
@@ -324,27 +325,73 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
     HapticFeedback.selectionClick();
     setState(() => _isPickingReference = true);
     try {
-      final XFile? picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-      );
-      if (picked == null || picked.path.isEmpty) return null;
-      final InboxReference? saved = await ref
-          .read(referenceInboxProvider.notifier)
-          .saveImageFile(picked.path);
-      if (saved != null && assignToFolderId != null) {
-        await ref.read(vaultFoldersProvider.notifier).addItemsToFolder(
-          assignToFolderId,
-          ['inbox:${saved.id}'],
-        );
+      final List<XFile> picked = await ImagePicker().pickMultiImage();
+      if (picked.isEmpty) return null;
+
+      final List<InboxReference> saved = <InboxReference>[];
+      var failedCount = 0;
+      for (final XFile file in picked) {
+        if (file.path.isEmpty) {
+          failedCount++;
+          continue;
+        }
+        final InboxReference? reference = await ref
+            .read(referenceInboxProvider.notifier)
+            .saveImageFile(file.path);
+        if (reference == null) {
+          failedCount++;
+        } else {
+          saved.add(reference);
+        }
       }
-      if (saved != null && mounted) {
+
+      if (saved.isEmpty) {
+        if (mounted) {
+          ShottiToast.show(
+            context,
+            message: 'Could not import photo',
+            type: ShottiToastType.error,
+          );
+        }
+        return null;
+      }
+
+      if (assignToFolderId != null) {
+        try {
+          await ref.read(vaultFoldersProvider.notifier).addItemsToFolder(
+            assignToFolderId,
+            [for (final InboxReference item in saved) 'inbox:${item.id}'],
+          );
+        } catch (_) {
+          if (mounted) {
+            ShottiToast.show(
+              context,
+              message: 'Saved photos, but could not add them to this folder',
+              type: ShottiToastType.warning,
+            );
+          }
+        }
+      }
+
+      if (mounted) {
         ShottiToast.show(
           context,
-          message: 'Photo saved to Vault',
+          message: saved.length == 1
+              ? 'Photo saved to Vault'
+              : '${saved.length} photos saved to Vault',
           type: ShottiToastType.success,
         );
+        if (failedCount > 0) {
+          ShottiToast.show(
+            context,
+            message: failedCount == 1
+                ? '1 photo could not be imported'
+                : '$failedCount photos could not be imported',
+            type: ShottiToastType.error,
+          );
+        }
       }
-      return saved;
+      return saved.first;
     } catch (_) {
       if (mounted) {
         ShottiToast.show(
@@ -363,6 +410,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   Future<void> _launchSampleInCamera(SampleReferenceItem sample) async {
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     unawaited(
       ref
           .read(cameraControllerProvider.notifier)
@@ -376,6 +424,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   Future<void> _shootInbox(InboxReference item) async {
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     final loaded = await loadInboxReferenceIntoCamera(
       camera: ref.read(cameraControllerProvider.notifier),
       item: item,
@@ -410,6 +459,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   void _previewSample(DemoShowcaseItem item, {String? heroTag}) {
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     ReferencePreviewPage.show(
       context,
       ReferencePreviewPage.sample(
@@ -438,6 +488,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
 
   void _previewInboxPhoto(InboxReference item, {String? heroTag}) {
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     ReferencePreviewPage.show(
       context,
       ReferencePreviewPage.inboxPhoto(
@@ -480,7 +531,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
           children: [
             _SheetActionTile(
               icon: Icons.add_photo_alternate_outlined,
-              label: 'Add Photo from Gallery',
+              label: 'Add Photos from Gallery',
               onTap: () {
                 Navigator.of(sheetCtx).pop();
                 unawaited(_pickPhotoFromGallery());
@@ -823,6 +874,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                             actionTooltip: 'Open camera',
                             onActionTap: () {
                               HapticFeedback.selectionClick();
+                              dismissKeyboard();
                               context.push('/capture');
                             },
                             onTap: _openRecreationsArchive,
@@ -5040,6 +5092,7 @@ class _RecreationsArchivePageState
                             pressedScale: 0.94,
                             onTap: () {
                               HapticFeedback.selectionClick();
+                              dismissKeyboard();
                               context.push('/capture');
                             },
                             child: Container(
@@ -5089,6 +5142,7 @@ class _RecreationsArchivePageState
                             : _EmptyRecreationsState(
                                 onOpenCamera: () {
                                   HapticFeedback.selectionClick();
+                                  dismissKeyboard();
                                   context.push('/capture');
                                 },
                               ))
@@ -5541,7 +5595,7 @@ class _SavedLooksEmptySlot extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: const Text(
-                  'Add from Gallery',
+                  'Add Photos from Gallery',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,

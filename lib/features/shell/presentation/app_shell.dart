@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
+import 'package:shotti_app/core/input/keyboard_dismissal.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/shotti_soft_icons.dart';
 import 'package:shotti_app/features/explore/data/demo_showcase_catalog.dart';
@@ -127,6 +128,7 @@ class _AppShellState extends State<AppShell> {
 
   void _onCapturePressed(BuildContext context) {
     HapticFeedback.mediumImpact();
+    dismissKeyboard();
     context.push('/capture');
   }
 

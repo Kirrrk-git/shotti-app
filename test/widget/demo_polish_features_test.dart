@@ -12,6 +12,7 @@ import 'package:shotti_app/features/auth/domain/auth_repository.dart';
 import 'package:shotti_app/features/auth/domain/user_profile.dart';
 import 'package:shotti_app/features/auth/presentation/auth_controller.dart';
 import 'package:shotti_app/features/camera/data/camera_service.dart';
+import 'package:shotti_app/features/camera/data/device_gallery_service.dart';
 import 'package:shotti_app/features/camera/data/sample_reference_service.dart';
 import 'package:shotti_app/features/camera/domain/camera_state.dart';
 import 'package:shotti_app/features/camera/domain/reference_image.dart';
@@ -91,6 +92,27 @@ class _TestEmptyRecRepo implements RecreationRepository {
       const [];
   @override
   Future<void> saveRecreation(RecreationPair pair) async {}
+}
+
+class _FakeDeviceGalleryService implements BaseDeviceGalleryService {
+  @override
+  Future<GalleryAccessStatus> checkPermission() async =>
+      GalleryAccessStatus.granted;
+
+  @override
+  Future<GalleryAccessStatus> requestPermission() async =>
+      GalleryAccessStatus.granted;
+
+  @override
+  Future<List<DeviceGalleryPhoto>> loadRecentPhotos({int limit = 48}) async =>
+      const [
+        DeviceGalleryPhoto(id: 'test_photo_1', contentUri: 'content://1'),
+        DeviceGalleryPhoto(id: 'test_photo_2', contentUri: 'content://2'),
+      ];
+
+  @override
+  Future<String?> resolvePhotoToFilePath(DeviceGalleryPhoto photo) async =>
+      photo.filePath;
 }
 
 class _FakeSampleReferenceService implements BaseSampleReferenceService {
@@ -316,6 +338,54 @@ void main() {
           find.byKey(Key('tray_saved_${sample.sample.id}')),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'Photos tab shows a floating Choose from Device action above the gallery grid',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final container = ProviderContainer(
+          overrides: [
+            deviceGalleryServiceProvider.overrideWithValue(
+              _FakeDeviceGalleryService(),
+            ),
+            referenceInboxRepositoryProvider.overrideWithValue(
+              InMemoryReferenceInboxRepository(),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.cameraDarkTheme,
+              home: const Scaffold(body: InCameraReferenceTray()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final chooseButton = find.byKey(
+          const Key('tray_choose_from_device_button'),
+        );
+        expect(chooseButton, findsOneWidget);
+        expect(find.text('Choose from Device'), findsOneWidget);
+        // The quick system-picker tile remains available in the grid.
+        expect(
+          find.byKey(const Key('tray_pick_from_photos_button')),
+          findsOneWidget,
+        );
+
+        final buttonRect = tester.getRect(chooseButton);
+        final gridRect = tester.getRect(find.byType(GridView));
+        expect(buttonRect.top, greaterThan(gridRect.top));
+        expect(buttonRect.bottom, lessThan(gridRect.bottom));
       },
     );
   });
@@ -675,12 +745,12 @@ void main() {
         // One pending request plus demo friends use 52dp avatars.
         expect(largeAvatars, findsWidgets);
 
-        final acceptFinder = find.byIcon(Icons.check_circle_rounded);
-        final declineFinder = find.byIcon(Icons.cancel_outlined);
+        final acceptFinder = find.byIcon(Icons.check_rounded);
+        final declineFinder = find.byIcon(Icons.close_rounded);
         expect(acceptFinder, findsOneWidget);
         expect(declineFinder, findsOneWidget);
-        expect(tester.getSize(acceptFinder), const Size(30, 30));
-        expect(tester.getSize(declineFinder), const Size(30, 30));
+        expect(tester.getSize(acceptFinder), const Size(32, 32));
+        expect(tester.getSize(declineFinder), const Size(32, 32));
 
         // Filled 52dp action controls with vivid high-contrast colors.
         final acceptButtonFinder = find.byKey(
@@ -829,6 +899,34 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        final postCard = find.byKey(
+          const ValueKey('demo_feed_post_demo_post_maya'),
+        );
+        final thumbnail = find.descendant(
+          of: postCard,
+          matching: find.byKey(const Key('feed_post_pip_button')),
+        );
+        final switcherFinder = find.descendant(
+          of: postCard,
+          matching: find.byKey(const Key('feed_post_primary_switcher')),
+        );
+        expect(thumbnail, findsOneWidget);
+        expect(
+          tester.widget<AnimatedSwitcher>(switcherFinder).duration,
+          const Duration(milliseconds: 380),
+        );
+        await tester.ensureVisible(thumbnail);
+        await tester.pumpAndSettle();
+        await tester.tap(thumbnail);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: switcherFinder,
+            matching: find.byKey(const ValueKey<bool>(true)),
+          ),
+          findsOneWidget,
+        );
 
         final tryButton = find.byKey(
           const Key('demo_post_try_shot_demo_post_maya'),

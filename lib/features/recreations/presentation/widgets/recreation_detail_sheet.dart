@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
+import 'package:shotti_app/core/input/keyboard_dismissal.dart';
 import 'package:shotti_app/core/widgets/framed_reference_view.dart';
 import 'package:shotti_app/core/widgets/motion_primitives.dart';
 import 'package:shotti_app/core/widgets/recreation_reference_stage.dart';
@@ -206,6 +207,7 @@ class _RecreationDetailSheetState extends ConsumerState<RecreationDetailSheet> {
           : CameraAspectRatio.full,
     );
     if (!mounted) return;
+    dismissKeyboard();
     Navigator.of(context).pop();
     context.push('/capture');
   }

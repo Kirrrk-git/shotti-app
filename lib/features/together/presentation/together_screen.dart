@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
 import 'package:shotti_app/app/theme/app_typography.dart';
+import 'package:shotti_app/core/input/keyboard_dismissal.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/core/widgets/app_empty_state.dart';
 import 'package:shotti_app/core/widgets/app_error_view.dart';
@@ -112,6 +113,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     String category = 'Weekly Challenge',
   }) {
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     unawaited(
       ref
           .read(cameraControllerProvider.notifier)
@@ -142,6 +144,7 @@ class _TogetherScreenState extends ConsumerState<TogetherScreen> {
     double sourceBorderRadius = 26.0,
   }) {
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     ReferencePreviewPage.show(
       context,
       ReferencePreviewPage.challenge(
@@ -3249,7 +3252,32 @@ class _FeedPostMedia extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              primary,
+              AnimatedSwitcher(
+                key: const Key('feed_post_primary_switcher'),
+                duration: AppMotion.resolveDuration(
+                  context,
+                  const Duration(milliseconds: 380),
+                ),
+                switchInCurve: Curves.easeInOutCubic,
+                switchOutCurve: Curves.easeInOutCubic,
+                transitionBuilder: (child, animation) {
+                  if (AppMotion.reduceMotion(context)) return child;
+                  return FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: Tween<double>(
+                        begin: 1.018,
+                        end: 1.0,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  );
+                },
+                child: KeyedSubtree(
+                  key: ValueKey<bool>(showingReference),
+                  child: SizedBox.expand(child: primary),
+                ),
+              ),
               Positioned(
                 left: 12,
                 top: 12,
@@ -3259,6 +3287,7 @@ class _FeedPostMedia extends StatelessWidget {
                       ? 'Showing reference, tap to show recreation'
                       : 'Showing recreation, tap to show reference',
                   child: GestureDetector(
+                    key: const Key('feed_post_pip_button'),
                     onTap: onToggle,
                     child: Container(
                       width: 56,
@@ -4664,7 +4693,7 @@ class _PendingActionButton extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
-      iconSize: 30,
+      iconSize: 32,
       style: IconButton.styleFrom(
         backgroundColor: backgroundColor,
         foregroundColor: Colors.white,
@@ -4717,7 +4746,7 @@ class _PendingRequestTile extends ConsumerWidget {
             children: [
               _PendingActionButton(
                 key: Key('pending_accept_${request.id}'),
-                icon: Icons.check_circle_rounded,
+                icon: Icons.check_rounded,
                 tooltip: 'Accept',
                 backgroundColor: AppColors.success,
                 onPressed: () async {
@@ -4736,7 +4765,7 @@ class _PendingRequestTile extends ConsumerWidget {
               const SizedBox(width: 8),
               _PendingActionButton(
                 key: Key('pending_decline_${request.id}'),
-                icon: Icons.cancel_outlined,
+                icon: Icons.close_rounded,
                 tooltip: 'Decline',
                 backgroundColor: AppColors.error,
                 onPressed: () => ref
@@ -6358,7 +6387,7 @@ class _DemoPendingRequestTile extends ConsumerWidget {
             children: [
               _PendingActionButton(
                 key: Key('pending_accept_${request.id}'),
-                icon: Icons.check_circle_rounded,
+                icon: Icons.check_rounded,
                 tooltip: 'Accept',
                 backgroundColor: AppColors.success,
                 onPressed: () {
@@ -6376,7 +6405,7 @@ class _DemoPendingRequestTile extends ConsumerWidget {
               const SizedBox(width: 8),
               _PendingActionButton(
                 key: Key('pending_decline_${request.id}'),
-                icon: Icons.cancel_outlined,
+                icon: Icons.close_rounded,
                 tooltip: 'Decline',
                 backgroundColor: AppColors.error,
                 onPressed: () {

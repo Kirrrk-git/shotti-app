@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shotti_app/app/theme/app_colors.dart';
 import 'package:shotti_app/app/theme/app_theme.dart';
+import 'package:shotti_app/core/input/keyboard_dismissal.dart';
 import 'package:shotti_app/core/widgets/app_button.dart';
 import 'package:shotti_app/features/camera/presentation/camera_controller.dart';
 import 'package:shotti_app/features/inbox/data/link_preview_service.dart';
@@ -654,6 +655,7 @@ class _IntakeRow extends ConsumerWidget {
 
   Future<void> _shoot(BuildContext context, WidgetRef ref) async {
     HapticFeedback.selectionClick();
+    dismissKeyboard();
     final navigator = Navigator.of(context);
     final router = GoRouter.of(context);
     final messenger = ScaffoldMessenger.of(context);

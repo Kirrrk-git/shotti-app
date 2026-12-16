@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shotti_app/features/inbox/presentation/reference_inbox_controller.dart';
 
 import '../support/in_memory_inbox.dart';
@@ -19,6 +20,19 @@ import 'package:shotti_app/features/references/presentation/references_screen.da
 import 'package:shotti_app/features/shell/presentation/widgets/studio_nav_icons.dart';
 import 'package:shotti_app/features/studio/presentation/studio_screen.dart';
 import 'package:shotti_app/features/together/presentation/together_screen.dart';
+
+class _FakeMultiImagePickerPlatform extends ImagePickerPlatform {
+  _FakeMultiImagePickerPlatform(this.paths);
+
+  final List<String> paths;
+
+  @override
+  Future<List<XFile>> getMultiImageWithOptions({
+    MultiImagePickerOptions options = const MultiImagePickerOptions(),
+  }) async {
+    return <XFile>[for (final String path in paths) XFile(path)];
+  }
+}
 
 class _PageEmptyRecreationRepository implements RecreationRepository {
   @override
@@ -39,17 +53,30 @@ void main() {
     SharedPreferences.setMockInitialValues({'has_completed_onboarding': true});
   });
 
-  Widget wrapScreen(Widget child) {
+  Widget wrapScreen(
+    Widget child, {
+    InMemoryReferenceInboxRepository? inboxRepository,
+    bool disableAnimations = false,
+  }) {
     return ProviderScope(
       overrides: [
         referenceInboxRepositoryProvider.overrideWithValue(
-          InMemoryReferenceInboxRepository(),
+          inboxRepository ?? InMemoryReferenceInboxRepository(),
         ),
         recreationRepositoryProvider.overrideWithValue(
           _PageEmptyRecreationRepository(),
         ),
       ],
-      child: MaterialApp(theme: AppTheme.lightTheme, home: child),
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        builder: disableAnimations
+            ? (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              )
+            : null,
+        home: child,
+      ),
     );
   }
 
@@ -129,6 +156,49 @@ void main() {
         expect(find.text('2.2K'), findsNothing);
         expect(find.text('12.3k'), findsNothing);
         expect(find.text('Local Guest'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Studio imports every photo from the system multi-picker in one batch',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 932);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final ImagePickerPlatform previousPicker = ImagePickerPlatform.instance;
+        ImagePickerPlatform.instance = _FakeMultiImagePickerPlatform(const [
+          '/tmp/studio_photo_one.jpg',
+          '/tmp/studio_photo_two.jpg',
+          '/tmp/studio_photo_three.jpg',
+        ]);
+        addTearDown(() => ImagePickerPlatform.instance = previousPicker);
+
+        final inboxRepository = InMemoryReferenceInboxRepository();
+        await tester.pumpWidget(
+          wrapScreen(
+            const StudioScreen(),
+            inboxRepository: inboxRepository,
+            disableAnimations: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('studio_pick_reference_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add Photos from Gallery'));
+        await tester.pumpAndSettle();
+
+        final saved = await inboxRepository.getAll();
+        expect(saved, hasLength(3));
+        expect(
+          saved.map((item) => item.imagePath),
+          containsAll(<String>[
+            '/tmp/studio_photo_one.jpg',
+            '/tmp/studio_photo_two.jpg',
+            '/tmp/studio_photo_three.jpg',
+          ]),
+        );
       },
     );
 
